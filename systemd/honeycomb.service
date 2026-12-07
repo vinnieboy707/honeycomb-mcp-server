@@ -1,0 +1,51 @@
+; Honeycomb Cloud MCP Cluster Server — user unit (v22.0.0-real-execution).
+;
+; install.sh writes this into ~/.config/systemd/user/ with absolute paths, then:
+;   systemctl --user daemon-reload
+;   systemctl --user enable --now honeycomb.service
+;
+; %h is the user's home directory. Default install location is ~/honeycomb_mcp_server.
+; Lingering must be enabled so it starts at boot without a login shell:
+;   sudo loginctl enable-linger jeffrey
+
+[Unit]
+Description=Honeycomb Cloud MCP Cluster Server v22.0.0-real-execution
+Documentation=https://github.com/vinnieboy707/honeycomb-mcp-server
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+WorkingDirectory=%h/honeycomb_mcp_server
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONIOENCODING=utf-8
+Environment=HONEYCOMB_VAULT=%h/honeycomb_mcp_server/vault_store.db
+Environment=HONEYCOMB_RATE_LIMIT=120
+Environment=HONEYCOMB_RATE_WINDOW=60
+ExecStart=%h/honeycomb_mcp_server/.venv/bin/python %h/honeycomb_mcp_server/honeycomb_mcp_server.py --hybrid 8080 --host 0.0.0.0
+Restart=always
+RestartSec=3
+TimeoutStopSec=15
+KillSignal=SIGTERM
+SyslogIdentifier=honeycomb
+StandardOutput=journal
+StandardError=journal
+
+# hardening: the server only ever writes the vault and its own directory
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=%h/honeycomb_mcp_server
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictNamespaces=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=default.target
