@@ -1,13 +1,26 @@
 # Honeycomb Cloud MCP Server
 
+The repo is private, so fetch the installer with your own `gh` login and run it — no root, no
+`apt`, no `python3-venv` needed:
+
 ```bash
-curl -fsSL https://raw.githubusercontent.com/vinnieboy707/honeycomb-mcp-server/main/install.sh | bash
+gh api -H "Accept: application/vnd.github.raw" \
+  repos/vinnieboy707/honeycomb-mcp-server/contents/install.sh > /tmp/hb-install.sh && bash /tmp/hb-install.sh
 ```
 
-That is the whole install on `vdizzle`. It clones to `~/honeycomb_mcp_server`, builds a venv,
-installs (nothing — this server is stdlib-only), writes `~/.config/systemd/user/honeycomb.service`,
-enables lingering, starts it, waits for `/health`, and prints the URL, including the LAN address
-you open on your phone.
+Want to see the plan first, changing nothing? Add `--check`:
+
+```bash
+bash /tmp/hb-install.sh --check
+```
+
+That is the whole install on `vdizzle`. It clones to `~/honeycomb_mcp_server`, then picks a runtime:
+a venv if `python3 -m venv` actually works, otherwise the **system interpreter** — the server is
+stdlib-only, so both run identically. Requirements are empty, so `pip` is never called. It writes
+`~/.config/systemd/user/honeycomb.service` with the interpreter it chose, enables lingering (or
+prints the one `sudo loginctl enable-linger` line and carries on), starts the service, waits for
+`/health` on 8080 and 8081, and prints the URL, including the LAN address you open on your phone.
+If `/health` never answers it prints the last 40 log lines itself.
 
 ```
 HONEYCOMB IS UP
@@ -136,6 +149,9 @@ python3 honeycomb_mcp_server.py --hybrid 8080
   }
 }
 ```
+
+Use the interpreter the installer printed as `runtime`: `.venv/bin/python` when a venv was built,
+`/usr/bin/python3` on a box where `python3 -m venv` is unavailable.
 
 **C. Container**
 
@@ -272,15 +288,22 @@ nginx.conf  deploy_production.sh  canon/  tests/
 
 ## Not proven here
 
-Built and verified on a Linux build machine, not on `vdizzle`:
+The installer is proven end-to-end in a Linux sandbox **as a plain user**: no root, no `sudo`, no
+`python3-venv` (simulated exactly as Debian fails it) and no systemd. It fell back to the system
+interpreter, skipped pip (requirements are empty), started, answered `/health` 200 and a real
+`POST /chat` — `scan` returned 41 files / 9 dirs / 503.7 KB from the real tree, and an unimplemented
+prompt still got 422. The same script was run against a stand-in `systemctl` to check the unit it
+generates: `ExecStart` pointed at the system interpreter when no venv existed and at
+`.venv/bin/python` when one was built. `--check` was shown to create nothing at all.
 
-- `install.sh` and the systemd unit were written and shell-checked but **not run against a real
-  systemd user session** (no systemd in the build sandbox). `check_environment.py` will confirm
-  your host before you trust it.
-- The Dockerfile and compose file were not built here (no Docker daemon); the healthcheck command
-  was tested as a plain Python one-liner instead.
-- The browser UI was verified by its served HTML and by `/chat` returning the same payloads it
-  renders — **not** by clicking through it in a browser, and not on a phone.
-- `POST /messages` (SSE round-trip) has no automated test.
+Still not proven, because this host cannot:
+
+- a **real systemd user session** on `vdizzle` — `systemctl --user`, `journalctl --user` and
+  lingering were exercised through the stand-in, not by systemd itself;
+- `gh`-authenticated cloning of this private repo (no `gh` here; the sandbox cloned locally);
+- Docker/compose, which were not built here (no Docker daemon); the healthcheck command was tested
+  as a plain Python one-liner instead;
+- the browser UI on a phone: verified by served HTML and `/chat` payloads, not by tapping it;
+- `POST /messages` (SSE round-trip), which has no automated test.
 
 Everything in the *What works* table above was executed and observed.
