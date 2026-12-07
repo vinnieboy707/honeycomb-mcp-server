@@ -1,0 +1,23 @@
+# persistent state
+vault_store.db
+vault_store.db-wal
+vault_store.db-shm
+*.db
+*.db-wal
+*.db-shm
+data/
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# os / editor
+.DS_Store
+*.swp
+.idea/
+.vscode/

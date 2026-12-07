@@ -1,0 +1,10 @@
+# Honeycomb Cloud MCP Server — runtime dependencies
+#
+# There are none, deliberately. The MCP transport (stdio + HTTP + SSE), the
+# SQLite vault, the AST auditor, the geodesic calculator, the HTTP layer and the
+# web terminal are all Python standard library. `python3 honeycomb_mcp_server.py
+# --hybrid 8080` therefore cannot fail on a clean machine because a wheel is
+# missing, which is the canon's "stdlib first" rule.
+#
+# Nothing is installed here, so nothing needs pinning. If a dependency is ever
+# added it must be pinned exactly (==x.y.z) in this file and justified in README.
