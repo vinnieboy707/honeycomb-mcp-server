@@ -65,6 +65,11 @@ else
 fi
 [ -f "$TARGET/honeycomb_mcp_server.py" ] || die "source incomplete at $TARGET"
 
+# git clones keep the mode bits, but a tarball download or a fresh API-created
+# repo may not: make the scripts runnable so ./deploy_production.sh works.
+chmod +x "$TARGET/install.sh" "$TARGET/deploy_production.sh" 2>/dev/null || true
+find "$TARGET/scripts" -name '*.py' -exec chmod +x {} \; 2>/dev/null || true
+
 # ---------- 3. venv + deps ----------
 step "creating venv"
 python3 -m venv "$TARGET/.venv" || die "venv creation failed (install python3-venv)"
