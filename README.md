@@ -1,2 +1,286 @@
-# honeycomb-mcp-server
-Honeycomb Cloud MCP Server v22.0.0-real-execution — real-execution MCP router for Vinny / vinnieboy707. Built from HONEYCOMB-v22-mindstate.md + HONEYCOMB-runbook-v15.md.
+# Honeycomb Cloud MCP Server
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/vinnieboy707/honeycomb-mcp-server/main/install.sh | bash
+```
+
+That is the whole install on `vdizzle`. It clones to `~/honeycomb_mcp_server`, builds a venv,
+installs (nothing — this server is stdlib-only), writes `~/.config/systemd/user/honeycomb.service`,
+enables lingering, starts it, waits for `/health`, and prints the URL, including the LAN address
+you open on your phone.
+
+```
+HONEYCOMB IS UP
+  UI        http://127.0.0.1:8080/ui
+  Phone     http://<lan-ip>:8080/ui
+  MCP       POST http://127.0.0.1:8080/mcp
+  SSE       GET  http://127.0.0.1:8080/sse
+```
+
+**Architect:** Vinny (Founder & CTO / vinnieboy707)
+**Version:** 22.0.0-real-execution · runbook 15.0.0-master-canon
+
+---
+
+## What this is
+
+Built from the two surviving canon documents — `HONEYCOMB-v22-mindstate.md` (v22.0.0-real-execution)
+and `HONEYCOMB-runbook-v15.md` (v15.0.0-master-canon). They are archived verbatim in
+[`canon/`](canon). There was no code to recover; this is a build from the spec, in Python 3,
+against the launch command the mind state names:
+
+> ```
+> python3 honeycomb_mcp_server.py --hybrid 8080
+> # http://127.0.0.1:8080/ui
+> ```
+
+One process serves both transports — **stdio** for local agent clients and **HTTP/SSE** on the
+given port (`/mcp`, `/sse`) — plus the browser terminal at `/ui`. No config editing to start, and
+no third-party package to install: nothing can fail on a clean machine for a missing wheel.
+
+---
+
+## What works, and is proven
+
+| Area | Behaviour | Proof |
+|---|---|---|
+| Entry point | `python3 honeycomb_mcp_server.py --hybrid 8080` binds 8080, serves stdio + HTTP/SSE + `/ui` | live run, banner + `/health` 200 |
+| `POST /chat` | `scan my directories` → real `os.scandir` walk; `audit` → real `ast.parse` audit; `update` → real `git fetch` + fast-forward | 36 files / 7 dirs / 471.8 KB returned from the real tree; 25 files / 4643 lines audited |
+| Refusal | prompts with no implementation get `HTTP 422` + `NOT IMPLEMENTED…` and execute nothing | `mine bitcoin for me` → 422, `ok:false` |
+| CORS | `Access-Control-Allow-Origin: *` on `/chat` and `/mcp` | header verified on both |
+| MCP | JSON-RPC 2.0 `initialize` / `tools/list` / `tools/call`, 13 tools | over `POST /mcp`, over stdio, and `GET /sse` emits `event: endpoint` |
+| `/ui` | single page, prompt `vinny@gcloud-sovereign:~$`, results under `[pickle-rick-c137]` | identity strings verified in served HTML |
+| 21 cells | real registry rows in SQLite: name, title, status, notes, revision count; `register_honeycomb_cell` hot-swaps | 21 seeded, add → 22, remove → 21, hot-swap bumps `revisions` |
+| Vault | `vault_store.db` in WAL, timeout 10.0: chat history, key/value memory, ten-steps-ahead plan | `PRAGMA integrity_check` → `ok`, `journal_mode` → `wal` |
+| Port failover | 8080 taken → binds 8081 and logs the switch | live: `PORT FAILOVER: 8080 in use -> bound 8081`, health 200 on 8081 |
+| Rate limit | sliding window, `429` + `Retry-After` | `[200,200,200,429,429,429,429,429]`, `Retry-After: 30` |
+| Chaos | lock storm, port collision, rate flood — real, measured | 3/3 PASS, 2.44 s total, 400 concurrent writes with 0 lock errors |
+| Deployment | Dockerfile, compose, nginx.conf, `deploy_production.sh`, `honeycomb.service`, `install.sh` | files shipped; see *Not proven here* |
+| Manifest | 37 MCP server rows, marked manifest-only | test asserts exactly 37 + `MANIFEST ONLY` banner |
+
+### Test run
+
+```
+$ python3 -m unittest discover -s tests -v
+...
+test_store_and_recall (test_honeycomb.TestVault.test_store_and_recall) ... ok
+test_wal_and_timeout (test_honeycomb.TestVault.test_wal_and_timeout) ... ok
+----------------------------------------------------------------------
+Ran 31 tests in 0.374s
+
+OK
+```
+
+Covers, as required: router intent parsing (8 tests), directory scan against a temp tree (3),
+vault store/recall + WAL + plans (4), cell registry add/remove + hot-swap (3), rate limiter with a
+fake clock (1), port failover on a real occupied socket (1) — plus geodesic math, the AST auditor,
+the 37-row manifest, and end-to-end HTTP (`/health`, `/ui`, `/chat`, `/mcp`, 429).
+
+### Chaos suite
+
+```
+$ python3 scripts/run_chaos_suite.py
+scenario                       result    seconds
+--------------------------------------------------------------------
+sqlite lock storm                PASS       0.83
+port collision failover          PASS       0.81
+rate limit flood                 PASS       0.80
+--------------------------------------------------------------------
+2.44s total · 0 scenario(s) failed
+```
+
+Measured on the build machine, not on `vdizzle`. Re-run them there: the numbers are yours to read.
+
+---
+
+## What is stubbed, and why
+
+Nothing is faked. Where a cell could not be implemented for real, it is registered with status
+`declared` and a note saying exactly what is missing — the registry tells the truth about itself.
+
+| Cell | Status | Why |
+|---|---|---|
+| ALPHA ArbiBot HFT / flash loans | declared | Needs a funded RPC provider, a signing key and audited contracts. No mock trades are produced. |
+| GAMMA apparel / NFC | declared | Storefront and NFC provisioning are outside a local MCP server. |
+| DELTA Hydra / NoMask assistant | declared | Needs a model provider key this build does not bundle. |
+| EPSILON Lovable schematic engine | declared | Needs an external vision model. |
+| IOTA AI framework bridge | declared | MCP itself is the shipped bridge; no vendor SDK is bundled. |
+| KAPPA revenue automator | declared | Needs live billing credentials; this build collects nothing. |
+| LAMBDA certification suite | declared | `audit_code` validates code; there is no certification authority. |
+| NU capital / underwriting | declared | Licensed financial data feeds. No numbers invented. |
+| XIV PDF canon vault | partial | Markdown canon is in `canon/`; PDF ingestion is not implemented (no PDF library). |
+| XVI 37-server stack | manifest | `config/honeycomb_mcp_manifest.json` is a wiring list to copy. **This program starts none of those servers.** Verify packages with `scripts/troubleshooting/verify_manifest_packages.py`. |
+| `update` | honest failure mode | Works only inside a git checkout with a clean tree and an upstream. Otherwise it refuses and says why — it never claims an update happened. |
+| SSE `POST /messages` | implemented, not load-tested | The endpoint and session plumbing exist and `/sse` emits the endpoint event; no automated test drives a full round-trip through it. |
+
+---
+
+## Run it
+
+**A. Local, both transports, browser UI**
+
+```bash
+cd ~/honeycomb_mcp_server
+python3 honeycomb_mcp_server.py --hybrid 8080
+```
+
+**B. stdio only, for an MCP client** (Claude Desktop / Code / Cursor / Windsurf)
+
+```json
+{
+  "mcpServers": {
+    "honeycomb": {
+      "command": "/home/jeffrey/honeycomb_mcp_server/.venv/bin/python",
+      "args": ["/home/jeffrey/honeycomb_mcp_server/honeycomb_mcp_server.py", "--stdio"]
+    }
+  }
+}
+```
+
+**C. Container**
+
+```bash
+./deploy_production.sh          # build, up, wait for health, print URL
+./deploy_production.sh --logs
+./deploy_production.sh --down
+```
+
+**D. The Pickle Rick terminal**
+
+```bash
+python3 pickle_rick_terminal.py            # REPL against the running server
+python3 pickle_rick_terminal.py audit      # one-shot
+```
+
+---
+
+## Endpoints
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/chat` | Real-execution router. Body `{"prompt": "scan my directories"}`. 200 on success, 422 on refusal, 429 when limited. |
+| POST | `/mcp` | MCP JSON-RPC 2.0. 202 for notifications. |
+| GET | `/sse` | SSE transport; emits `event: endpoint` with `/messages?sessionId=…`. |
+| POST | `/messages?sessionId=…` | SSE message sink. |
+| GET | `/ui` | The terminal. |
+| GET | `/health` | Live telemetry (pid, port, cells, vault, limiter). |
+| GET | `/manifest` | The 37-row config manifest as JSON. |
+
+### `/chat` intents
+
+| Say | Executes |
+|---|---|
+| `scan my directories` / `scan /var/log` | `scan_directory(path)` — real counts, real paths |
+| `audit` / `audit ./src` | `audit_code(path)` — real AST findings, risk score |
+| `update` | `perform_system_update(".")` — real git fetch + `pull --ff-only` |
+| `cells` | the registry rows |
+| `register cell CELL SIGMA` | hot-swap or register |
+| `remove cell CELL SIGMA` | retire |
+| `remember project = honeycomb` / `recall project` | vault memory |
+| `plan 10 steps ahead` | persists a ten-step plan grounded in live state |
+| `geodesic 40.7128 -74.0060 51.5074 -0.1278` | WGS84 Vincenty distance + bearings |
+| `geodesic perspective 1.8 25 1920 60` | angular size + pixel projection |
+| `history` | recent executions from SQLite |
+| `manifest` | 37-row manifest summary (starts nothing) |
+| `chaos` | the script index |
+| `status` | live server telemetry |
+| *anything else* | **422 `NOT IMPLEMENTED`** — nothing runs |
+
+---
+
+## The 21 cells
+
+Seeded from mind state §2 as durable rows in `vault_store.db` (`cells` table), each with its name,
+title, status, notes and a revision counter. `CELL OMEGA` is the registry itself:
+
+```bash
+curl -s -X POST http://127.0.0.1:8080/chat -H 'Content-Type: application/json' \
+  -d '{"prompt":"register cell CELL SIGMA status=operational notes=my new cell"}'
+```
+
+Hot-swapping an existing cell preserves its title and bumps `revisions`; the change survives
+restart because it is a SQLite row, not a list in a string.
+
+---
+
+## Operations
+
+**Port failover.** 8080 in use → 8081, logged and shown in the banner:
+`PORT FAILOVER: 8080 in use -> bound 8081`.
+
+**Rate limiting.** Sliding window per client IP (`--rate-limit`, `--rate-window`), `429` with
+`Retry-After`, `X-RateLimit-*` headers.
+
+**Unattended.** `systemd/honeycomb.service` (user unit, `Restart=always`, hardened with
+`ProtectSystem=strict`, `ProtectHome=read-only` + `ReadWritePaths` for the vault). `install.sh`
+enables lingering so it starts at boot with no login session.
+
+```bash
+systemctl --user status honeycomb.service
+journalctl --user -u honeycomb.service -f
+systemctl --user restart honeycomb.service
+```
+
+**Chaos** — `scripts/chaos/`: `sqlite_lock_storm.py`, `port_collision.py`, `rate_limit_flood.py`;
+`scripts/run_chaos_suite.py` runs all three.
+
+**Troubleshooting** — `scripts/troubleshooting/`:
+
+| Script | Does |
+|---|---|
+| `check_environment.py` | python, SQLite WAL, utf-8 stdout, writable dirs, ports, git, systemd + lingering |
+| `repair_vault.py` | integrity check, WAL checkpoint, VACUUM (never deletes rows) |
+| `free_port.py 8080 [--kill]` | finds the listener via `ss` or `/proc`, reports; `--kill` sends SIGTERM |
+| `verify_manifest_packages.py` | `npm view` every npx row in the manifest |
+
+---
+
+## Layout
+
+```
+honeycomb_mcp_server.py   entry point: CLI, banner, stdio + HTTP/SSE, signal handling
+pickle_rick_terminal.py   CELL XI REPL client
+honeycomb/
+  app.py        state wiring        mcp.py      MCP JSON-RPC + 13 tools
+  httpd.py      /chat /mcp /sse     ui.py       single-page terminal
+  router.py     intent → execution  vault.py    CELL XIII SQLite WAL vault
+  cells.py      CELL OMEGA registry scanner.py  real directory scan
+  audit.py      CELL MU AST audit   geodesic.py CELL ZETA math
+  ratelimit.py  sliding window      updater.py  real self-update
+config/honeycomb_mcp_manifest.json   37 rows, manifest only
+scripts/chaos/  scripts/troubleshooting/  scripts/run_chaos_suite.py
+systemd/honeycomb.service  install.sh  Dockerfile  docker-compose.yml
+nginx.conf  deploy_production.sh  canon/  tests/
+```
+
+**Environment:** `HONEYCOMB_VAULT`, `HONEYCOMB_HOST`, `HONEYCOMB_RATE_LIMIT`,
+`HONEYCOMB_RATE_WINDOW`, `HONEYCOMB_PORT` (installer), `HONEYCOMB_URL` (terminal).
+
+---
+
+## Security posture
+
+- Runs as **user `jeffrey`** under `systemctl --user`; no root, no capabilities.
+- Binds `0.0.0.0` by default **so your phone can reach it** — there is no auth layer. Keep it on
+  the LAN, or run `--host 127.0.0.1` and put nginx in front. Do not port-forward it to the internet.
+- The container runs `read_only` with `cap_drop: ALL` and `no-new-privileges`.
+- `scan` and `audit` read whatever path you point them at; they do not delete or modify code.
+- AI-shaped output is labelled `UNVERIFIED EXECUTABLE CONTENT` in every `/chat` telemetry block,
+  per the governance cell.
+
+---
+
+## Not proven here
+
+Built and verified on a Linux build machine, not on `vdizzle`:
+
+- `install.sh` and the systemd unit were written and shell-checked but **not run against a real
+  systemd user session** (no systemd in the build sandbox). `check_environment.py` will confirm
+  your host before you trust it.
+- The Dockerfile and compose file were not built here (no Docker daemon); the healthcheck command
+  was tested as a plain Python one-liner instead.
+- The browser UI was verified by its served HTML and by `/chat` returning the same payloads it
+  renders — **not** by clicking through it in a browser, and not on a phone.
+- `POST /messages` (SSE round-trip) has no automated test.
+
+Everything in the *What works* table above was executed and observed.
