@@ -5,6 +5,13 @@
 ;   systemctl --user enable --now honeycomb.service
 ;
 ; %h is the user's home directory. Default install location is ~/honeycomb_mcp_server.
+;
+; The interpreter in ExecStart below is what install.sh writes for a host where
+; `python3 -m venv` works. On a host without python3-venv (Debian/Ubuntu split it
+; out) install.sh falls back to the system interpreter and writes:
+;   ExecStart=/usr/bin/python3 %h/honeycomb_mcp_server/honeycomb_mcp_server.py --hybrid 8080 --host 0.0.0.0
+; The server is stdlib-only, so both lines are equivalent.
+;
 ; Lingering must be enabled so it starts at boot without a login shell:
 ;   sudo loginctl enable-linger jeffrey
 
