@@ -177,6 +177,48 @@ for (const id of ruleIds) {
   );
 }
 
+// 9. The label file cannot silently lose a label or a chain field.
+const labelsSql = readFileSync(join(root, "supabase/sql/table_labels.sql"), "utf8");
+const pairs = [...labelsSql.matchAll(/\(\s*'([a-z_]+)'\s*,\s*'([^']*)'\s*\)/g)].map((m) => ({
+  t: m[1],
+  label: m[2],
+}));
+const names = pairs.map((p) => p.t);
+need(
+  pairs.length >= 40,
+  "labels:count",
+  "table_labels.sql holds " + pairs.length + " labels.",
+  "A table with no label is a table two readers will disagree about.",
+  "Add the label back to supabase/sql/table_labels.sql.",
+  changeAlt,
+  contract.checks.doc
+);
+need(
+  new Set(names).size === names.length,
+  "labels:unique",
+  "table_labels.sql names a table twice.",
+  "Two labels for one table means the last one wins and nobody knows which.",
+  "Remove the duplicate line.",
+  changeAlt,
+  contract.checks.doc
+);
+for (const p of pairs) {
+  const okChain = /^chain: (arbitrum-one|base|none|per row, read )/.test(p.label);
+  const okWriter = p.label.includes("| writer: ");
+  need(okChain && okWriter, "labels:" + p.t, "The label for " + p.t + " is missing its chain or its writer.", "A label without both parts cannot separate Base from Arbitrum One.", "Write it as: chain: <chain> | writer: <who writes> | <what it holds>.", changeAlt, contract.checks.doc);
+}
+for (const view of ["label_drift", "label_health"]) {
+  need(
+    labelsSql.includes("view public." + view),
+    "labels:view:" + view,
+    "table_labels.sql does not create " + view + ".",
+    "Without it a drift between this file and the database has no failure.",
+    "Put the create or replace view " + view + " statement back.",
+    changeAlt,
+    contract.checks.doc
+  );
+}
+
 console.log("");
 console.log(pass + " pass, " + fail + " fail");
 process.exit(fail === 0 ? 0 : 1);
