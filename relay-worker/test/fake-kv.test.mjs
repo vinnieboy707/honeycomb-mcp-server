@@ -16,6 +16,9 @@ const SCOUT_MODEL = '@cf/meta/llama-4-scout-17b-16e-instruct';
 const QWEN_MODEL = '@cf/qwen/qwen2.5-coder-32b-instruct';
 const EMBED_MODEL = '@cf/baai/bge-base-en-v1.5';
 const OPERATOR = '0x7e0E77002DDb8482707086F9e3d97c8F9cd1350f';
+const KEEPER_LOGS = '0xb157626af1afc4438222895540fad665d97c807d';
+const AAVE_POOL = '0xA238Dd80C259a72e81d7e4664a9801593F98d1c5';
+const LIQ_TOPIC = '0xe413a321e8681d831f4dbccbca790d2952b56f977908e45be37335533e005286';
 
 class FakeKV {
   constructor(pageSize = 3) {
@@ -303,14 +306,78 @@ check('POST /embed cuts each text to 4000 characters', aiCalls[0].input.text[0].
 const embedBoom = await post('/embed', { text: 'explode' });
 check('POST /embed returns 502 when the model fails', embedBoom.status === 502 && embedBoom.body.ok === false, JSON.stringify(embedBoom.body));
 
+/* ---------------------------------------------------------------- alerts */
+
+const countKeys = () => [...kv.map.keys()].filter((k) => k.startsWith('msg:')).length;
+const lastNote = async () => {
+  const latestAgain = await call('/latest?token=' + TOKEN);
+  const list = latestAgain.body.messages;
+  return list[list.length - 1];
+};
+
+// 18. /alert
+const alertNoToken = await call('/alert', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: 'x' }) });
+check('POST /alert without a token is 401', alertNoToken.status === 401, String(alertNoToken.status));
+
+const alertKeysBefore = countKeys();
+const alert = await post('/alert', { text: 'borrower 0xabc is liquidatable', key: 'b-0xabc' });
+const alertNote = await lastNote();
+check(
+  'POST /alert stores a red level alert message',
+  alert.status === 200 && alert.body.ok === true && alert.body.deduped === false && alert.body.level === 'alert',
+  JSON.stringify(alert.body)
+);
+check(
+  'the alert message carries level alert and from buffy',
+  alertNote.level === 'alert' && alertNote.from === 'buffy' && alertNote.text === 'borrower 0xabc is liquidatable',
+  JSON.stringify(alertNote)
+);
+check('the alert adds one message', countKeys() === alertKeysBefore + 1, 'keys ' + alertKeysBefore + ' -> ' + countKeys());
+
+const alertAgain = await post('/alert', { text: 'borrower 0xabc is liquidatable', key: 'b-0xabc' });
+check(
+  'a second alert with the same key is deduped',
+  alertAgain.status === 200 && alertAgain.body.deduped === true && countKeys() === alertKeysBefore + 1,
+  JSON.stringify(alertAgain.body)
+);
+const alertEmpty = await post('/alert', { text: '   ' });
+check('POST /alert rejects an empty text', alertEmpty.status === 400, JSON.stringify(alertEmpty.body));
+
+// 19. /heartbeat
+const beatNoToken = await call('/heartbeat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+check('POST /heartbeat without a token is 401', beatNoToken.status === 401, String(beatNoToken.status));
+const beat = await post('/heartbeat', { note: 'pass 2098' });
+check(
+  'POST /heartbeat stores the time and the note',
+  beat.status === 200 &&
+    beat.body.ok === true &&
+    typeof beat.body.ts === 'number' &&
+    JSON.parse(kv.map.get('beat:last')).note === 'pass 2098',
+  JSON.stringify(beat.body)
+);
+
 /* ---------------------------------------------------------- keeper cron */
 
-// A fake Base RPC. Every call is recorded.
+// A fake Base RPC. Every call is recorded, with the host it went to.
+const word = (hex) => String(hex).padStart(64, '0');
+const addrWord = (address) => '0'.repeat(24) + String(address).slice(2).toLowerCase();
+const COL = '0x0000000000000000000000000000000000000001';
+const DEBT = '0x0000000000000000000000000000000000000002';
+const BORROWER = '0x0000000000000000000000000000000000000003';
+const liqLog = (liquidator) => ({
+  topics: [LIQ_TOPIC, COL, DEBT, BORROWER],
+  data: '0x' + word('1') + word('2') + addrWord(liquidator) + word('1'),
+});
+
 let rpcMode = 'ok';
 const rpcCalls = [];
 globalThis.fetch = async function (url, init) {
+  const host = new URL(String(url)).host;
   const body = JSON.parse(init.body);
-  rpcCalls.push(body);
+  rpcCalls.push({ method: body.method, params: body.params, host });
+  if (rpcMode === 'first-host-down' && host === 'base-rpc.publicnode.com') {
+    return new Response('down', { status: 503 });
+  }
   const ok = (result) =>
     new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result }), { status: 200, headers: { 'content-type': 'application/json' } });
   const fail = (message) =>
@@ -318,47 +385,126 @@ globalThis.fetch = async function (url, init) {
       status: 200,
       headers: { 'content-type': 'application/json' },
     });
-  if (rpcMode === 'logs-fail' && body.method === 'eth_getLogs') return fail('query timeout');
   if (body.method === 'eth_blockNumber') return ok('0x1000');
-  if (body.method === 'eth_getLogs') return ok([{ blockNumber: '0xfff' }, { blockNumber: '0xffe' }]);
+  if (body.method === 'eth_getLogs') {
+    const filter = body.params[0];
+    if (String(filter.address).toLowerCase() === KEEPER_LOGS) {
+      if (rpcMode === 'logs-fail') return fail('query timeout');
+      return ok([{ blockNumber: '0xfff' }, { blockNumber: '0xffe' }]);
+    }
+    if (String(filter.address).toLowerCase() !== AAVE_POOL.toLowerCase()) return fail('unknown address ' + filter.address);
+    if (filter.fromBlock !== '0x0') return ok([]);
+    return ok([liqLog(OPERATOR), liqLog('0x00000000000000000000000000000000000000ff')]);
+  }
+  if (body.method === 'eth_gasPrice') return ok('0x2faf080');
   if (body.method === 'eth_getBalance') {
     const who = String(body.params[0]).toLowerCase();
+    if (rpcMode === 'low-balance') return ok('0x1');
     return ok(who === OPERATOR.toLowerCase() ? '0xde0b6b3a7640000' : '0x1bc16d674ec80000');
   }
   if (body.method === 'eth_getTransactionCount') return ok('0x2a');
   return fail('unexpected method ' + body.method);
 };
 
-const lastNote = async () => {
-  const latestAgain = await call('/latest?token=' + TOKEN);
-  return latestAgain.body.messages[latestAgain.body.messages.length - 1];
-};
+const runCron = async (cron) => worker.scheduled({ cron }, env, { waitUntil: (p) => p });
 
-// 18. scheduled on success
-const countKeys = () => [...kv.map.keys()].filter((k) => k.startsWith('msg:')).length;
+// 20. the watchdog with a fresh heartbeat
+rpcCalls.length = 0;
+const beatKeysBefore = countKeys();
+await runCron('*/5 * * * *');
+check('the watchdog says ok when the heartbeat is fresh', countKeys() === beatKeysBefore, 'keys ' + beatKeysBefore + ' -> ' + countKeys());
+
+// 21. the watchdog when the keeper has gone quiet
+await kv.put('beat:last', JSON.stringify({ ts: Date.now() - 20 * 60 * 1000, note: 'pass 2098' }));
+const staleBefore = countKeys();
+await runCron('*/5 * * * *');
+const stale = await lastNote();
+check(
+  'the watchdog writes an alert when the heartbeat is old',
+  countKeys() === staleBefore + 1 && stale.level === 'alert' && stale.text.includes('last heartbeat 20 minutes ago'),
+  stale.text
+);
+await runCron('*/5 * * * *');
+check('the watchdog does not repeat the same alert within the hour', countKeys() === staleBefore + 1, 'keys ' + countKeys());
+
+// 22. the daily check
+await kv.put('beat:last', JSON.stringify({ ts: Date.now() }));
 const before = countKeys();
 rpcCalls.length = 0;
-await worker.scheduled({ cron: '17 15 * * *' }, env, { waitUntil: (p) => p });
+const daily = await runCron('17 15 * * *');
 const keeper = await lastNote();
 check('cron writes one new message', countKeys() === before + 1, 'keys ' + before + ' -> ' + countKeys());
 check('cron message comes from buffy', keeper.from === 'buffy', keeper.from);
 check(
-  'cron message has block, logs, both balances and the nonce',
-  keeper.text === 'keeper check: block 4096, logs 2, operator 1.000000 ETH nonce 42, owner 2.000000 ETH',
+  'cron message has block, logs, balances, nonce, gas and liquidations',
+  keeper.text === 'keeper check: block 4096, logs 2, operator 1.000000 ETH nonce 42, owner 2.000000 ETH, gas 0.05 gwei, liquidations 1',
   keeper.text
 );
+check('the daily run returns its message', typeof daily === 'string' && daily.startsWith('keeper check: block 4096'), daily);
 check(
   'cron asks the RPC only for read methods',
-  rpcCalls.length === 5 &&
-    rpcCalls.every((c) => ['eth_blockNumber', 'eth_getLogs', 'eth_getBalance', 'eth_getTransactionCount'].includes(c.method)),
+  rpcCalls.every((c) => ['eth_blockNumber', 'eth_getLogs', 'eth_getBalance', 'eth_getTransactionCount', 'eth_gasPrice'].includes(c.method)),
   JSON.stringify(rpcCalls.map((c) => c.method))
 );
-check('cron asks for logs over the last 3000 blocks', rpcCalls[1].params[0].fromBlock === '0x449' && rpcCalls[1].params[0].toBlock === '0x1000', JSON.stringify(rpcCalls[1].params));
+check('cron asks for keeper logs over the last 3000 blocks', rpcCalls[1].params[0].fromBlock === '0x449' && rpcCalls[1].params[0].toBlock === '0x1000', JSON.stringify(rpcCalls[1].params));
+check(
+  'cron reads the Aave pool in 2000 block chunks',
+  rpcCalls.filter((c) => c.method === 'eth_getLogs' && String(c.params[0].address).toLowerCase() === AAVE_POOL.toLowerCase()).length === 3,
+  String(rpcCalls.length)
+);
 
-// 19. scheduled when an RPC call fails
-rpcMode = 'logs-fail';
+// 23. the day record and /stats
+const dayKey = [...kv.map.keys()].find((k) => k.startsWith('day:'));
+const dayRec = dayKey ? JSON.parse(kv.map.get(dayKey)) : null;
+check(
+  'the daily run writes one day record',
+  dayRec && dayRec.block === 4096 && dayRec.liquidations === 1 && dayRec.assets === 1 && dayRec.chunksFailed === 0,
+  JSON.stringify(dayRec)
+);
+const stats = await call('/stats?days=7&token=' + TOKEN);
+check(
+  'GET /stats returns the day record, newest first',
+  stats.status === 200 && stats.body.days === 1 && stats.body.records[0].block === 4096 && stats.body.records[0].liquidations === 1,
+  JSON.stringify(stats.body)
+);
+const statsNoToken = await call('/stats');
+check('GET /stats without a token is 401', statsNoToken.status === 401, String(statsNoToken.status));
+
+// 24. the RPC fallback
+rpcMode = 'first-host-down';
 rpcCalls.length = 0;
-await worker.scheduled({ cron: '17 15 * * *' }, env, { waitUntil: (p) => p });
+const fallback = await runCron('17 15 * * *');
+const fallbackNote = await lastNote();
+check(
+  'the daily check falls back to the second RPC host',
+  fallbackNote.text.startsWith('keeper check: block 4096') &&
+    rpcCalls.filter((c) => c.host === 'mainnet.base.org').length === 9 &&
+    rpcCalls.some((c) => c.host === 'base-rpc.publicnode.com'),
+  fallbackNote.text + ' / ' + JSON.stringify(rpcCalls.map((c) => c.host))
+);
+check('the fallback run still answers with the keeper line', typeof fallback === 'string' && fallback.includes('liquidations 1'), String(fallback));
+
+// 25. the balance guards
+rpcMode = 'low-balance';
+const lowBefore = countKeys();
+await runCron('17 15 * * *');
+const lowMessages = (await call('/latest?token=' + TOKEN)).body.messages.slice(-4);
+const lowAlerts = lowMessages.filter((m) => m.level === 'alert');
+check(
+  'the daily check raises an alert when the operator balance is low',
+  lowAlerts.some((m) => m.text.includes('operator 0.000000 ETH, under 0.000200')),
+  JSON.stringify(lowAlerts.map((m) => m.text))
+);
+check(
+  'the daily check raises an alert when the owner balance is low',
+  lowAlerts.some((m) => m.text.includes('owner 0.000000 ETH, under 0.000200')),
+  JSON.stringify(lowAlerts.map((m) => m.text))
+);
+check('the low balance alerts are new messages', countKeys() === lowBefore + 3, 'keys ' + lowBefore + ' -> ' + countKeys());
+
+// 26. the daily check when an RPC call fails
+rpcMode = 'logs-fail';
+await runCron('17 15 * * *');
 const failed = await lastNote();
 check(
   'cron still writes a message when the RPC fails',
