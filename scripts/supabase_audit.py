@@ -12,18 +12,21 @@ Five questions, five answers, no memory:
 Exit 1 when:
     * a table has row level security off
     * anon or authenticated holds a table grant
-    * a function that writes is executable by anon
+    * a function that writes is executable by anon and does not check a token
+      before the write
 
-That last rule is the one that catches a hole like a secret writer being
-reachable by anon: a function that writes, given to the public role.
+The gate rule: a writing function that anon may call must prove itself. Its
+body must contain a token check (`council_gate(` or `cell_token_hash(`) and
+that check must come before the first write. If the check is removed, the
+audit turns red on its own. If a new writer appears, the audit turns red.
 
 Standard library only. `--dsn postgres://...` runs psql. `--snapshot file.json`
 reads a saved answer, so the rules can be tested where Postgres is not
-available. The rules live in `audit()`, not in the SQL.
+available. The rules live in `audit()` and `gate_before_write()`, not in SQL.
 
 Usage:
     python3 scripts/supabase_audit.py --dsn postgres://... --write audit.json
-    python3 scripts/supabase_audit.py --snapshot audit.json
+    python3 scripts/supabase_audit.py --snapshot config/supabase_audit.json
 """
 
 from __future__ import annotations
@@ -38,79 +41,101 @@ EXIT_OK = 0
 EXIT_RED = 1
 EXIT_UNUSABLE = 2
 
+# A write, in the words a function body uses. Vault writes count: a function
+# that sets a secret writes even when it names no table.
 WRITES = re.compile(
-    r"\b(insert\s+into|update\s+[\w.\"]+\s+set|delete\s+from|truncate\s+|create\s+|alter\s+|drop\s+)",
+    r"\b(insert\s+into"
+    r"|update\s+[\w.\"]+\s+set"
+    r"|delete\s+from"
+    r"|truncate\s+\w+"
+    r"|vault\.(?:create|update)_secret"
+    r"|net\.http_post)",
     re.I,
 )
 
+# A token check, in the words the gates use.
+GATE = re.compile(r"\b(council_gate\s*\(|cell_token_hash\s*\()", re.I)
+
 TABLES = """
-select c.relname as table_name, c.relrowsecurity as rls
+select jsonb_agg(c.relname order by c.relname) as all_tables,
+       jsonb_agg(c.relname order by c.relname) filter (where not c.relrowsecurity) as off
 from pg_class c join pg_namespace n on n.oid = c.relnamespace
 where n.nspname = 'public' and c.relkind = 'r'
-order by c.relname
 """
 
 GRANTS = """
-select table_name, grantee, privilege_type
+select coalesce(jsonb_agg(jsonb_build_object('table_name', table_name, 'grantee', grantee,
+                                             'privilege', privilege_type)), '[]'::jsonb) as rows
 from information_schema.role_table_grants
 where table_schema = 'public' and grantee in ('anon', 'authenticated')
-order by table_name, grantee, privilege_type
 """
 
 FUNCTIONS = """
-select p.proname as function_name, pg_get_function_identity_arguments(p.oid) as arguments,
-       pg_get_functiondef(p.oid) as source
+select coalesce(jsonb_agg(jsonb_build_object(
+         'name', p.proname,
+         'arguments', pg_get_function_identity_arguments(p.oid),
+         'source', pg_get_functiondef(p.oid),
+         'anon', has_function_privilege('anon', p.oid, 'EXECUTE')) order by p.proname), '[]'::jsonb) as rows
 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'EXECUTE')
-order by p.proname
+where n.nspname = 'public' and p.prokind = 'f'
 """
 
 TRIGGERS = """
-select t.tgname as trigger_name, c.relname as table_name
+select coalesce(jsonb_agg(c.relname || '.' || t.tgname order by c.relname, t.tgname), '[]'::jsonb) as rows
 from pg_trigger t join pg_class c on c.oid = t.tgrelid
-where not t.tgisinternal order by c.relname, t.tgname
+where not t.tgisinternal
 """
 
 POLICIES = """
-select schemaname, tablename, policyname, roles, cmd
-from pg_policies where schemaname = 'public' order by tablename, policyname
+select coalesce(jsonb_agg(p.tablename || '.' || p.policyname order by p.tablename, p.policyname), '[]'::jsonb) as rows
+from pg_policies p where p.schemaname = 'public'
 """
+
+
+def gate_before_write(source: str) -> bool:
+    """True when a token check comes before the first write in this body."""
+    write = WRITES.search(source)
+    if write is None:
+        return False  # no write, the rule does not apply
+    gate = GATE.search(source)
+    return bool(gate) and gate.start() < write.start()
+
+
+def classify(source: str) -> Dict[str, bool]:
+    """What the body does, in two answers a person can argue with."""
+    return {
+        "writes": bool(WRITES.search(source)),
+        "gated": bool(gate_before_write(source)),
+    }
 
 
 def snapshot(runner: Any) -> Dict[str, Any]:
     """Ask the five questions. One dict, easy to write down."""
-    facts: Dict[str, Any] = {"tables": [], "grants": [], "functions": [], "triggers": [], "policies": []}
-    facts["tables"] = [
-        {"table_name": row["table_name"], "rls": bool(row["rls"])} for row in runner.query(TABLES)
-    ]
-    facts["grants"] = [
-        {"table_name": row["table_name"], "grantee": row["grantee"], "privilege": row["privilege_type"]}
-        for row in runner.query(GRANTS)
-    ]
+    facts: Dict[str, Any] = {
+        "tables": [], "rls_off": [], "grants": [], "functions": [],
+        "triggers": [], "policies": [],
+    }
+    tables = runner.query(TABLES)
+    if tables:
+        facts["tables"] = list(tables[0].get("all_tables") or [])
+        facts["rls_off"] = list(tables[0].get("off") or [])
+    for key, sql in (("grants", GRANTS), ("triggers", TRIGGERS), ("policies", POLICIES)):
+        rows = runner.query(sql)
+        facts[key] = list(rows[0].get("rows") or []) if rows else []
     functions = []
-    for row in runner.query(FUNCTIONS):
-        source = str(row.get("source") or "")
+    rows = runner.query(FUNCTIONS)
+    for row in (rows[0].get("rows") if rows else []) or []:
+        classes = classify(str(row.get("source") or ""))
         functions.append(
             {
-                "function_name": row["function_name"],
+                "name": row["name"],
                 "arguments": str(row.get("arguments") or ""),
-                "writes": bool(WRITES.search(source)),
+                "anon": bool(row.get("anon")),
+                "writes": classes["writes"],
+                "gated": classes["gated"],
             }
         )
     facts["functions"] = functions
-    facts["triggers"] = [
-        {"trigger_name": row["trigger_name"], "table_name": row["table_name"]}
-        for row in runner.query(TRIGGERS)
-    ]
-    facts["policies"] = [
-        {
-            "table_name": row["tablename"],
-            "policy_name": row["policyname"],
-            "roles": row.get("roles"),
-            "command": row.get("cmd"),
-        }
-        for row in runner.query(POLICIES)
-    ]
     return facts
 
 
@@ -118,11 +143,8 @@ def audit(facts: Dict[str, Any]) -> List[Dict[str, str]]:
     """The three rules. A finding is a failure, not a warning."""
     findings: List[Dict[str, str]] = []
 
-    for table in facts.get("tables", []):
-        if not table.get("rls"):
-            findings.append(
-                {"code": "rls_off", "target": table["table_name"], "why": "row level security is off"}
-            )
+    for name in facts.get("rls_off", []):
+        findings.append({"code": "rls_off", "target": name, "why": "row level security is off"})
 
     for grant in facts.get("grants", []):
         if grant.get("grantee") in ("anon", "authenticated"):
@@ -135,33 +157,61 @@ def audit(facts: Dict[str, Any]) -> List[Dict[str, str]]:
             )
 
     for function in facts.get("functions", []):
-        if function.get("writes"):
-            findings.append(
-                {
-                    "code": "anon_writes",
-                    "target": function["function_name"],
-                    "why": "a writing function is executable by anon",
-                }
-            )
+        if not function.get("writes"):
+            continue
+        if not function.get("anon", True):
+            continue
+        if function.get("gated"):
+            continue
+        findings.append(
+            {
+                "code": "anon_writes",
+                "target": function["name"],
+                "why": "a writing function is executable by anon with no token check before the write",
+            }
+        )
 
     return findings
 
 
+def counts(facts: Dict[str, Any]) -> Dict[str, int]:
+    """The numbers a person reads to see the gate, not guess it."""
+    called = [f for f in facts.get("functions", []) if f.get("anon", True) and f.get("writes")]
+    return {
+        "tables": len(facts.get("tables", [])),
+        "rls_off": len(facts.get("rls_off", [])),
+        "table_grants": len(facts.get("grants", [])),
+        "anon_functions": sum(1 for f in facts.get("functions", []) if f.get("anon", True)),
+        "anon_writers": len(called),
+        "gated": sum(1 for f in called if f.get("gated")),
+        "ungated": sum(1 for f in called if not f.get("gated")),
+        "triggers": len(facts.get("triggers", [])),
+        "policies": len(facts.get("policies", [])),
+    }
+
+
 def summary(facts: Dict[str, Any], findings: List[Dict[str, str]]) -> str:
-    tables = facts.get("tables", [])
+    n = counts(facts)
     return "\n".join(
         [
-            "tables: {}".format(len(tables)),
-            "tables with rls off: {}".format(sum(1 for t in tables if not t.get("rls"))),
-            "table grants to anon or authenticated: {}".format(len(facts.get("grants", []))),
-            "functions executable by anon: {}".format(len(facts.get("functions", []))),
-            "writing functions executable by anon: {}".format(
-                sum(1 for f in facts.get("functions", []) if f.get("writes"))
+            "tables: {}".format(n["tables"]),
+            "tables with rls off: {}".format(n["rls_off"]),
+            "table grants to anon or authenticated: {}".format(n["table_grants"]),
+            "functions executable by anon: {}".format(n["anon_functions"]),
+            "writing functions executable by anon: {}  gated: {}  ungated: {}".format(
+                n["anon_writers"], n["gated"], n["ungated"]
             ),
-            "triggers: {}".format(len(facts.get("triggers", []))),
-            "policies: {}".format(len(facts.get("policies", []))),
+            "triggers: {}".format(n["triggers"]),
+            "policies: {}".format(n["policies"]),
             "findings: {}".format(len(findings)),
         ]
+    )
+
+
+def gated_list(facts: Dict[str, Any]) -> List[str]:
+    return sorted(
+        f["name"] for f in facts.get("functions", [])
+        if f.get("anon", True) and f.get("writes") and f.get("gated")
     )
 
 
@@ -200,9 +250,15 @@ def main(argv: Optional[List[str]] = None) -> int:
         print("wrote {}".format(args.write))
 
     if args.json:
-        print(json.dumps({"summary": summary(facts, findings).splitlines(), "findings": findings}, indent=2))
+        print(json.dumps(
+            {"summary": summary(facts, findings).splitlines(),
+             "gated": gated_list(facts), "findings": findings},
+            indent=2,
+        ))
     else:
         print(summary(facts, findings))
+        for name in gated_list(facts):
+            print("gated  {}".format(name))
         for finding in findings:
             print("FAIL {:<12} {:<40} {}".format(finding["code"], finding["target"], finding["why"]))
 
