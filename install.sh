@@ -482,15 +482,18 @@ else
   fi
   stop_stale_honeycomb
   : >"$LOGFILE"
+  # The subshell replaces itself with the server (exec), and $! is written
+  # outside it, so the installer keeps no child that holds stdout open.
   if command -v setsid >/dev/null 2>&1; then
     ( cd "$TARGET" && HONEYCOMB_VAULT="$TARGET/vault_store.db" \
-        setsid nohup "$PY" "$TARGET/honeycomb_mcp_server.py" --hybrid "$PORT" --host 0.0.0.0 \
-        >>"$LOGFILE" 2>&1 & echo $! >"$PIDFILE" )
+        exec setsid nohup "$PY" "$TARGET/honeycomb_mcp_server.py" --hybrid "$PORT" --host 0.0.0.0 \
+        >>"$LOGFILE" 2>&1 ) &
   else
     ( cd "$TARGET" && HONEYCOMB_VAULT="$TARGET/vault_store.db" \
-        nohup "$PY" "$TARGET/honeycomb_mcp_server.py" --hybrid "$PORT" --host 0.0.0.0 \
-        >>"$LOGFILE" 2>&1 & echo $! >"$PIDFILE" )
+        exec nohup "$PY" "$TARGET/honeycomb_mcp_server.py" --hybrid "$PORT" --host 0.0.0.0 \
+        >>"$LOGFILE" 2>&1 ) &
   fi
+  echo $! >"$PIDFILE"
   say "  started detached (pid $(cat "$PIDFILE")) — no user systemd session here,"
   say "  so start/stop are: bash $TARGET/install.sh  /  kill \$(cat $PIDFILE)"
   say "  log: $LOGFILE"
