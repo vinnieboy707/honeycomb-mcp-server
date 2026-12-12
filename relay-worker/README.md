@@ -15,13 +15,25 @@ one KV namespace.
 - `GET /?token=...` - the phone page, title "Honeycomb relay". It has a note box and
   a small "Ask AI" box.
 - `POST /ai` body `{prompt, model?, system?}` - asks a Workers AI model. Default
-  `@cf/meta/llama-3.1-8b-instruct`. Prompt cut to 8000 characters, answer cut to
-  1200 tokens. Answers `{ok:true, model, text}`. A model error is `502` with
+  `@cf/meta/llama-3.3-70b-instruct-fp8-fast`. Prompt cut to 8000 characters, answer
+  cut to 1200 tokens. Answers `{ok:true, model, text}`. A model error is `502` with
   `{ok:false, error}`.
 - `POST /embed` body `{text}` or `{texts:[...]}` - `@cf/baai/bge-base-en-v1.5`
   returns `{ok:true, model, width, count, vectors}`. At most 20 texts per call,
   4000 characters each.
-- `GET /ai/models` - the two model ids this Worker uses, with a one-line note each.
+- `GET /ai/models` - the model ids this Worker uses, with a one-line note each, and
+  `default` set to the model `/ai` picks when you send none.
+
+### Chat models that work here
+
+- `@cf/meta/llama-3.3-70b-instruct-fp8-fast` - default chat model.
+- `@cf/meta/llama-4-scout-17b-16e-instruct` - bigger Meta model, slower.
+- `@cf/qwen/qwen2.5-coder-32b-instruct` - good at code.
+- `@cf/baai/bge-base-en-v1.5` - embeddings, used by `/embed`.
+
+The old id `@cf/meta/llama-3.1-8b-instruct` is retired: Cloudflare deprecated it on
+2026-05-30 and a call to it now fails with error 5028. `@cf/openai/gpt-oss-120b`
+answers, but it returns a JSON envelope in its text, so it is not the default.
 
 Writes need the token in the `Authorization: Bearer <token>` header. Reads accept the
 header or `?token=`.
