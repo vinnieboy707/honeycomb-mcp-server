@@ -4,6 +4,8 @@ A small message mailbox on the Cloudflare free plan. It is not an AI and it does
 reach vdizzle. Chenzo writes on a phone page, buffy reads from the cloud, both share
 one KV namespace.
 
+See [GLOSSARY.md](GLOSSARY.md) for the words used here.
+
 ## Endpoints
 
 - `GET /health` - `{ok:true}`, no token.
@@ -18,7 +20,8 @@ one KV namespace.
   reads this.
 - `GET /notes?since=<ms>` - messages newer than `since`, oldest first.
 - `GET /latest` - the last 50 messages, oldest first.
-- `GET /stats?days=7` - the small ledger, one record per day, newest first. Each
+- `GET /stats?days=7` - the small ledger, one record per day, newest first. `days`
+  is 1 to 30, default 7. Each
   record has the block, the keeper log count, both balances, the nonce, the gas
   price, the liquidation count of this operator, and how many scan chunks failed.
 - `GET /?token=...` - the phone page, title "Honeycomb relay". It has a note box, an
@@ -84,6 +87,12 @@ AI binding comes from `wrangler.toml`, so no API key is needed.
 
 The address looks like `https://honeycomb-relay.<subdomain>.workers.dev`. Free plan:
 100,000 requests per day.
+
+## Strict mode
+
+`src/index.js` and the test are ES modules. ES modules always run in strict mode, so
+the Worker is strict with no directive at the top. The test proves it: a module that
+assigns to an undeclared name must throw a `ReferenceError`.
 
 ## Storage and limits
 
