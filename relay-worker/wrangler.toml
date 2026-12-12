@@ -1,14 +1,11 @@
 name = "honeycomb-relay"
 main = "src/index.js"
-compatibility_date = "2025-01-01"
-workers_dev = true
+compatibility_date = "2026-12-01"
 
-# One KV namespace holds every message.
-# Run:  npx wrangler kv namespace create RELAY
-# It prints the new namespace id. Paste that id in place of the placeholder below.
+# Free plan, no domain needed. The Worker gets https://honeycomb-relay.<your-subdomain>.workers.dev
+#
+# Before deploy run:  npx wrangler kv namespace create RELAY
+# then paste the printed id below.
 [[kv_namespaces]]
 binding = "RELAY"
-id = "PASTE_KV_NAMESPACE_ID_HERE"
-
-# The shared secret is not here. Set it with:
-#   npx wrangler secret put RELAY_TOKEN
+id = "PASTE_KV_ID_HERE"
