@@ -29,6 +29,7 @@ class FakeKV {
     this.map.set(key, String(value));
   }
   async get(key) {
+    if (this.throwOnGet) throw new Error('kv fell over with ' + this.map.size + ' keys');
     return this.map.has(key) ? this.map.get(key) : null;
   }
   async list(options = {}) {
@@ -193,7 +194,7 @@ check(
   page.status === 200 && page.type.includes('text/html') && page.body.includes('<title>Honeycomb relay</title>'),
   String(page.status)
 );
-check('GET / page posts to /reply and /note', page.body.includes('"/reply"') && page.body.includes('"/note"'));
+check('GET / page posts to /reply and /note', page.body.includes('\"/reply\"') && page.body.includes('\"/note\"'));
 const pageNoToken = await call('/');
 check('GET / without a token is 401', pageNoToken.status === 401, String(pageNoToken.status));
 
@@ -380,8 +381,15 @@ const liqLog = (liquidator) => ({
 
 let rpcMode = 'ok';
 const rpcCalls = [];
+let ntfyMode = 'ok';
+const ntfyCalls = [];
 globalThis.fetch = async function (url, init) {
   const host = new URL(String(url)).host;
+  if (host === 'ntfy.sh') {
+    ntfyCalls.push({ url: String(url), title: (init.headers && init.headers.title) || '', priority: (init.headers && init.headers.priority) || '', body: String(init.body || '') });
+    if (ntfyMode === 'fail') return new Response('no', { status: 500 });
+    return new Response('ok', { status: 200 });
+  }
   const body = JSON.parse(init.body);
   rpcCalls.push({ method: body.method, params: body.params, host });
   if (rpcMode === 'first-host-down' && host === 'base-rpc.publicnode.com') {
@@ -521,6 +529,75 @@ check(
   failed.text
 );
 check('the failed message names the reason and never a token', failed.text.includes('query timeout') && !failed.text.includes(TOKEN), failed.text);
+
+// 27. the device header
+const devPhone = await post('/note', { from: 'chenzo', text: 'from phone a' }, { ...auth, 'x-relay-device': 'phone-a' });
+check('a note keeps the device name', devPhone.status === 200 && devPhone.body.device === 'phone-a', JSON.stringify(devPhone.body));
+const devCase = await post('/note', { from: 'chenzo', text: 'case' }, { ...auth, 'x-relay-device': '  Phone-B  ' });
+check('the device name is trimmed and lowercased', devCase.body.device === 'phone-b', JSON.stringify(devCase.body));
+const devBad = await post('/note', { from: 'chenzo', text: 'bad' }, { ...auth, 'x-relay-device': 'phone a;<script>' });
+check('a bad device name becomes unknown', devBad.body.device === 'unknown', JSON.stringify(devBad.body));
+const devNone = await post('/note', { from: 'chenzo', text: 'none' });
+check('a note with no device is unknown', devNone.body.device === 'unknown', JSON.stringify(devNone.body));
+const devStored = JSON.parse(await kv.get('msg:' + devPhone.body.id));
+check('the stored record holds the device', devStored.device === 'phone-a', JSON.stringify(devStored));
+const devReply = await post('/reply', { text: 'r' }, { ...auth, 'x-relay-device': 'laptop' });
+check('a reply keeps the device name', devReply.body.device === 'laptop', JSON.stringify(devReply.body));
+const devAlert = await post('/alert', { text: 'a', key: 'dev-key-1' }, { ...auth, 'x-relay-device': 'phone-b' });
+check('an alert keeps the device name', devAlert.status === 200 && devAlert.body.device === 'phone-b', JSON.stringify(devAlert.body));
+const devAlertUnknown = await post('/alert', { text: 'no header alert', key: 'dev-key-2' });
+check('an alert with no header is stamped unknown', devAlertUnknown.body.device === 'unknown', JSON.stringify(devAlertUnknown.body));
+const cronAlerts = (await call('/latest?token=' + TOKEN)).body.messages.filter((m) => m.level === 'alert' && m.text.includes('under 0.000200'));
+check('a cron alert is stamped worker', cronAlerts.length > 0 && cronAlerts.every((m) => m.device === 'worker'), JSON.stringify(cronAlerts.map((m) => m.device)));
+const devBeat = await post('/heartbeat', { note: 'alive' }, { ...auth, 'x-relay-device': 'phone-a' });
+check('a heartbeat keeps the device name', devBeat.body.device === 'phone-a', JSON.stringify(devBeat.body));
+const devBeatStored = JSON.parse(await kv.get('beat:last'));
+check('the stored heartbeat holds the device', devBeatStored.device === 'phone-a', JSON.stringify(devBeatStored));
+
+// 28. the top level guard: a KV fault answers JSON 500, not an HTML page
+kv.throwOnGet = true;
+const broke = await call('/latest?token=' + TOKEN);
+kv.throwOnGet = false;
+check('a KV fault answers 500 JSON with ok false', broke.status === 500 && broke.body && broke.body.ok === false, JSON.stringify(broke));
+check('the 500 body names the fault and hides the token', String(broke.body.error).includes('kv fell over') && !String(broke.body.error).includes(TOKEN), String(broke.body.error));
+const afterBroke = await call('/latest?token=' + TOKEN);
+check('the relay answers again after the fault', afterBroke.status === 200 && afterBroke.body.ok === true, String(afterBroke.status));
+
+// 29. the optional push to a phone
+env.NTFY_TOPIC = 'test-topic-9f3';
+ntfyCalls.length = 0;
+const pushedAlert = await post('/alert', { text: 'push me', key: 'push-1' });
+check('a red alert is pushed when a topic is set', pushedAlert.body.pushed === 'sent', JSON.stringify(pushedAlert.body));
+check(
+  'the push carries the text, the title and a high priority',
+  ntfyCalls.length === 1 && ntfyCalls[0].body === 'push me' && ntfyCalls[0].title === 'Honeycomb relay' && ntfyCalls[0].priority === 'high',
+  JSON.stringify(ntfyCalls)
+);
+delete env.NTFY_TOPIC;
+ntfyCalls.length = 0;
+const quietAlert = await post('/alert', { text: 'no push', key: 'push-2' });
+check('no topic means no push, and the note still lands', quietAlert.status === 200 && quietAlert.body.pushed === 'off' && ntfyCalls.length === 0, JSON.stringify(quietAlert.body));
+env.NTFY_TOPIC = 'test-topic-9f3';
+ntfyMode = 'fail';
+const failedPush = await post('/alert', { text: 'push fails', key: 'push-3' });
+check('a failed push does not lose the alert', failedPush.status === 200 && String(failedPush.body.pushed).startsWith('http 500'), JSON.stringify(failedPush.body));
+ntfyMode = 'ok';
+const badTopic = 'not a topic!';
+env.NTFY_TOPIC = badTopic;
+ntfyCalls.length = 0;
+const badTopicAlert = await post('/alert', { text: 'bad topic', key: 'push-4' });
+check('a topic with a space or a symbol is refused, not sent', badTopicAlert.body.pushed === 'off' && ntfyCalls.length === 0, JSON.stringify(badTopicAlert.body));
+delete env.NTFY_TOPIC;
+
+// 30. one structured log line per request, with no token
+const logs = [];
+const realLog = console.log;
+console.log = function (line) { logs.push(String(line)); };
+await call('/health');
+console.log = realLog;
+const parsed = logs.map(function (l) { try { return JSON.parse(l); } catch (e) { return null; } }).filter(Boolean);
+check('each request writes one JSON line', parsed.length === 1 && parsed[0].route === '/health' && parsed[0].status === 200 && typeof parsed[0].ms === 'number', JSON.stringify(logs));
+check('the log line holds no token', !JSON.stringify(parsed).includes(TOKEN), JSON.stringify(parsed));
 
 console.log('');
 if (failures) {

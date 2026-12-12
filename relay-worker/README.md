@@ -51,6 +51,10 @@ answers, but it returns a JSON envelope in its text, so it is not the default.
 Writes need the token in the `Authorization: Bearer <token>` header. Reads accept the
 header or `?token=`.
 
+Every write may also send `X-Relay-Device: phone-a`. The Worker stores that name on the
+message as `device`, and on the heartbeat. A name with a space or a symbol becomes
+`unknown`. An alert with no name is stamped `worker`. See [DEVICES.md](DEVICES.md).
+
 ## Cron jobs
 
 `[triggers] crons = ["17 15 * * *", "*/5 * * * *"]`.
