@@ -1,40 +1,52 @@
 # Honeycomb relay (Cloudflare Worker)
 
-A small message mailbox on the Cloudflare free plan. It is not an AI and it does not reach vdizzle. Chenzo writes on a phone page, buffy reads from the cloud, both share one KV namespace.
+A small message mailbox on the Cloudflare free plan. It is not an AI and it does not
+reach vdizzle. Chenzo writes on a phone page, buffy reads from the cloud, both share
+one KV namespace.
 
 ## Endpoints
 
 - `GET /health` - `{ok:true}`, no token.
-- `POST /note` body `{from, text}` - `from` is `chenzo` or `buffy`. Text is trimmed and cut to 4000 characters.
+- `POST /note` body `{from, text}` - `from` is `chenzo` or `buffy`. Text is trimmed
+  and cut to 4000 characters.
 - `POST /reply` body `{text}` - same as `/note`, `from` forced to `buffy`.
 - `GET /notes?since=<ms>` - messages newer than `since`, oldest first.
 - `GET /latest` - the last 50 messages, oldest first.
-- `GET /?token=...` - the phone page, title "Honeycomb relay".
+- `GET /?token=...` - the phone page, title "Honeycomb relay". It has a note box and
+  a small "Ask AI" box.
+- `POST /ai` body `{prompt, model?, system?}` - asks a Workers AI model. Default
+  `@cf/meta/llama-3.1-8b-instruct`. Prompt cut to 8000 characters, answer cut to
+  1200 tokens. Answers `{ok:true, model, text}`. A model error is `502` with
+  `{ok:false, error}`.
+- `POST /embed` body `{text}` or `{texts:[...]}` - `@cf/baai/bge-base-en-v1.5`
+  returns `{ok:true, model, width, count, vectors}`. At most 20 texts per call,
+  4000 characters each.
+- `GET /ai/models` - the two model ids this Worker uses, with a one-line note each.
 
-Writes need the token in the `Authorization: Bearer <token>` header. Reads accept the header or `?token=`.
+Writes need the token in the `Authorization: Bearer <token>` header. Reads accept the
+header or `?token=`.
+
+## Daily check
+
+`[triggers] crons = ["17 15 * * *"]` runs at 15:17 UTC. It reads Base through
+`https://base-rpc.publicnode.com`: the block number, the logs on
+`0xb157626af1afc4438222895540fad665d97c807d` over the last 3000 blocks, the ETH
+balance of the operator and the owner, and the operator nonce. Then it writes one
+`buffy` message. It never sends a transaction and never reads a key.
 
 ## Deploy (run on vdizzle, one line each, inside `relay-worker/`)
-
-```
-npx wrangler kv namespace create RELAY
-```
-
-Paste the printed id into `wrangler.toml`, then:
-
-```
-npx wrangler login
-```
-
-```
-npx wrangler secret put RELAY_TOKEN
-```
 
 ```
 npx wrangler deploy
 ```
 
-The address looks like `https://honeycomb-relay.<subdomain>.workers.dev`. Free plan: 100,000 requests per day, KV 1 GB.
+The KV id and the `RELAY_TOKEN` secret are already set, so a deploy keeps them. The
+AI binding comes from `wrangler.toml`, so no API key is needed.
+
+The address looks like `https://honeycomb-relay.<subdomain>.workers.dev`. Free plan:
+100,000 requests per day.
 
 ## Storage
 
-Each message is one KV key `msg:<13-digit ms>-<6 hex>`, value `{id, from, text, ts}`. Listing follows KV pagination.
+Each message is one KV key `msg:<13-digit ms>-<6 hex>`, value `{id, from, text, ts}`.
+Listing follows KV pagination.
