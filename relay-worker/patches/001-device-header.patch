@@ -1,0 +1,157 @@
+diff --git a/relay-worker/README.md b/relay-worker/README.md
+index 3a9b62a..571b9df 100644
+--- a/relay-worker/README.md
++++ b/relay-worker/README.md
+@@ -51,6 +51,10 @@ answers, but it returns a JSON envelope in its text, so it is not the default.
+ Writes need the token in the `Authorization: Bearer <token>` header. Reads accept the
+ header or `?token=`.
+ 
++Every write may also send `X-Relay-Device: phone-a`. The Worker stores that name on the
++message as `device`, and on the heartbeat. A name with a space or a symbol becomes
++`unknown`. An alert with no name is stamped `worker`. See [DEVICES.md](DEVICES.md).
++
+ ## Cron jobs
+ 
+ `[triggers] crons = ["17 15 * * *", "*/5 * * * *"]`.
+diff --git a/relay-worker/contract.json b/relay-worker/contract.json
+index 862a030..4821e8d 100644
+--- a/relay-worker/contract.json
++++ b/relay-worker/contract.json
+@@ -29,6 +29,7 @@
+     { "id": "keeper_operator", "text": "0x7e0E77002DDb8482707086F9e3d97c8F9cd1350f", "why": "The operator whose balance and gas the daily check reports." },
+     { "id": "keeper_owner", "text": "0xbdf5cC5F73e81E5BE2d495f04BAc1A864372407a", "why": "The owner address. Its balance is a guard." },
+     { "id": "rpc_fallback", "text": "https://mainnet.base.org", "why": "The second RPC. Without it one outage stops the daily check." },
++    { "id": "device_header", "text": "x-relay-device", "why": "The header a device names itself in. A rename makes every note say unknown." },
+     { "id": "beat_key", "text": "beat:last", "why": "The watchdog reads this key. A rename makes every heartbeat invisible." },
+     { "id": "day_prefix", "text": "day:", "why": "The ledger keys. A rename makes /stats empty." },
+     { "id": "dedup_window", "text": "const ALERT_DEDUP_MS = 60 * 60 * 1000", "why": "One hour of alert dedup. A smaller value floods the phone." },
+diff --git a/relay-worker/src/index.js b/relay-worker/src/index.js
+index d06aa23..e6b8ef3 100644
+--- a/relay-worker/src/index.js
++++ b/relay-worker/src/index.js
+@@ -101,7 +101,15 @@ async function readBody(req) {
+   return null;
+ }
+ 
+-async function addNote(env, from, text, level) {
++// The device names itself in X-Relay-Device. Anything outside a-z, 0-9 and one
++// dash becomes "unknown", so a header can never smuggle in a script or a space.
++function deviceOf(req) {
++  const raw = (req.headers.get("x-relay-device") || "").trim().toLowerCase().slice(0, 32);
++  if (!/^[a-z0-9][a-z0-9-]*$/.test(raw)) return "unknown";
++  return raw;
++}
++
++async function addNote(env, from, text, level, device) {
+   if (typeof text !== "string") return { error: "text must be a string" };
+   const body = text.trim();
+   if (body.length === 0) return { error: "text is empty" };
+@@ -109,9 +117,10 @@ async function addNote(env, from, text, level) {
+   const lvl = LEVELS.indexOf(level) >= 0 ? level : "info";
+   const ts = Date.now();
+   const id = pad(ts, 13) + "-" + randomHex(3);
+-  const rec = { id: id, from: from, text: body.slice(0, MAX_TEXT), ts: ts, level: lvl };
++  const dev = typeof device === "string" && device.length > 0 ? device : "unknown";
++  const rec = { id: id, from: from, text: body.slice(0, MAX_TEXT), ts: ts, level: lvl, device: dev };
+   await env.RELAY.put(PREFIX + id, JSON.stringify(rec));
+-  return { ok: true, id: rec.id, from: rec.from, text: rec.text, ts: rec.ts, level: rec.level };
++  return { ok: true, id: rec.id, from: rec.from, text: rec.text, ts: rec.ts, level: rec.level, device: rec.device };
+ }
+ 
+ async function listKeys(env, prefix) {
+@@ -153,7 +162,7 @@ async function allNotes(env) {
+ /* ------------------------------------------------------------- alerts */
+ 
+ // Write an alert as a normal message. A dedup key stops repeats for one hour.
+-async function raiseAlert(env, text, level, dedupKey) {
++async function raiseAlert(env, text, level, dedupKey, device) {
+   const key = typeof dedupKey === "string" ? dedupKey.trim().slice(0, 80) : "";
+   if (key) {
+     const store = ALERT_KEY_PREFIX + key;
+@@ -162,7 +171,7 @@ async function raiseAlert(env, text, level, dedupKey) {
+     if (last > 0 && Date.now() - last < ALERT_DEDUP_MS) return { deduped: true };
+     await env.RELAY.put(store, String(Date.now()), { expirationTtl: 7200 });
+   }
+-  const saved = await addNote(env, "buffy", text, level);
++  const saved = await addNote(env, "buffy", text, level, typeof device === "string" && device.length > 0 ? device : "worker");
+   if (saved.error) return { error: saved.error };
+   return { note: saved };
+ }
+@@ -533,7 +542,7 @@ export default {
+       if (await tokenOk(req, env, false) !== true) return json({ ok: false, error: "bad or missing token" }, 401);
+       const body = await readBody(req);
+       if (!body) return json({ ok: false, error: "body must be JSON" }, 400);
+-      const r = await addNote(env, body.from, body.text);
++      const r = await addNote(env, body.from, body.text, undefined, deviceOf(req));
+       if (r.error) return json(r, 400);
+       return json(r);
+     }
+@@ -542,7 +551,7 @@ export default {
+       if (await tokenOk(req, env, false) !== true) return json({ ok: false, error: "bad or missing token" }, 401);
+       const body = await readBody(req);
+       if (!body) return json({ ok: false, error: "body must be JSON" }, 400);
+-      const r = await addNote(env, "buffy", body.text);
++      const r = await addNote(env, "buffy", body.text, undefined, deviceOf(req));
+       if (r.error) return json(r, 400);
+       return json(r);
+     }
+@@ -556,10 +565,10 @@ export default {
+       if (!text) return json({ ok: false, error: "text is empty" }, 400);
+       const level = LEVELS.indexOf(body.level) >= 0 ? body.level : "alert";
+       const key = typeof body.key === "string" ? body.key : "";
+-      const r = await raiseAlert(env, text, level, key);
++      const r = await raiseAlert(env, text, level, key, deviceOf(req));
+       if (r.deduped) return json({ ok: true, deduped: true });
+       if (r.error) return json({ ok: false, error: r.error }, 400);
+-      return json({ ok: true, deduped: false, id: r.note.id, ts: r.note.ts, level: r.note.level, text: r.note.text });
++      return json({ ok: true, deduped: false, id: r.note.id, ts: r.note.ts, level: r.note.level, text: r.note.text, device: r.note.device });
+     }
+ 
+     // The keeper says it is alive. The 5 minute cron checks this.
+@@ -568,8 +577,9 @@ export default {
+       const body = await readBody(req);
+       const note = body && typeof body.note === "string" ? body.note.trim().slice(0, 200) : "";
+       const ts = Date.now();
+-      await env.RELAY.put(BEAT_KEY, JSON.stringify({ ts: ts, note: note }), { expirationTtl: 604800 });
+-      return json({ ok: true, ts: ts, note: note });
++      const device = deviceOf(req);
++      await env.RELAY.put(BEAT_KEY, JSON.stringify({ ts: ts, note: note, device: device }), { expirationTtl: 604800 });
++      return json({ ok: true, ts: ts, note: note, device: device });
+     }
+ 
+     if (path === "/notes" && req.method === "GET") {
+diff --git a/relay-worker/test/fake-kv.test.mjs b/relay-worker/test/fake-kv.test.mjs
+index a5a67f7..a188690 100644
+--- a/relay-worker/test/fake-kv.test.mjs
++++ b/relay-worker/test/fake-kv.test.mjs
+@@ -522,6 +522,30 @@ check(
+ );
+ check('the failed message names the reason and never a token', failed.text.includes('query timeout') && !failed.text.includes(TOKEN), failed.text);
+ 
++// 27. the device header
++const devPhone = await post('/note', { from: 'chenzo', text: 'from phone a' }, { ...auth, 'x-relay-device': 'phone-a' });
++check('a note keeps the device name', devPhone.status === 200 && devPhone.body.device === 'phone-a', JSON.stringify(devPhone.body));
++const devCase = await post('/note', { from: 'chenzo', text: 'case' }, { ...auth, 'x-relay-device': '  Phone-B  ' });
++check('the device name is trimmed and lowercased', devCase.body.device === 'phone-b', JSON.stringify(devCase.body));
++const devBad = await post('/note', { from: 'chenzo', text: 'bad' }, { ...auth, 'x-relay-device': 'phone a;<script>' });
++check('a bad device name becomes unknown', devBad.body.device === 'unknown', JSON.stringify(devBad.body));
++const devNone = await post('/note', { from: 'chenzo', text: 'none' });
++check('a note with no device is unknown', devNone.body.device === 'unknown', JSON.stringify(devNone.body));
++const devStored = JSON.parse(await kv.get('msg:' + devPhone.body.id));
++check('the stored record holds the device', devStored.device === 'phone-a', JSON.stringify(devStored));
++const devReply = await post('/reply', { text: 'r' }, { ...auth, 'x-relay-device': 'laptop' });
++check('a reply keeps the device name', devReply.body.device === 'laptop', JSON.stringify(devReply.body));
++const devAlert = await post('/alert', { text: 'a', key: 'dev-key-1' }, { ...auth, 'x-relay-device': 'phone-b' });
++check('an alert keeps the device name', devAlert.status === 200 && devAlert.body.device === 'phone-b', JSON.stringify(devAlert.body));
++const devAlertUnknown = await post('/alert', { text: 'no header alert', key: 'dev-key-2' });
++check('an alert with no header is stamped unknown', devAlertUnknown.body.device === 'unknown', JSON.stringify(devAlertUnknown.body));
++const cronAlerts = (await call('/latest?token=' + TOKEN)).body.messages.filter((m) => m.level === 'alert' && m.text.includes('under 0.000200'));
++check('a cron alert is stamped worker', cronAlerts.length > 0 && cronAlerts.every((m) => m.device === 'worker'), JSON.stringify(cronAlerts.map((m) => m.device)));
++const devBeat = await post('/heartbeat', { note: 'alive' }, { ...auth, 'x-relay-device': 'phone-a' });
++check('a heartbeat keeps the device name', devBeat.body.device === 'phone-a', JSON.stringify(devBeat.body));
++const devBeatStored = JSON.parse(await kv.get('beat:last'));
++check('the stored heartbeat holds the device', devBeatStored.device === 'phone-a', JSON.stringify(devBeatStored));
++
+ console.log('');
+ if (failures) {
+   console.log(failures + ' check(s) failed.');
