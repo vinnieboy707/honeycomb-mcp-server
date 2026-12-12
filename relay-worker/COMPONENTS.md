@@ -26,7 +26,7 @@ check.
 | Model list | src/index.js | `GET /ai/models` | `{ok,default,models}` | 401 bad token, 404 for any unknown path. |
 | Watchdog | src/index.js | The 5 minute cron, plus `beat:last` | One of `ok`, `stale`, `no heartbeat`, and an alert note when it is not ok | `keeper watchdog: last heartbeat N minutes ago` or `no heartbeat yet`, level `alert`, one hour dedup per key. |
 | Daily keeper check | src/index.js | The 15:17 cron, the two Base RPC hosts | One `buffy` note with block, logs, both balances, nonce, gas, liquidations, and one `day:<date>` record | `keeper check failed at <step> (block N): <reason>`. A failed block range adds `scan incomplete: N chunks failed`. A low balance or cheap gas adds its own alert. |
-| KV store | src/index.js | `env.RELAY` put, get, list | The stored JSON, plus pagination | A KV error is not caught by a top level guard, so Cloudflare answers 500. This is a known gap, see below. |
+| KV store | src/index.js | `env.RELAY` put, get, list | The stored JSON, plus pagination | A KV error is caught by the one guard: the answer is JSON `500 {ok:false}` with the token scrubbed, and the request log line shows the route and the status. |
 | Supabase writer | supabase/functions/relay-agent/index.ts | `POST` body `{table, rows}`, the shared token in `Authorization` | `{ok, table, written}` | 401 `bad or missing token`, 400 `body must be JSON` or `table is not allowed`, 422 for a bad row, 503 `The function token is not set`. |
 | Policy table | supabase/sql/policy_rules.sql | One run in the SQL editor | Rule rows R1 to R10, plus the view `relay_policy_gaps` | The view lists every rule with no enforcement. An empty view is the goal. |
 | Device table | supabase/sql/devices.sql | One run in the SQL editor | `relay_devices`, `relay_report_queue`, two views | `relay_reports_late` lists reports not sent, `relay_devices_quiet` lists devices that did not write in a day. Empty means good. |
@@ -44,15 +44,12 @@ check.
 
 Say them plainly:
 
-- The crash guard, the phone push and the request log are in
-  `patches/mainnet-batch.patch`. Until you apply it, the live code answers 500 on a KV
-  fault, sends no push and writes no log line. The rows above describe the code after
-  the patch.
-- The push needs one secret, `NTFY_TOPIC`. With no secret the answer is `pushed:"off"`
-  and nothing leaves the Worker.
+- The phone push needs one secret, `NTFY_TOPIC`. With no secret the answer is
+  `pushed:"off"` and nothing leaves the Worker.
 - No email sender. `scripts/report.mjs` prints. Something must send the text.
 - The edge function is deployed and answers 401 to a caller with no token. A real write
   with the token is not tested yet.
+- The live Worker does not run this code until you deploy it.
 
 ## The rule
 
