@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "frozen_at": "2026-12-12",
+  "note": "Frozen facts of the relay. test/regression.test.mjs reads this file and src/index.js and fails when one of these facts stops being true. A change here is allowed only with a reason in the commit message and a note in README.md.",
+  "source": {
+    "file": "src/index.js",
+    "doc": "https://github.com/vinnieboy707/honeycomb-mcp-server/blob/main/relay-worker/README.md#endpoints"
+  },
+  "endpoints": [
+    { "id": "health", "path": "/health", "why": "The uptime check of the live Worker. A missing route turns every monitor red." },
+    { "id": "note", "path": "/note", "why": "The phone page and buffy both write here. It is the only way a message enters." },
+    { "id": "reply", "path": "/reply", "why": "The page posts the AI answer here, so a reply is stored like a note." },
+    { "id": "alert", "path": "/alert", "why": "The red channel. The watchdog and the keeper depend on it." },
+    { "id": "heartbeat", "path": "/heartbeat", "why": "Without it the 5 minute watchdog raises a false alert every hour." },
+    { "id": "notes", "path": "/notes", "why": "buffy reads new messages here, one page at a time." },
+    { "id": "latest", "path": "/latest", "why": "The page reloads from here." },
+    { "id": "stats", "path": "/stats", "why": "The daily ledger. It is the only day history." },
+    { "id": "ai", "path": "/ai", "why": "The Ask AI box on the page." },
+    { "id": "ai_models", "path": "/ai/models", "why": "The list a new client reads to pick a model id." },
+    { "id": "embed", "path": "/embed", "why": "Vectors for search. The ingest path of Chronos expects this shape." }
+  ],
+  "constants": [
+    { "id": "kv_prefix", "text": "const PREFIX = \"msg:\"", "why": "Every stored message key starts here. A change hides all old messages." },
+    { "id": "token_env", "text": "env.RELAY_TOKEN", "why": "The one shared secret. The edge function checks the same value." },
+    { "id": "ai_model", "text": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "why": "The default chat model. The page shows the answer from it." },
+    { "id": "embed_model", "text": "@cf/baai/bge-base-en-v1.5", "why": "The embedding model. A new model gives vectors of a new width." },
+    { "id": "aave_pool", "text": "0xA238Dd80C259a72e81d7e4664a9801593F98d1c5", "why": "The Aave V3 Pool on Base. A wrong address counts the wrong events." },
+    { "id": "liq_topic", "text": "0xe413a321e8681d831f4dbccbca790d2952b56f977908e45be37335533e005286", "why": "topic0 of LiquidationCall. The daily count depends on it." },
+    { "id": "keeper_operator", "text": "0x7e0E77002DDb8482707086F9e3d97c8F9cd1350f", "why": "The operator whose balance and gas the daily check reports." },
+    { "id": "keeper_owner", "text": "0xbdf5cC5F73e81E5BE2d495f04BAc1A864372407a", "why": "The owner address. Its balance is a guard." },
+    { "id": "rpc_fallback", "text": "https://mainnet.base.org", "why": "The second RPC. Without it one outage stops the daily check." },
+    { "id": "beat_key", "text": "beat:last", "why": "The watchdog reads this key. A rename makes every heartbeat invisible." },
+    { "id": "day_prefix", "text": "day:", "why": "The ledger keys. A rename makes /stats empty." },
+    { "id": "dedup_window", "text": "const ALERT_DEDUP_MS = 60 * 60 * 1000", "why": "One hour of alert dedup. A smaller value floods the phone." },
+    { "id": "stale_window", "text": "const BEAT_STALE_MS = 10 * 60 * 1000", "why": "Ten minutes before a heartbeat counts as stale." }
+  ],
+  "forbidden": [
+    { "id": "no_service_role", "text": "service_role", "why": "The Worker must never hold a Supabase key that skips row rules." },
+    { "id": "no_private_key", "text": "PRIVATE KEY", "why": "The Worker must never hold a signing key." },
+    { "id": "no_send_raw", "text": "eth_sendRawTransaction", "why": "The Worker must never send a transaction." },
+    { "id": "no_sign_call", "text": "signTransaction", "why": "The Worker must never sign." }
+  ],
+  "wrangler": {
+    "doc": "https://github.com/vinnieboy707/honeycomb-mcp-server/blob/main/relay-worker/wrangler.toml",
+    "kv_binding": "RELAY",
+    "ai_binding": "AI",
+    "crons": ["17 15 * * *", "*/5 * * * *"],
+    "secret_name": "RELAY_TOKEN"
+  }
+}
