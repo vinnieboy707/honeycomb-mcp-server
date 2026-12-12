@@ -42,6 +42,16 @@
     { "id": "no_send_raw", "text": "eth_sendRawTransaction", "why": "The Worker must never send a transaction." },
     { "id": "no_sign_call", "text": "signTransaction", "why": "The Worker must never sign." }
   ],
+  "checks": {
+    "doc": "https://github.com/vinnieboy707/honeycomb-mcp-server/blob/main/relay-worker/README.md",
+    "commands": [
+      "test/fake-kv.test.mjs",
+      "test/regression.test.mjs",
+      "test/components.test.mjs"
+    ],
+    "named_in": ["README.md", "POLICY.md"],
+    "why": "The deploy note and the rule must name every check. A check that no document names is a check nobody runs."
+  },
   "wrangler": {
     "doc": "https://github.com/vinnieboy707/honeycomb-mcp-server/blob/main/relay-worker/wrangler.toml",
     "kv_binding": "RELAY",
