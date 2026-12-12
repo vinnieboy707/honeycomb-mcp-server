@@ -37,6 +37,13 @@ The meaning here is the meaning in this folder. It is not a general glossary.
 | Vector | One embedding, as an array of numbers. |
 | Strict mode | The JavaScript mode that refuses to create a global by accident. ES modules always run in strict mode, so the Worker is strict without a directive. |
 | Free plan limits | 100,000 requests per day, 100,000 KV reads per day, 1,000 KV writes per day. A busy alert channel can reach the write limit. |
+| Supabase | The hosted Postgres service that holds the Chronos records. The relay reaches it only through one edge function. |
+| Edge function | A small program that Supabase runs at `.../functions/v1/<name>`. `relay-agent` is the one the relay uses. |
+| Chronos | The Supabase project `cgahfflzotplqsanetbb` with the trading and agent tables. |
+| Service role key | The Supabase key that skips row rules. Only the edge function holds it, never the Worker. |
+| Allowlist | The short list of columns the edge function may write. Anything outside it is dropped. |
+| Finding | A row in `ai_findings`: a problem the AI saw, plus a proposed fix, waiting for the owner to approve or reject it. |
+| Agent event | A row in `agent_events`: what an agent did or saw, with a severity. |
 
 ## Words from the wider repo, used here with the same meaning
 
