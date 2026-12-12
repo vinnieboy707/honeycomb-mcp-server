@@ -1,0 +1,105 @@
+# Relay policy
+
+The rules of this folder, and how each rule is enforced.
+
+Source: **APEX Enterprise Engineering Governance Framework v3.0**, sections I, III,
+V, VIII and X, and our own safety limits. The framework is a Google Doc:
+
+- [MASTER - APEX Enterprise Engineering Governance Framework v3](https://docs.google.com/document/d/1KSqDIGQbPZc0gqy0RijW1zV3PvsrU6yBhVoA-VMitbY/edit)
+- [MASTER - APEX Validation & Compliance Suite v1](https://docs.google.com/document/d/1gp7Go0nWxeInwtJXx7GscRQsGYVxTGo6mPhVWxOl23U/edit)
+- [MASTER - Honeycomb Cloud MCP Server Mind State and Runbook](https://docs.google.com/document/d/18Xv18DtjZNkQtzqB3LtngrdKsgDqKJ9bDP0X_toh3TY/edit)
+
+The framework says a system is not ready because it compiles. It is ready when the
+failure modes are mapped, the rollback is tested and the controls are measured. This
+folder is small, so we apply that to the parts we own: the routes, the constants, the
+secret and the write path to Supabase.
+
+## The rules
+
+R1. No route disappears. Each route in `contract.json` must stay in `src/index.js`
+and in `README.md`. (Framework I.2, X.10.1)
+
+R2. No constant drifts. The Aave Pool address, the `LiquidationCall` topic, the two
+keeper addresses, the AI model ids, the heartbeat key, the day key and the two time
+windows are frozen. (I.2, IV.4.1)
+
+R3. No key, no signing, no send. The Worker holds no private key, no Supabase key,
+and it never signs or sends a transaction. (III.3.1, IX.9.1)
+
+R4. One secret, one place. `RELAY_TOKEN` is a Worker secret and a Supabase function
+secret. It is never in a file, a log, a screenshot or this document. (II.2.3)
+
+R5. Every write is named. The edge function writes a short allowlist of columns only.
+A new column needs a line in `supabase/README.md` first. (III.3.1)
+
+R6. A change is disclosed. A change to a frozen fact needs the reason in the commit
+message and a line in `README.md`. A silent change is a regression. (VIII.8.1)
+
+R7. The check runs before the deploy. `node test/fake-kv.test.mjs` and
+`node test/regression.test.mjs` must both pass. A deploy with a red check is not
+allowed. (V.5.1, VIII.8.2)
+
+R8. Documentation is part of the product. A route with no README line is an
+undocumented route. A word with two meanings gets a row in `GLOSSARY.md`. (X.10.1)
+
+R9. Money is not guessed. The ledger counts liquidations and debt assets. It prints
+no USD number, because a price needs token decimals and an oracle. (I.1.3, V.5.3)
+
+R10. The relay fails open for the mailbox and closed for the money. If Supabase is
+down, KV keeps working. If the token is wrong, nothing is written. (VII.7.3)
+
+## Where each rule is enforced
+
+| Rule | Enforced by | Fails when |
+| --- | --- | --- |
+| R1 | `test/regression.test.mjs`, checks `endpoint:*` and `docs:*` | a route or its README line is gone |
+| R2 | `test/regression.test.mjs`, checks `const:*` | a frozen string changed |
+| R3 | `test/regression.test.mjs`, checks `forbid:*` | unsafe text entered the code |
+| R4 | review, plus the `hideToken` scrub in `src/index.js` | a token could reach a log or an error body |
+| R5 | `supabase/functions/relay-agent/index.ts` allowlist | a column outside the list is sent |
+| R6 | this file and the commit rule | a frozen fact changes with no reason |
+| R7 | the two test scripts, run before `npx wrangler deploy` | a check is red |
+| R8 | `test/regression.test.mjs`, check `docs:*` | the README lost a route |
+| R9 | review of `src/index.js` | a USD number is invented |
+| R10 | `src/index.js` (`env.AI` and RPC guards), review | a missing binding or RPC stops the mailbox |
+
+## The disclosure format
+
+When a frozen fact is wrong and must change, the check prints four lines:
+
+```
+FAIL const:dedup_window
+     WHY  The code no longer holds: const ALERT_DEDUP_MS = 60 * 60 * 1000 One hour of alert dedup. A smaller value floods the phone.
+     FIX  Put this exact text back: const ALERT_DEDUP_MS = 60 * 60 * 1000
+     ALT  Change contract.json in the same commit, write the reason in the commit message, and add a line to README.md. A silent change is a regression.
+     DOC  https://github.com/vinnieboy707/honeycomb-mcp-server/blob/main/relay-worker/README.md#endpoints
+```
+
+WHY says what broke and what it costs. FIX says how to put it back. ALT says how to
+change the rule on purpose. DOC is the page to read first. Every failure has all four.
+A failure with no alternative is a safety limit (R3), and the ALT line says so.
+
+## Supabase side
+
+`supabase/sql/policy_rules.sql` creates `relay_policy_rules`. Each row has the rule id,
+the area, the rule, what enforces it and the doc link. The rule ids match the ids in
+`contract.json` and in the test output, so one name works in GitHub, Supabase and the
+terminal.
+
+The table has row level security on and no policy, so only the service role reads it.
+The view `relay_policy_gaps` lists every active rule with no enforcement. An empty view
+is the goal.
+
+## What is not enforced yet
+
+Say it plainly:
+
+- The Supabase rows are a record, not a gate. Nothing blocks a deploy on them.
+- No GitHub Action runs the tests. The check runs on your box. A workflow file needs
+  a push to `.github/workflows/`, and it was not added here.
+- The Cloudflare deploy is manual. There is no canary and no staged rollout, because
+  the Worker is one file on the free plan.
+- "Synchronous 100 percent of the time" is not a thing a script can promise. What we
+  can promise: one frozen contract, two checks, one rule table, and a hash check of
+  each pushed file (`git hash-object` against the GitHub blob sha). Anything more is
+  a claim, not a control.
