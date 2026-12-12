@@ -6,13 +6,24 @@
 -- Every label has the same three parts, in the same order:
 --   chain: <chain> | writer: <what writes the rows> | <what the table holds>
 --
+-- The list below is used twice in one run: once as the comment on the table, and
+-- once as a row in relay_label_expected. That is why the file and the database
+-- cannot drift apart without a row appearing in label_drift.
+--
 -- Run in the Chronos project (cgahfflzotplqsanetbb), SQL editor, as owner.
 -- Safe to run twice: every statement is guarded or replaces itself.
 --
--- The label lives with the table. There is no second copy to drift: to change a
--- label, change the comment on the table, then change this file.
+-- To change a label: change it here, run this file, then run
+--   select * from label_drift;   -- must return 0 rows
+--   select * from label_health;  -- must say ok
 
--- 1. The labels.
+-- 1. The labels, and the copy the drift check compares against.
+create table if not exists public.relay_label_expected (
+  t          text primary key,
+  label      text not null,
+  updated_at timestamptz not null default now()
+);
+
 do $$
 declare
   r record;
@@ -65,15 +76,23 @@ begin
       ('schema_migrations',     'chain: none | writer: supabase | migration bookkeeping'),
       ('secret_audit',          'chain: none | writer: owner | audit of secret access'),
       ('relay_policy_rules',    'chain: none | writer: owner | one row per relay rule; enforced_by names the check or the code that holds it'),
-      ('relay_report_queue',    'chain: none | writer: relay-agent | reports to email; sent_at null with due_at past means late')
+      ('relay_report_queue',    'chain: none | writer: relay-agent | reports to email; sent_at null with due_at past means late'),
+      ('relay_label_expected',  'chain: none | writer: owner | the expected label list; label_drift compares each row here with the live comment')
     ) v(t, label)
   loop
-    -- Only label a table that exists. A table removed on purpose must not stop the run.
+    -- Only touch a table that exists. A table removed on purpose must not stop the run.
     if to_regclass('public.' || quote_ident(r.t)) is not null then
       execute format('comment on table public.%I is %L', r.t, r.label);
     else
       raise notice 'no table named %, label skipped', r.t;
     end if;
+
+    -- The expected copy. This is what label_drift compares the comment against.
+    insert into public.relay_label_expected (t, label)
+    values (r.t, r.label)
+    on conflict (t) do update
+      set label = excluded.label,
+          updated_at = now();
   end loop;
 end $$;
 
@@ -97,6 +116,48 @@ where n.nspname = 'public'
 comment on view public.table_labels is
   'One row per table with its chain label. UNLABELLED means the table has no comment yet.';
 
--- 3. What a good run looks like, as a query, not a claim:
---      select chain, count(*) from table_labels group by chain order by chain;
---    Expected today: 40 tables, 14 arbitrum-one, 3 per row, 1 base, 22 none, 0 UNLABELLED.
+-- 3. The drift check. One row per disagreement, so a disagreement is a result,
+--    not a thing you have to remember. An empty view is the goal.
+create or replace view public.label_drift as
+select
+  'label differs'::text as problem,
+  e.t as table_name,
+  e.label as expected,
+  coalesce(l.label, '') as actual
+from public.relay_label_expected e
+left join public.table_labels l on l.table_name = e.t
+where l.table_name is null
+   or l.label is distinct from e.label
+union all
+select
+  'table not in table_labels.sql'::text as problem,
+  l.table_name,
+  ''::text as expected,
+  l.label as actual
+from public.table_labels l
+left join public.relay_label_expected e on e.t = l.table_name
+where e.t is null;
+
+comment on view public.label_drift is
+  'One row per disagreement between table_labels.sql and the live comments. Zero rows means no drift.';
+
+-- 4. One row for the daily report. This is the line the report should print.
+create or replace view public.label_health as
+select
+  (select count(*) from public.table_labels) as tables_total,
+  (select count(*) from public.table_labels where chain = 'UNLABELLED') as unlabelled,
+  (select count(*) from public.label_drift) as drift_rows,
+  (select count(*) from public.relay_label_expected) as expected_rows,
+  case
+    when (select count(*) from public.table_labels where chain = 'UNLABELLED') = 0
+     and (select count(*) from public.label_drift) = 0
+    then 'ok'
+    else 'drift'
+  end as status;
+
+comment on view public.label_health is
+  'One row: tables_total, unlabelled, drift_rows, expected_rows and status. Daily report prints this row.';
+
+-- 5. What a good run looks like, as a query, not a claim:
+--      select * from label_health;
+--    Expected today: 41 tables, 0 unlabelled, 0 drift, 41 expected, status ok.
