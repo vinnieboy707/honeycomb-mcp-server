@@ -4,7 +4,8 @@ A small message mailbox on the Cloudflare free plan. It is not an AI and it does
 reach vdizzle. Chenzo writes on a phone page, buffy reads from the cloud, both share
 one KV namespace.
 
-See [GLOSSARY.md](GLOSSARY.md) for the words used here.
+See [GLOSSARY.md](GLOSSARY.md) for the words used here and [POLICY.md](POLICY.md) for
+the rules and the checks that hold them.
 
 ## Endpoints
 
@@ -88,6 +89,15 @@ That call is the next step. Until then the Worker works from KV alone, and nothi
 this folder needs Supabase to run.
 
 ## Deploy (run on vdizzle, one line each, inside `relay-worker/`)
+
+Run both checks first. A red check means no deploy (see [POLICY.md](POLICY.md)):
+
+```
+node test/fake-kv.test.mjs
+node test/regression.test.mjs
+```
+
+Then deploy:
 
 ```
 npx wrangler deploy
