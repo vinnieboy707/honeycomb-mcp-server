@@ -88,6 +88,8 @@ out of sync, and out of sync is a defect, not a state.
 
 ## What is not built yet
 
-- The Worker does not read `X-Relay-Device` yet. That is a small change and a test.
+- The Worker reads `X-Relay-Device` only after you apply
+  `patches/001-device-header.patch`. The live code catches up when you push. Until
+  then every note says `device: "unknown"`.
 - `relay_devices` (see `supabase/sql/devices.sql`) is written but not run.
 - There is no push notification. A phone sees a note when the page is open.
