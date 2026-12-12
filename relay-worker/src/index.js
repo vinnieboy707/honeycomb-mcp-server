@@ -1,6 +1,7 @@
 // Honeycomb relay: a small message mailbox on Cloudflare Workers.
 // Two readers (Chenzo on the phone page, buffy from the cloud) share one KV namespace.
-// It also has two Workers AI helpers (/ai, /embed) and a daily read-only keeper check.
+// It also has Workers AI helpers (/ai, /embed), an alert channel (/alert, /heartbeat),
+// a 5 minute keeper watchdog and a daily read-only keeper check with a small ledger.
 // It never reaches vdizzle, never signs anything, never reads a private key and
 // never sends a transaction.
 
@@ -18,12 +19,35 @@ const MAX_TOKENS = 1200;
 const MAX_EMBED_TEXTS = 20;
 const MAX_EMBED_CHARS = 4000;
 
-// The daily check reads Base through a public RPC. Read only.
-const RPC_URL = "https://base-rpc.publicnode.com";
+const LEVELS = ["alert", "warn", "info"];
+
+// The watchdog runs every 5 minutes and looks at the last heartbeat.
+const DAILY_CRON = "17 15 * * *";
+const WATCH_CRON = "*/5 * * * *";
+const BEAT_KEY = "beat:last";
+const BEAT_STALE_MS = 10 * 60 * 1000;
+const ALERT_KEY_PREFIX = "alert:";
+const ALERT_DEDUP_MS = 60 * 60 * 1000;
+const DAY_KEY_PREFIX = "day:";
+
+// Balance guards, in wei. 200000000000000 = 0.0002 ETH.
+const OPERATOR_MIN_WEI = BigInt("200000000000000");
+const OWNER_MIN_WEI = BigInt("200000000000000");
+const GAS_LOW_GWEI = 0.01;
+
+// The check reads Base through public RPC endpoints. Read only.
+const RPC_URLS = ["https://base-rpc.publicnode.com", "https://mainnet.base.org"];
 const KEEPER_LOGS = "0xb157626af1afc4438222895540fad665d97c807d";
 const KEEPER_OPERATOR = "0x7e0E77002DDb8482707086F9e3d97c8F9cd1350f";
 const KEEPER_OWNER = "0xbdf5cC5F73e81E5BE2d495f04BAc1A864372407a";
 const KEEPER_DEPTH = 3000;
+
+// Aave V3 Pool on Base, and the LiquidationCall event signature.
+const AAVE_POOL = "0xA238Dd80C259a72e81d7e4664a9801593F98d1c5";
+const LIQ_TOPIC = "0xe413a321e8681d831f4dbccbca790d2952b56f977908e45be37335533e005286";
+const DAY_BLOCKS = 43200; // about 24 hours on Base
+const CHUNK_BLOCKS = 2000;
+const OPERATOR_LOWER = KEEPER_OPERATOR.toLowerCase();
 
 function json(body, status) {
   return new Response(JSON.stringify(body), {
@@ -77,38 +101,46 @@ async function readBody(req) {
   return null;
 }
 
-async function addNote(env, from, text) {
+async function addNote(env, from, text, level) {
   if (typeof text !== "string") return { error: "text must be a string" };
   const body = text.trim();
   if (body.length === 0) return { error: "text is empty" };
   if (from !== "chenzo" && from !== "buffy") return { error: 'from must be "chenzo" or "buffy"' };
+  const lvl = LEVELS.indexOf(level) >= 0 ? level : "info";
   const ts = Date.now();
   const id = pad(ts, 13) + "-" + randomHex(3);
-  const rec = { id: id, from: from, text: body.slice(0, MAX_TEXT), ts: ts };
+  const rec = { id: id, from: from, text: body.slice(0, MAX_TEXT), ts: ts, level: lvl };
   await env.RELAY.put(PREFIX + id, JSON.stringify(rec));
-  return { ok: true, id: rec.id, from: rec.from, text: rec.text, ts: rec.ts };
+  return { ok: true, id: rec.id, from: rec.from, text: rec.text, ts: rec.ts, level: rec.level };
 }
 
-async function allNotes(env) {
-  const out = [];
+async function listKeys(env, prefix) {
+  const names = [];
   let cursor;
   for (let page = 0; page < 200; page = page + 1) {
-    const opts = { prefix: PREFIX };
+    const opts = { prefix: prefix };
     if (cursor) opts.cursor = cursor;
     const res = await env.RELAY.list(opts);
     const keys = res.keys || [];
-    for (let i = 0; i < keys.length; i = i + 1) {
-      const raw = await env.RELAY.get(keys[i].name);
-      if (raw) {
-        try {
-          out.push(JSON.parse(raw));
-        } catch (e) {
-          /* skip a damaged record */
-        }
-      }
-    }
+    for (let i = 0; i < keys.length; i = i + 1) names.push(keys[i].name);
     if (res.list_complete || !res.cursor) break;
     cursor = res.cursor;
+  }
+  return names;
+}
+
+async function allNotes(env) {
+  const names = await listKeys(env, PREFIX);
+  const out = [];
+  for (let i = 0; i < names.length; i = i + 1) {
+    const raw = await env.RELAY.get(names[i]);
+    if (raw) {
+      try {
+        out.push(JSON.parse(raw));
+      } catch (e) {
+        /* skip a damaged record */
+      }
+    }
   }
   out.sort(function (a, b) {
     if (a.id < b.id) return -1;
@@ -116,6 +148,23 @@ async function allNotes(env) {
     return 0;
   });
   return out;
+}
+
+/* ------------------------------------------------------------- alerts */
+
+// Write an alert as a normal message. A dedup key stops repeats for one hour.
+async function raiseAlert(env, text, level, dedupKey) {
+  const key = typeof dedupKey === "string" ? dedupKey.trim().slice(0, 80) : "";
+  if (key) {
+    const store = ALERT_KEY_PREFIX + key;
+    const raw = await env.RELAY.get(store);
+    const last = Number(raw || 0);
+    if (last > 0 && Date.now() - last < ALERT_DEDUP_MS) return { deduped: true };
+    await env.RELAY.put(store, String(Date.now()), { expirationTtl: 7200 });
+  }
+  const saved = await addNote(env, "buffy", text, level);
+  if (saved.error) return { error: saved.error };
+  return { note: saved };
 }
 
 /* ------------------------------------------------------------------ AI */
@@ -138,16 +187,39 @@ async function askAI(env, model, system, prompt) {
 
 /* ------------------------------------------------------------- keeper */
 
+function hostOf(url) {
+  try {
+    return new URL(url).host;
+  } catch (e) {
+    return url;
+  }
+}
+
+// Ask each endpoint in turn. Throw with every reason when all of them fail.
 async function rpc(method, params) {
-  const res = await fetch(RPC_URL, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: method, params: params || [] }),
-  });
-  if (!res.ok) throw new Error(method + " -> HTTP " + res.status);
-  const data = await res.json();
-  if (!data || data.error) throw new Error(method + " -> " + ((data && data.error && data.error.message) || "RPC error"));
-  return data.result;
+  let why = "";
+  for (let i = 0; i < RPC_URLS.length; i = i + 1) {
+    try {
+      const res = await fetch(RPC_URLS[i], {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: method, params: params || [] }),
+      });
+      if (!res.ok) {
+        why = method + " -> HTTP " + res.status + " at " + hostOf(RPC_URLS[i]);
+        continue;
+      }
+      const data = await res.json();
+      if (!data || data.error) {
+        why = method + " -> " + ((data && data.error && data.error.message) || "RPC error") + " at " + hostOf(RPC_URLS[i]);
+        continue;
+      }
+      return data.result;
+    } catch (error) {
+      why = method + " -> " + (error && error.message ? error.message : error) + " at " + hostOf(RPC_URLS[i]);
+    }
+  }
+  throw new Error(why || method + " -> every RPC endpoint failed");
 }
 
 // Wei (hex) to ETH with 6 decimals, as a string. No rounding, just a cut.
@@ -157,6 +229,52 @@ function eth(weiHex) {
   const whole = wei / unit;
   const frac = (wei % unit) / BigInt("1000000000000");
   return whole.toString() + "." + frac.toString().padStart(6, "0");
+}
+
+function gwei(weiHex) {
+  return (Number(BigInt(weiHex)) / 1000000000).toFixed(2);
+}
+
+// The liquidator is the third word of the data, not a topic.
+function liquidatorOf(log) {
+  const data = String((log && log.data) || "");
+  if (data.length < 2 + 64 * 3) return "";
+  const word = data.slice(2 + 64 * 2, 2 + 64 * 3);
+  return "0x" + word.slice(24).toLowerCase();
+}
+
+// Count this operator's Liquidations on the Aave V3 Pool over the last day.
+// A chunk that fails is skipped and counted, so one bad range does not hide the rest.
+async function scanLiquidations(block) {
+  const from = Math.max(0, block - DAY_BLOCKS + 1);
+  let liquidations = 0;
+  let failed = 0;
+  const assets = new Set();
+  for (let start = from; start <= block; start = start + CHUNK_BLOCKS) {
+    const end = Math.min(start + CHUNK_BLOCKS - 1, block);
+    let logs;
+    try {
+      logs = await rpc("eth_getLogs", [
+        {
+          address: AAVE_POOL,
+          fromBlock: "0x" + start.toString(16),
+          toBlock: "0x" + end.toString(16),
+          topics: [LIQ_TOPIC],
+        },
+      ]);
+    } catch (error) {
+      failed = failed + 1;
+      continue;
+    }
+    const list = Array.isArray(logs) ? logs : [];
+    for (let i = 0; i < list.length; i = i + 1) {
+      if (liquidatorOf(list[i]) !== OPERATOR_LOWER) continue;
+      liquidations = liquidations + 1;
+      const debt = String((list[i].topics && list[i].topics[2]) || "").toLowerCase();
+      if (debt) assets.add(debt);
+    }
+  }
+  return { liquidations: liquidations, assets: assets.size, failed: failed };
 }
 
 async function keeperCheck(env) {
@@ -180,6 +298,16 @@ async function keeperCheck(env) {
     const ownerWei = await rpc("eth_getBalance", [KEEPER_OWNER, "latest"]);
     step = "eth_getTransactionCount";
     const nonce = Number(BigInt(await rpc("eth_getTransactionCount", [KEEPER_OPERATOR, "latest"])));
+
+    // These two are nice to have, so a failure here does not fail the whole check.
+    let gasGwei = "unknown";
+    try {
+      gasGwei = gwei(await rpc("eth_gasPrice", []));
+    } catch (error) {
+      gasGwei = "unknown";
+    }
+    const scan = await scanLiquidations(block);
+
     text =
       "keeper check: block " +
       block +
@@ -191,18 +319,99 @@ async function keeperCheck(env) {
       nonce +
       ", owner " +
       eth(ownerWei) +
-      " ETH";
+      " ETH, gas " +
+      gasGwei +
+      " gwei, liquidations " +
+      scan.liquidations +
+      (scan.failed ? " (scan incomplete: " + scan.failed + " chunks failed)" : "");
+
+    try {
+      const rec = {
+        day: new Date().toISOString().slice(0, 10),
+        block: block,
+        logs: count,
+        operatorEth: eth(operatorWei),
+        ownerEth: eth(ownerWei),
+        nonce: nonce,
+        gasGwei: gasGwei,
+        liquidations: scan.liquidations,
+        assets: scan.assets,
+        chunksFailed: scan.failed,
+        ts: Date.now(),
+      };
+      await env.RELAY.put(DAY_KEY_PREFIX + rec.day, JSON.stringify(rec), { expirationTtl: 7776000 });
+    } catch (error) {
+      console.log("day record not saved: " + (error && error.message ? error.message : error));
+    }
+
+    // Balance guards. A keeper with no gas earns nothing.
+    if (BigInt(operatorWei) < OPERATOR_MIN_WEI) {
+      await raiseAlert(
+        env,
+        "keeper balance: operator " + eth(operatorWei) + " ETH, under 0.000200. Top it up.",
+        "alert",
+        "balance-operator"
+      );
+    }
+    if (BigInt(ownerWei) < OWNER_MIN_WEI) {
+      await raiseAlert(
+        env,
+        "keeper balance: owner " + eth(ownerWei) + " ETH, under 0.000200. Top it up.",
+        "alert",
+        "balance-owner"
+      );
+    }
+    if (gasGwei !== "unknown" && Number(gasGwei) <= GAS_LOW_GWEI) {
+      await raiseAlert(
+        env,
+        "gas is low: " + gasGwei + " gwei. Good moment for a repay if a borrower is hot.",
+        "info",
+        "gas-low"
+      );
+    }
   } catch (error) {
     const why = error && error.message ? error.message : String(error);
     text = "keeper check failed at " + step + (block ? " (block " + block + ")" : "") + ": " + why;
   }
   try {
-    const saved = await addNote(env, "buffy", text);
+    const saved = await addNote(env, "buffy", text, "info");
     if (saved.error) console.log("keeper note not saved: " + saved.error);
   } catch (error) {
     console.log("keeper note not saved: " + (error && error.message ? error.message : error));
   }
   return text;
+}
+
+// Runs every 5 minutes. Writes an alert when the keeper has gone quiet.
+async function watchdog(env) {
+  const raw = await env.RELAY.get(BEAT_KEY);
+  let last = 0;
+  let note = "";
+  if (raw) {
+    try {
+      const beat = JSON.parse(raw);
+      last = Number(beat.ts || 0);
+      note = String(beat.note || "");
+    } catch (e) {
+      /* a damaged heartbeat counts as no heartbeat */
+    }
+  }
+  if (!last) {
+    await raiseAlert(env, "keeper watchdog: no heartbeat yet. Post /heartbeat from the keeper.", "alert", "beat-missing");
+    return "no heartbeat";
+  }
+  const age = Date.now() - last;
+  if (age > BEAT_STALE_MS) {
+    const mins = Math.round(age / 60000);
+    await raiseAlert(
+      env,
+      "keeper watchdog: last heartbeat " + mins + " minutes ago" + (note ? " (" + note + ")" : "") + ". Check the keeper.",
+      "alert",
+      "beat-stale"
+    );
+    return "stale";
+  }
+  return "ok";
 }
 
 /* ----------------------------------------------------------------- page */
@@ -223,6 +432,8 @@ h2{font-size:15px;margin:18px 0 6px;opacity:.8}
 .m{padding:9px 11px;border-radius:10px;max-width:92%;white-space:pre-wrap;word-wrap:break-word}
 .me{background:#1f4d3a;align-self:flex-end}
 .bu{background:#233347;align-self:flex-start}
+.alert{background:#4a1d1d;border:1px solid #8a3030}
+.warn{background:#3a2f12;border:1px solid #6a5418}
 .who{font-size:11px;opacity:.6;display:block;margin-bottom:3px}
 textarea{width:100%;box-sizing:border-box;min-height:76px;padding:10px;border-radius:10px;border:1px solid #444;background:#1a1a1a;color:#eee;font:inherit}
 button{margin-top:8px;width:100%;padding:12px;border:0;border-radius:10px;background:#2f7d5b;color:#fff;font:inherit}
@@ -241,32 +452,39 @@ button{margin-top:8px;width:100%;padding:12px;border:0;border-radius:10px;backgr
 <div id="ans" hidden></div>
 <script>
 var TOKEN = ${JSON.stringify(t)};
-var API = { note: "/note", reply: "/reply", notes: "/notes", latest: "/latest", ai: "/ai" };
+var API = { note: "/note", reply: "/reply", notes: "/notes", latest: "/latest", ai: "/ai", alert: "/alert" };
 var log = document.getElementById("log");
 var err = document.getElementById("err");
 var txt = document.getElementById("txt");
 var ask = document.getElementById("ask");
 var ans = document.getElementById("ans");
+var seenAlert = 0;
 function show(m){
   var d = document.createElement("div");
   d.className = "m " + (m.from === "buffy" ? "bu" : "me");
+  if (m.level === "alert") { d.className = "m bu alert"; d.setAttribute("role", "alert"); }
+  if (m.level === "warn") d.className = "m bu warn";
   var w = document.createElement("span");
   w.className = "who";
-  w.textContent = m.from + "  " + new Date(m.ts).toLocaleTimeString();
+  w.textContent = (m.level === "alert" ? "ALERT  " : m.level === "warn" ? "WARN  " : "") + m.from + "  " + new Date(m.ts).toLocaleTimeString();
   var b = document.createElement("span");
   b.textContent = m.text;
   d.appendChild(w); d.appendChild(b); log.appendChild(d);
+  if (m.level === "alert" && m.ts > seenAlert) seenAlert = m.ts;
 }
 function load(){
   fetch(API.latest + "?token=" + encodeURIComponent(TOKEN)).then(function(r){ return r.json(); }).then(function(j){
     log.innerHTML = "";
+    seenAlert = 0;
     (j.messages || j.notes || []).forEach(show);
     err.textContent = "";
+    if (seenAlert > 0) document.title = "(!) Honeycomb relay";
     window.scrollTo(0, document.body.scrollHeight);
   }).catch(function(){
     err.textContent = "Could not load. Check the token in the link.";
   });
 }
+document.addEventListener("click", function(){ if (document.title !== "Honeycomb relay") document.title = "Honeycomb relay"; });
 document.getElementById("send").addEventListener("click", function(){
   var t = txt.value.trim();
   if (!t) { err.textContent = "Type something first."; return; }
@@ -329,6 +547,31 @@ export default {
       return json(r);
     }
 
+    // The short alert channel: a red message, with optional one-hour dedup by key.
+    if (path === "/alert" && req.method === "POST") {
+      if (await tokenOk(req, env, false) !== true) return json({ ok: false, error: "bad or missing token" }, 401);
+      const body = await readBody(req);
+      if (!body) return json({ ok: false, error: "body must be JSON" }, 400);
+      const text = String(body.text == null ? "" : body.text).trim();
+      if (!text) return json({ ok: false, error: "text is empty" }, 400);
+      const level = LEVELS.indexOf(body.level) >= 0 ? body.level : "alert";
+      const key = typeof body.key === "string" ? body.key : "";
+      const r = await raiseAlert(env, text, level, key);
+      if (r.deduped) return json({ ok: true, deduped: true });
+      if (r.error) return json({ ok: false, error: r.error }, 400);
+      return json({ ok: true, deduped: false, id: r.note.id, ts: r.note.ts, level: r.note.level, text: r.note.text });
+    }
+
+    // The keeper says it is alive. The 5 minute cron checks this.
+    if (path === "/heartbeat" && req.method === "POST") {
+      if (await tokenOk(req, env, false) !== true) return json({ ok: false, error: "bad or missing token" }, 401);
+      const body = await readBody(req);
+      const note = body && typeof body.note === "string" ? body.note.trim().slice(0, 200) : "";
+      const ts = Date.now();
+      await env.RELAY.put(BEAT_KEY, JSON.stringify({ ts: ts, note: note }), { expirationTtl: 604800 });
+      return json({ ok: true, ts: ts, note: note });
+    }
+
     if (path === "/notes" && req.method === "GET") {
       if (await tokenOk(req, env, true) !== true) return json({ ok: false, error: "bad or missing token" }, 401);
       const sinceRaw = url.searchParams.get("since");
@@ -349,6 +592,26 @@ export default {
       const all = await allNotes(env);
       const list = all.slice(Math.max(0, all.length - MAX_LIST));
       return json({ ok: true, messages: list, notes: list });
+    }
+
+    // The small ledger: one record per day, newest first.
+    if (path === "/stats" && req.method === "GET") {
+      if (await tokenOk(req, env, true) !== true) return json({ ok: false, error: "bad or missing token" }, 401);
+      const wantRaw = url.searchParams.get("days");
+      const want = wantRaw === null || wantRaw === "" ? 7 : Number(wantRaw);
+      if (!Number.isFinite(want) || want < 1 || want > 30) return json({ ok: false, error: "days must be 1 to 30" }, 400);
+      const names = (await listKeys(env, DAY_KEY_PREFIX)).sort().slice(-Math.floor(want));
+      const records = [];
+      for (let i = names.length - 1; i >= 0; i = i - 1) {
+        const raw = await env.RELAY.get(names[i]);
+        if (!raw) continue;
+        try {
+          records.push(JSON.parse(raw));
+        } catch (e) {
+          /* skip a damaged record */
+        }
+      }
+      return json({ ok: true, days: records.length, records: records });
     }
 
     if (path === "/ai/models" && req.method === "GET") {
@@ -407,15 +670,18 @@ export default {
       }
     }
 
-    const known = ["/", "/note", "/reply", "/notes", "/latest", "/health", "/ai", "/ai/models", "/embed"];
+    const known = ["/", "/note", "/reply", "/alert", "/heartbeat", "/notes", "/latest", "/stats", "/health", "/ai", "/ai/models", "/embed"];
     if (known.indexOf(path) >= 0) return json({ ok: false, error: "method not allowed" }, 405);
     return json({ ok: false, error: "not found" }, 404);
   },
 
-  // 15:17 UTC every day. Read only: block, logs, two balances and one nonce.
+  // Two crons share this handler. The daily one reads the chain; the other watches
+  // the heartbeat. Both only read and write KV. Nothing here signs or sends.
   async scheduled(event, env, ctx) {
-    const work = keeperCheck(env);
+    const cron = event && event.cron ? String(event.cron) : WATCH_CRON;
+    const work = cron === DAILY_CRON ? keeperCheck(env) : watchdog(env);
     if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(work);
     await work;
+    return work;
   },
 };
