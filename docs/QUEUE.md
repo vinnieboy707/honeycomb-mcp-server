@@ -29,14 +29,14 @@ One log of every piece of work asked for. It answers three questions: what is do
 | Q-007 | A short section for the cell in the spec | `CELL CORE-SECRETS` | `done` | — | `docs/COUNCIL.md` §15 |
 | Q-008 | The first real secret value | `CELL CORE-SECRETS` | `blocked` | Chenzo picks one name and sets it as the service role. Suggested: `RPC_BASE_PRIMARY`. | No value exists. Every read refuses with `not_active`, which is correct today |
 | Q-009 | One commit for the spec files plus this piece | `CELL MAINT` | `open` | Decide: accept six commits, or add one commit that says so in its message. The three pair messages cannot be amended here. | `1d12053`, `b96f842`, `6fc02ad` each describe one file more than they hold |
-| Q-010 | The workspace and `main` must agree | `CELL MAINT` | `done` | — | Both local files now say 21 tests. `diff` against `main` is empty for the spec |
-| Q-011 | One log table for every cell (`cell_log`) | `CELL LOGS` | `queued` | Write the table from `docs/COUNCIL.md` §9 and one writer function | Build order step 1. Not started |
+| Q-010 | The workspace and `main` must agree | `CELL MAINT` | `done` | — | This turn: both local files now say "21 tests". `diff` against `main` is empty for the spec |
+| Q-011 | One log table for every cell (`cell_log`) | `CELL LOGS` | `next` | Write the table from `docs/COUNCIL.md` §9, then one writer that refuses an empty `trace_id` | Build order step 1. Top of the queue now |
 | Q-012 | The vote gate: proposals, votes, hash chain | `CELL COUNCIL` | `queued` | Build the two tables and the verify command | Build order step 2. Not started |
 | Q-013 | Rules out of the four existing documents | `CELL RESEARCH` | `queued` | Ingest `canon/` and `relay-worker/POLICY.md` into `rules` | Build order step 4. Not started |
 | Q-014 | `CELL MAINT` runs strict checks on a loop | `CELL MAINT` | `queued` | Wire the strict commands to a 24/7 loop and a failure signal | The checks exist. The loop does not |
 | Q-015 | The Base hunter and simulator | `CELL BASE-HUNT`, `CELL BASE-SIM` | `queued` | Read real Aave Base pool state, then replay one candidate | Build order step 6. Not started |
-| Q-016 | Arbitrum, same shape as Base | `CELL ARB-*` | `queued` | Ingest Aave V3 Arbitrum docs first | Nothing exists for Arbitrum |
-| Q-017 | Solana | `CELL SOL-*` | `blocked` | Chenzo names one program and one opportunity type | No Solana work can start without that choice |
+| Q-016 | Arbitrum, same shape as Base | `CELL ARB-DOCS` | `queued` | Ingest Aave V3 Arbitrum docs first | Nothing exists for Arbitrum |
+| Q-017 | Solana | `CELL SOL-DOCS` | `blocked` | Chenzo names one program and one opportunity type | No Solana work can start without that choice |
 | Q-018 | Who writes a log row for the Base keeper | `CELL BASE-EXEC` | `blocked` | Chenzo decides: directly, or only through `CELL LOGS` | Open question in `config/council.json` |
 
 ## The rule that keeps this file true
@@ -51,6 +51,10 @@ One log of every piece of work asked for. It answers three questions: what is do
 4. **At most one row is `next`.** Two rows called next means neither is next.
 5. **A `blocked` row names the person and the question.** "Waiting" is not a
    state. "Waiting on Chenzo to name the first secret" is.
+6. **A script checks all of the above.** `python3 scripts/check_queue.py`
+   fails when a state word is wrong, when no row or more than one row is
+   `next`, when a `done` row has no evidence, or when a `blocked` row does not
+   name Chenzo. A queue that cannot be checked is a wish list.
 
 ## Not doing
 
@@ -69,3 +73,7 @@ Newest last. One line per move.
 - 2026-12-12 — Q-009 stays `open` and is written down rather than hidden. The
   push tool cut three payloads, so one commit became six, and three messages
   promise a file they do not hold.
+- 2026-12-12 — Added `scripts/check_queue.py`. It reads this table and fails on
+  a broken state word, a missing or doubled `next`, a `done` row with no
+  evidence, and a `blocked` row that does not name the person. Q-011 moved to
+  `next`: it is the top of the queue and the next piece of work.
