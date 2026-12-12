@@ -1,0 +1,55 @@
+# Components: inputs, outputs, feedback
+
+Every part of the relay, what goes in, what comes out, and what it says when it fails.
+A part with no feedback is a part that fails in silence. That is not allowed.
+
+`test/components.test.mjs` reads the table below. Each row must name a file that
+exists, and each of the three columns must hold words. A part with no row fails the
+check.
+
+## The map
+
+| Component | File | Input | Output | Feedback when it fails |
+| --- | --- | --- | --- | --- |
+| Health check | src/index.js | `GET /health`, no token | `{ok:true}` | Cloudflare answers 5xx if the Worker itself is down. The uptime check sees it. |
+| Phone page | src/index.js | `GET /?token=`, the token in the address | HTML with the message list, the note box and the Ask AI box | The page shows a red line: "Could not load. Check the token in the link." Every 15 seconds it tries again. |
+| Write a note | src/index.js | `POST /note` body `{from,text}`, Bearer token, `X-Relay-Device` | `{ok,id,ts,level,device}` | 401 `bad or missing token`, 400 `body must be JSON`, `text must be a string`, `text is empty`, `from must be "chenzo" or "buffy"`. The page prints "Send failed: status 401". |
+| Write a reply | src/index.js | `POST /reply` body `{text}`, Bearer token | Same as a note, with `from` forced to `buffy` | The same 401 and 400 answers as a note. |
+| Red alert | src/index.js | `POST /alert` body `{text,level,key}`, Bearer token | `{ok,deduped,id,ts,level,text,device}` | 401 bad token, 400 `text is empty`. A repeat inside one hour answers `{ok:true,deduped:true}` so the phone is not flooded. |
+| Keeper heartbeat | src/index.js | `POST /heartbeat` body `{note}`, Bearer token, `X-Relay-Device` | `{ok,ts,note,device}`, stored as `beat:last` for 7 days | 401 bad token, or 400 when the heartbeat could not be saved. The watchdog then reports it. |
+| Read the mailbox | src/index.js | `GET /notes?since=`, `GET /latest`, token in the header or the query | `{ok,messages,notes,next}` | 401 bad token, 400 `since must be a number`. |
+| Read the ledger | src/index.js | `GET /stats?days=1..30` | `{ok,days,records}` | 401 bad token, 400 `days must be 1 to 30`. |
+| Ask the AI | src/index.js | `POST /ai` body `{prompt,model,system}`, Bearer token | `{ok,model,text}` | 400 `prompt is empty`, 502 `AI call failed: <reason>`, 502 `The AI binding is missing. Check wrangler.toml.` The token is scrubbed from the reason. |
+| Embed text | src/index.js | `POST /embed` body `{text}` or `{texts}`, Bearer token | `{ok,model,width,count,vectors}` | 400 for an empty or oversized call, 502 `embedding call failed: <reason>`. |
+| Model list | src/index.js | `GET /ai/models` | `{ok,default,models}` | 401 bad token, 404 for any unknown path. |
+| Watchdog | src/index.js | The 5 minute cron, plus `beat:last` | One of `ok`, `stale`, `no heartbeat`, and an alert note when it is not ok | `keeper watchdog: last heartbeat N minutes ago` or `no heartbeat yet`, level `alert`, one hour dedup per key. |
+| Daily keeper check | src/index.js | The 15:17 cron, the two Base RPC hosts | One `buffy` note with block, logs, both balances, nonce, gas, liquidations, and one `day:<date>` record | `keeper check failed at <step> (block N): <reason>`. A failed block range adds `scan incomplete: N chunks failed`. A low balance or cheap gas adds its own alert. |
+| KV store | src/index.js | `env.RELAY` put, get, list | The stored JSON, plus pagination | A KV error is not caught by a top level guard, so Cloudflare answers 500. This is a known gap, see below. |
+| Supabase writer | supabase/functions/relay-agent/index.ts | `POST` body `{table, rows}`, the shared token in `Authorization` | `{ok, table, written}` | 401 `bad or missing token`, 400 `body must be JSON` or `table is not allowed`, 422 for a bad row, 503 `The function token is not set`. |
+| Policy table | supabase/sql/policy_rules.sql | One run in the SQL editor | Rule rows R1 to R10, plus the view `relay_policy_gaps` | The view lists every rule with no enforcement. An empty view is the goal. |
+| Device table | supabase/sql/devices.sql | One run in the SQL editor | `relay_devices`, `relay_report_queue`, two views | `relay_reports_late` lists reports not sent, `relay_devices_quiet` lists devices that did not write in a day. Empty means good. |
+| Contract check | test/regression.test.mjs | contract.json, src/index.js, wrangler.toml, README.md | `N pass, M fail`, exit 0 or 1 | Each failure prints four lines: WHY, FIX, ALT, DOC. |
+| Behaviour check | test/fake-kv.test.mjs | A fake KV, a fake AI and a fake RPC | `PASS` or `FAIL` per check, then the count | A failed check prints its name and the detail, exit 1. |
+| Component check | test/components.test.mjs | This file | 3 counts per row, exit 0 or 1 | A row with a missing file or an empty column fails by name. |
+| Report builder | scripts/report.mjs | One `/stats` record, as a file or on stdin | Plain text: the day, then each problem with a fix and a link | `cannot read input`, `input is not JSON`, `no input`, `input holds no day record`, exit 2. |
+| Phone setup | scripts/termux-setup.sh | One device name: `phone-a` or `phone-b` | A clone in `~/hb-relay`, `.device` written, both checks run | A wrong name prints the usage line and exits 2. `set -eu` stops on the first error. |
+| GitHub check | .github/workflows/relay.yml | A push, a pull request, or 15:20 UTC | A green or red mark on the commit | A red step names the step that failed: syntax, behaviour, contract, components. |
+| Frozen contract | contract.json | A route, a constant or a forbidden pattern that must not drift | The list that the contract check reads | The check fails by name and prints WHY, FIX, ALT and DOC. |
+| Policy record | POLICY.md | Rules R1 to R10, each traced to the APEX framework | The table of what enforces each rule, and an honest list of what is not enforced yet | A rule with no enforcement shows in `relay_policy_gaps` in Supabase. |
+| Operator guide | README.md | The routes, the two crons and the deploy steps | The page a human reads before a deploy | The contract check fails when a route in the code has no line here. |
+
+## Known gaps
+
+Say them plainly:
+
+- No top level try/catch in the Worker `fetch`. If KV throws, the user gets a 500 page
+  and not a JSON line. The page still shows "Could not load" and retries.
+- No notify path yet. A red alert is a note. Nothing pushes it to a phone until the
+  ntfy topic is added.
+- No email sender. `scripts/report.mjs` prints. Something must send the text.
+- The edge function is not deployed, so its 503 is the only answer today.
+
+## The rule
+
+When you add a component, add its row in the same commit. The check will fail until
+you do. Three columns, plain words, and the failure line a human will see.
