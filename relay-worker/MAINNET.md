@@ -30,15 +30,15 @@ matrix, applied to this folder, with the evidence.
 | Money | Cheap gas is reported | GREEN | the `info` line at or under 0.01 gwei; tested | none |
 | Resilience | A failed block range is counted, not fatal | GREEN | `scan incomplete: N chunks failed` in the keeper line; tested | none |
 | Resilience | Alert flood is capped | GREEN | one hour dedup per key; tested | none |
-| Resilience | A thrown KV error answers JSON, not a 500 page | RED | no top level `try/catch` in `fetch` yet | I write patch 002; you apply it |
+| Resilience | A thrown KV error answers JSON, not a 500 page | AMBER | the batch patch moves every route behind one guard; a fault answers `500 {ok:false}` with the token scrubbed. 3 checks | `git apply relay-worker/patches/mainnet-batch.patch` |
 | Resilience | The page recovers from a failed load | GREEN | it writes a red line and retries every 15 seconds | none |
 | Observability | The keeper writes a note and a day record | GREEN | `/stats` test; a failed call names the step | none |
-| Observability | Structured logs with a trace id | RED | none. The Worker logs plain lines | a later change. Nothing depends on it today |
-| Observability | A red alert reaches a phone | RED | no notify path. A red alert is a note only | you pick the ntfy topic; then I add the call |
+| Observability | Structured logs, one line per request, no token | AMBER | the batch patch logs `{route,status,ms,device}` in JSON. 1 check | `git apply relay-worker/patches/mainnet-batch.patch` |
+| Observability | A red alert reaches a phone | AMBER | the batch patch posts to ntfy when `NTFY_TOPIC` is set. 5 checks. It answers `pushed:"off"` with no topic | apply the patch, then `npx wrangler secret put NTFY_TOPIC` |
 | Reporting | A daily report with a fix and a link per problem | AMBER | `scripts/report.mjs`, tested three ways | a sender. The builder prints only |
 | Writes | The Supabase write path exists and is narrow | AMBER | `relay-agent` with an allowlist; not deployed | `npx supabase functions deploy relay-agent --project-ref cgahfflzotplqsanetbb --no-verify-jwt` |
 | Writes | The policy and device tables exist | AMBER | two SQL files, safe to run twice | paste both in the Supabase SQL editor |
-| Identity | A note says which device wrote it | AMBER | patch `001-device-header.patch`, 14 new checks, applied and green in a clean copy | `git apply relay-worker/patches/001-device-header.patch` |
+| Identity | A note says which device wrote it | AMBER | the batch patch reads `X-Relay-Device`. 14 checks | `git apply relay-worker/patches/mainnet-batch.patch` |
 | Change control | A frozen fact cannot drift unseen | GREEN | 47 contract checks, each failure prints WHY, FIX, ALT, DOC | none |
 | Change control | Every part has an input, an output and a failure line | GREEN | `test/components.test.mjs`, 104 checks | none |
 | Change control | The checks run without you on a push | AMBER | `.github/workflows/relay.yml`, no third-party action except `checkout` | open the Actions tab and confirm the green mark |
@@ -51,10 +51,46 @@ matrix, applied to this folder, with the evidence.
 
 ## Count
 
-GREEN 17. AMBER 7. RED 4.
+GREEN 18. AMBER 10. RED 1.
 
-Nothing in this folder can move money, so a RED here does not risk capital. It risks
-blindness: no push, no email sender, no KV copy, no JSON on a KV crash.
+One red is left: no backup copy of the mailbox. Nothing here can move money, so a
+red does not risk capital. It risks a lost note.
+
+## One patch, one apply
+
+All the pending Worker work is one file: `relay-worker/patches/mainnet-batch.patch`.
+It holds the device header, the crash guard, the optional phone push and the request
+log. It was built against the GitHub tree and dry-run applied there before it was
+pushed. The three older patches are gone.
+
+```
+cd ~/hb-relay && git pull
+git apply relay-worker/patches/mainnet-batch.patch
+cd relay-worker
+node test/fake-kv.test.mjs && node test/regression.test.mjs && node test/components.test.mjs
+npx wrangler deploy
+cd .. && git add -A && git commit -m "Apply the mainnet batch" && git push
+```
+
+A patch that does not apply changes nothing and says so.
+
+## The five options
+
+Every report email lists these five, with the numbers. Reply with the numbers, for
+example `1 3`, and I run what I can and hand back the exact command for the rest.
+
+1. **Apply the batch patch, run the checks, deploy the Worker.** Your box. One block
+   of five commands. Nothing on my side can do it.
+2. **Deploy the edge function and set its token.** `npx supabase functions deploy`
+   then `npx supabase secrets set`. If you say to try, I use the Supabase connection
+   here and report what it answers.
+3. **Create the two tables.** Paste `policy_rules.sql` and `devices.sql` in the SQL
+   editor. If you say to try, I look for a way through the Supabase connection.
+4. **Turn on the phone push.** You pick a long random topic, reply with it, then set
+   `NTFY_TOPIC` with wrangler. I test it with one alert and confirm `pushed:"sent"`.
+5. **Choose the report sender.** Options: you forward the report by hand, a GitHub
+   Action sends it with a mail key, or the Worker asks an email service. Each has a
+   cost and a secret. I will not add one without your word.
 
 ## The mainnet gate
 
@@ -62,12 +98,9 @@ Do not call the relay "mainnet ready" until these five are true:
 
 1. Both test scripts and the component check are green on a push, seen in the Actions tab.
 2. `relay-agent` is deployed and answers `200` to a test row with the token.
-3. The four SQL files are run and `relay_policy_gaps` is empty.
-4. The `X-Relay-Device` patch is applied and a note from a phone says `phone-a`.
+3. The two SQL files are run and `relay_policy_gaps` is empty.
+4. The batch patch is applied and a note from a phone says `phone-a`.
 5. A red alert reaches your phone, and a daily report reaches your inbox.
-
-Five items, five checks. Item 5 needs the ntfy topic and a mail sender. The rest need
-one command each.
 
 ## What this sheet does not cover
 

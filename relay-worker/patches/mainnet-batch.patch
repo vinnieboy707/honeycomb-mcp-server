@@ -26,7 +26,7 @@ index 862a030..4821e8d 100644
      { "id": "day_prefix", "text": "day:", "why": "The ledger keys. A rename makes /stats empty." },
      { "id": "dedup_window", "text": "const ALERT_DEDUP_MS = 60 * 60 * 1000", "why": "One hour of alert dedup. A smaller value floods the phone." },
 diff --git a/relay-worker/src/index.js b/relay-worker/src/index.js
-index d06aa23..e6b8ef3 100644
+index d06aa23..445a851 100644
 --- a/relay-worker/src/index.js
 +++ b/relay-worker/src/index.js
 @@ -101,7 +101,15 @@ async function readBody(req) {
@@ -68,16 +68,64 @@ index d06aa23..e6b8ef3 100644
    const key = typeof dedupKey === "string" ? dedupKey.trim().slice(0, 80) : "";
    if (key) {
      const store = ALERT_KEY_PREFIX + key;
-@@ -162,7 +171,7 @@ async function raiseAlert(env, text, level, dedupKey) {
+@@ -162,9 +171,43 @@ async function raiseAlert(env, text, level, dedupKey) {
      if (last > 0 && Date.now() - last < ALERT_DEDUP_MS) return { deduped: true };
      await env.RELAY.put(store, String(Date.now()), { expirationTtl: 7200 });
    }
 -  const saved = await addNote(env, "buffy", text, level);
 +  const saved = await addNote(env, "buffy", text, level, typeof device === "string" && device.length > 0 ? device : "worker");
    if (saved.error) return { error: saved.error };
-   return { note: saved };
+-  return { note: saved };
++  const pushed = await notify(env, text, level);
++  return { note: saved, pushed: pushed };
++}
++
++/* --------------------------------------------------------------- notify */
++
++const NTFY_URL = "https://ntfy.sh/";
++
++// An optional push to a phone. It runs only when NTFY_TOPIC is set.
++// A push must never block a write and never turn into a caller error, so every
++// failure is caught and returned as a short word. Returns "off", "sent",
++// "http <code>" or "error".
++function ntfyTopic(env) {
++  const t = env && typeof env.NTFY_TOPIC === "string" ? env.NTFY_TOPIC.trim() : "";
++  return /^[A-Za-z0-9_-]{4,64}$/.test(t) ? t : "";
++}
++
++async function notify(env, text, level) {
++  const topic = ntfyTopic(env);
++  if (topic.length === 0) return "off";
++  try {
++    const res = await fetch(NTFY_URL + encodeURIComponent(topic), {
++      method: "POST",
++      headers: {
++        "content-type": "text/plain; charset=utf-8",
++        title: "Honeycomb relay",
++        priority: level === "alert" ? "high" : "default",
++        tags: level === "alert" ? "rotating_light" : "information_source",
++      },
++      body: String(text).slice(0, 4000),
++    });
++    return res.ok ? "sent" : "http " + res.status;
++  } catch (error) {
++    return "error";
++  }
  }
-@@ -533,7 +542,7 @@ export default {
+ 
+ /* ------------------------------------------------------------------ AI */
+@@ -515,8 +558,8 @@ setInterval(load, 15000);
+ </script></body></html>`;
+ }
+ 
+-export default {
+-  async fetch(req, env) {
++// Every route, in one place. fetch() below holds it, so one guard covers them all.
++async function route(req, env) {
+     const url = new URL(req.url);
+     const path = url.pathname.replace(/\/+$/, "") || "/";
+ 
+@@ -533,7 +576,7 @@ export default {
        if (await tokenOk(req, env, false) !== true) return json({ ok: false, error: "bad or missing token" }, 401);
        const body = await readBody(req);
        if (!body) return json({ ok: false, error: "body must be JSON" }, 400);
@@ -86,7 +134,7 @@ index d06aa23..e6b8ef3 100644
        if (r.error) return json(r, 400);
        return json(r);
      }
-@@ -542,7 +551,7 @@ export default {
+@@ -542,7 +585,7 @@ export default {
        if (await tokenOk(req, env, false) !== true) return json({ ok: false, error: "bad or missing token" }, 401);
        const body = await readBody(req);
        if (!body) return json({ ok: false, error: "body must be JSON" }, 400);
@@ -95,7 +143,7 @@ index d06aa23..e6b8ef3 100644
        if (r.error) return json(r, 400);
        return json(r);
      }
-@@ -556,10 +565,10 @@ export default {
+@@ -556,10 +599,10 @@ export default {
        if (!text) return json({ ok: false, error: "text is empty" }, 400);
        const level = LEVELS.indexOf(body.level) >= 0 ? body.level : "alert";
        const key = typeof body.key === "string" ? body.key : "";
@@ -104,11 +152,11 @@ index d06aa23..e6b8ef3 100644
        if (r.deduped) return json({ ok: true, deduped: true });
        if (r.error) return json({ ok: false, error: r.error }, 400);
 -      return json({ ok: true, deduped: false, id: r.note.id, ts: r.note.ts, level: r.note.level, text: r.note.text });
-+      return json({ ok: true, deduped: false, id: r.note.id, ts: r.note.ts, level: r.note.level, text: r.note.text, device: r.note.device });
++      return json({ ok: true, deduped: false, id: r.note.id, ts: r.note.ts, level: r.note.level, text: r.note.text, device: r.note.device, pushed: r.pushed });
      }
  
      // The keeper says it is alive. The 5 minute cron checks this.
-@@ -568,8 +577,9 @@ export default {
+@@ -568,8 +611,9 @@ export default {
        const body = await readBody(req);
        const note = body && typeof body.note === "string" ? body.note.trim().slice(0, 200) : "";
        const ts = Date.now();
@@ -120,11 +168,71 @@ index d06aa23..e6b8ef3 100644
      }
  
      if (path === "/notes" && req.method === "GET") {
+@@ -673,6 +717,35 @@ export default {
+     const known = ["/", "/note", "/reply", "/alert", "/heartbeat", "/notes", "/latest", "/stats", "/health", "/ai", "/ai/models", "/embed"];
+     if (known.indexOf(path) >= 0) return json({ ok: false, error: "method not allowed" }, 405);
+     return json({ ok: false, error: "not found" }, 404);
++}
++
++export default {
++  // One guard for the whole surface. A fault in KV, crypto or a header becomes one
++  // JSON line with a 500, never an HTML error page, and the token is scrubbed.
++  async fetch(req, env) {
++    const started = Date.now();
++    let res;
++    try {
++      res = await route(req, env);
++    } catch (error) {
++      const why = hideToken(error && error.message ? error.message : error, env && env.RELAY_TOKEN);
++      res = json({ ok: false, error: "relay error: " + why }, 500);
++    }
++    // One line per request, in JSON. It holds no token: only the route, the status,
++    // the time taken and the device name.
++    try {
++      console.log(
++        JSON.stringify({
++          route: new URL(req.url).pathname,
++          status: res.status,
++          ms: Date.now() - started,
++          device: deviceOf(req),
++        })
++      );
++    } catch (error) {
++      /* a log line must never break the answer */
++    }
++    return res;
+   },
+ 
+   // Two crons share this handler. The daily one reads the chain; the other watches
 diff --git a/relay-worker/test/fake-kv.test.mjs b/relay-worker/test/fake-kv.test.mjs
-index a5a67f7..a188690 100644
+index a5a67f7..538c540 100644
 --- a/relay-worker/test/fake-kv.test.mjs
 +++ b/relay-worker/test/fake-kv.test.mjs
-@@ -522,6 +522,30 @@ check(
+@@ -29,6 +29,7 @@ class FakeKV {
+     this.map.set(key, String(value));
+   }
+   async get(key) {
++    if (this.throwOnGet) throw new Error('kv fell over with ' + this.map.size + ' keys');
+     return this.map.has(key) ? this.map.get(key) : null;
+   }
+   async list(options = {}) {
+@@ -380,8 +381,15 @@ const liqLog = (liquidator) => ({
+ 
+ let rpcMode = 'ok';
+ const rpcCalls = [];
++let ntfyMode = 'ok';
++const ntfyCalls = [];
+ globalThis.fetch = async function (url, init) {
+   const host = new URL(String(url)).host;
++  if (host === 'ntfy.sh') {
++    ntfyCalls.push({ url: String(url), title: (init.headers && init.headers.title) || '', priority: (init.headers && init.headers.priority) || '', body: String(init.body || '') });
++    if (ntfyMode === 'fail') return new Response('no', { status: 500 });
++    return new Response('ok', { status: 200 });
++  }
+   const body = JSON.parse(init.body);
+   rpcCalls.push({ method: body.method, params: body.params, host });
+   if (rpcMode === 'first-host-down' && host === 'base-rpc.publicnode.com') {
+@@ -522,6 +530,75 @@ check(
  );
  check('the failed message names the reason and never a token', failed.text.includes('query timeout') && !failed.text.includes(TOKEN), failed.text);
  
@@ -151,6 +259,51 @@ index a5a67f7..a188690 100644
 +check('a heartbeat keeps the device name', devBeat.body.device === 'phone-a', JSON.stringify(devBeat.body));
 +const devBeatStored = JSON.parse(await kv.get('beat:last'));
 +check('the stored heartbeat holds the device', devBeatStored.device === 'phone-a', JSON.stringify(devBeatStored));
++
++// 28. the top level guard: a KV fault answers JSON 500, not an HTML page
++kv.throwOnGet = true;
++const broke = await call('/latest?token=' + TOKEN);
++kv.throwOnGet = false;
++check('a KV fault answers 500 JSON with ok false', broke.status === 500 && broke.body && broke.body.ok === false, JSON.stringify(broke));
++check('the 500 body names the fault and hides the token', String(broke.body.error).includes('kv fell over') && !String(broke.body.error).includes(TOKEN), String(broke.body.error));
++const afterBroke = await call('/latest?token=' + TOKEN);
++check('the relay answers again after the fault', afterBroke.status === 200 && afterBroke.body.ok === true, String(afterBroke.status));
++
++// 29. the optional push to a phone
++env.NTFY_TOPIC = 'test-topic-9f3';
++ntfyCalls.length = 0;
++const pushedAlert = await post('/alert', { text: 'push me', key: 'push-1' });
++check('a red alert is pushed when a topic is set', pushedAlert.body.pushed === 'sent', JSON.stringify(pushedAlert.body));
++check(
++  'the push carries the text, the title and a high priority',
++  ntfyCalls.length === 1 && ntfyCalls[0].body === 'push me' && ntfyCalls[0].title === 'Honeycomb relay' && ntfyCalls[0].priority === 'high',
++  JSON.stringify(ntfyCalls)
++);
++delete env.NTFY_TOPIC;
++ntfyCalls.length = 0;
++const quietAlert = await post('/alert', { text: 'no push', key: 'push-2' });
++check('no topic means no push, and the note still lands', quietAlert.status === 200 && quietAlert.body.pushed === 'off' && ntfyCalls.length === 0, JSON.stringify(quietAlert.body));
++env.NTFY_TOPIC = 'test-topic-9f3';
++ntfyMode = 'fail';
++const failedPush = await post('/alert', { text: 'push fails', key: 'push-3' });
++check('a failed push does not lose the alert', failedPush.status === 200 && String(failedPush.body.pushed).startsWith('http 500'), JSON.stringify(failedPush.body));
++ntfyMode = 'ok';
++const badTopic = 'not a topic!';
++env.NTFY_TOPIC = badTopic;
++ntfyCalls.length = 0;
++const badTopicAlert = await post('/alert', { text: 'bad topic', key: 'push-4' });
++check('a topic with a space or a symbol is refused, not sent', badTopicAlert.body.pushed === 'off' && ntfyCalls.length === 0, JSON.stringify(badTopicAlert.body));
++delete env.NTFY_TOPIC;
++
++// 30. one structured log line per request, with no token
++const logs = [];
++const realLog = console.log;
++console.log = function (line) { logs.push(String(line)); };
++await call('/health');
++console.log = realLog;
++const parsed = logs.map(function (l) { try { return JSON.parse(l); } catch (e) { return null; } }).filter(Boolean);
++check('each request writes one JSON line', parsed.length === 1 && parsed[0].route === '/health' && parsed[0].status === 200 && typeof parsed[0].ms === 'number', JSON.stringify(logs));
++check('the log line holds no token', !JSON.stringify(parsed).includes(TOKEN), JSON.stringify(parsed));
 +
  console.log('');
  if (failures) {
