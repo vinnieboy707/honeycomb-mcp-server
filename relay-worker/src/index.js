@@ -101,7 +101,15 @@ async function readBody(req) {
   return null;
 }
 
-async function addNote(env, from, text, level) {
+// The device names itself in X-Relay-Device. Anything outside a-z, 0-9 and one
+// dash becomes "unknown", so a header can never smuggle in a script or a space.
+function deviceOf(req) {
+  const raw = (req.headers.get("x-relay-device") || "").trim().toLowerCase().slice(0, 32);
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(raw)) return "unknown";
+  return raw;
+}
+
+async function addNote(env, from, text, level, device) {
   if (typeof text !== "string") return { error: "text must be a string" };
   const body = text.trim();
   if (body.length === 0) return { error: "text is empty" };
@@ -109,9 +117,10 @@ async function addNote(env, from, text, level) {
   const lvl = LEVELS.indexOf(level) >= 0 ? level : "info";
   const ts = Date.now();
   const id = pad(ts, 13) + "-" + randomHex(3);
-  const rec = { id: id, from: from, text: body.slice(0, MAX_TEXT), ts: ts, level: lvl };
+  const dev = typeof device === "string" && device.length > 0 ? device : "unknown";
+  const rec = { id: id, from: from, text: body.slice(0, MAX_TEXT), ts: ts, level: lvl, device: dev };
   await env.RELAY.put(PREFIX + id, JSON.stringify(rec));
-  return { ok: true, id: rec.id, from: rec.from, text: rec.text, ts: rec.ts, level: rec.level };
+  return { ok: true, id: rec.id, from: rec.from, text: rec.text, ts: rec.ts, level: rec.level, device: rec.device };
 }
 
 async function listKeys(env, prefix) {
@@ -153,7 +162,7 @@ async function allNotes(env) {
 /* ------------------------------------------------------------- alerts */
 
 // Write an alert as a normal message. A dedup key stops repeats for one hour.
-async function raiseAlert(env, text, level, dedupKey) {
+async function raiseAlert(env, text, level, dedupKey, device) {
   const key = typeof dedupKey === "string" ? dedupKey.trim().slice(0, 80) : "";
   if (key) {
     const store = ALERT_KEY_PREFIX + key;
@@ -162,9 +171,43 @@ async function raiseAlert(env, text, level, dedupKey) {
     if (last > 0 && Date.now() - last < ALERT_DEDUP_MS) return { deduped: true };
     await env.RELAY.put(store, String(Date.now()), { expirationTtl: 7200 });
   }
-  const saved = await addNote(env, "buffy", text, level);
+  const saved = await addNote(env, "buffy", text, level, typeof device === "string" && device.length > 0 ? device : "worker");
   if (saved.error) return { error: saved.error };
-  return { note: saved };
+  const pushed = await notify(env, text, level);
+  return { note: saved, pushed: pushed };
+}
+
+/* --------------------------------------------------------------- notify */
+
+const NTFY_URL = "https://ntfy.sh/";
+
+// An optional push to a phone. It runs only when NTFY_TOPIC is set.
+// A push must never block a write and never turn into a caller error, so every
+// failure is caught and returned as a short word. Returns "off", "sent",
+// "http <code>" or "error".
+function ntfyTopic(env) {
+  const t = env && typeof env.NTFY_TOPIC === "string" ? env.NTFY_TOPIC.trim() : "";
+  return /^[A-Za-z0-9_-]{4,64}$/.test(t) ? t : "";
+}
+
+async function notify(env, text, level) {
+  const topic = ntfyTopic(env);
+  if (topic.length === 0) return "off";
+  try {
+    const res = await fetch(NTFY_URL + encodeURIComponent(topic), {
+      method: "POST",
+      headers: {
+        "content-type": "text/plain; charset=utf-8",
+        title: "Honeycomb relay",
+        priority: level === "alert" ? "high" : "default",
+        tags: level === "alert" ? "rotating_light" : "information_source",
+      },
+      body: String(text).slice(0, 4000),
+    });
+    return res.ok ? "sent" : "http " + res.status;
+  } catch (error) {
+    return "error";
+  }
 }
 
 /* ------------------------------------------------------------------ AI */
@@ -515,8 +558,8 @@ setInterval(load, 15000);
 </script></body></html>`;
 }
 
-export default {
-  async fetch(req, env) {
+// Every route, in one place. fetch() below holds it, so one guard covers them all.
+async function route(req, env) {
     const url = new URL(req.url);
     const path = url.pathname.replace(/\/+$/, "") || "/";
 
@@ -533,7 +576,7 @@ export default {
       if (await tokenOk(req, env, false) !== true) return json({ ok: false, error: "bad or missing token" }, 401);
       const body = await readBody(req);
       if (!body) return json({ ok: false, error: "body must be JSON" }, 400);
-      const r = await addNote(env, body.from, body.text);
+      const r = await addNote(env, body.from, body.text, undefined, deviceOf(req));
       if (r.error) return json(r, 400);
       return json(r);
     }
@@ -542,7 +585,7 @@ export default {
       if (await tokenOk(req, env, false) !== true) return json({ ok: false, error: "bad or missing token" }, 401);
       const body = await readBody(req);
       if (!body) return json({ ok: false, error: "body must be JSON" }, 400);
-      const r = await addNote(env, "buffy", body.text);
+      const r = await addNote(env, "buffy", body.text, undefined, deviceOf(req));
       if (r.error) return json(r, 400);
       return json(r);
     }
@@ -556,10 +599,10 @@ export default {
       if (!text) return json({ ok: false, error: "text is empty" }, 400);
       const level = LEVELS.indexOf(body.level) >= 0 ? body.level : "alert";
       const key = typeof body.key === "string" ? body.key : "";
-      const r = await raiseAlert(env, text, level, key);
+      const r = await raiseAlert(env, text, level, key, deviceOf(req));
       if (r.deduped) return json({ ok: true, deduped: true });
       if (r.error) return json({ ok: false, error: r.error }, 400);
-      return json({ ok: true, deduped: false, id: r.note.id, ts: r.note.ts, level: r.note.level, text: r.note.text });
+      return json({ ok: true, deduped: false, id: r.note.id, ts: r.note.ts, level: r.note.level, text: r.note.text, device: r.note.device, pushed: r.pushed });
     }
 
     // The keeper says it is alive. The 5 minute cron checks this.
@@ -568,8 +611,9 @@ export default {
       const body = await readBody(req);
       const note = body && typeof body.note === "string" ? body.note.trim().slice(0, 200) : "";
       const ts = Date.now();
-      await env.RELAY.put(BEAT_KEY, JSON.stringify({ ts: ts, note: note }), { expirationTtl: 604800 });
-      return json({ ok: true, ts: ts, note: note });
+      const device = deviceOf(req);
+      await env.RELAY.put(BEAT_KEY, JSON.stringify({ ts: ts, note: note, device: device }), { expirationTtl: 604800 });
+      return json({ ok: true, ts: ts, note: note, device: device });
     }
 
     if (path === "/notes" && req.method === "GET") {
@@ -673,6 +717,35 @@ export default {
     const known = ["/", "/note", "/reply", "/alert", "/heartbeat", "/notes", "/latest", "/stats", "/health", "/ai", "/ai/models", "/embed"];
     if (known.indexOf(path) >= 0) return json({ ok: false, error: "method not allowed" }, 405);
     return json({ ok: false, error: "not found" }, 404);
+}
+
+export default {
+  // One guard for the whole surface. A fault in KV, crypto or a header becomes one
+  // JSON line with a 500, never an HTML error page, and the token is scrubbed.
+  async fetch(req, env) {
+    const started = Date.now();
+    let res;
+    try {
+      res = await route(req, env);
+    } catch (error) {
+      const why = hideToken(error && error.message ? error.message : error, env && env.RELAY_TOKEN);
+      res = json({ ok: false, error: "relay error: " + why }, 500);
+    }
+    // One line per request, in JSON. It holds no token: only the route, the status,
+    // the time taken and the device name.
+    try {
+      console.log(
+        JSON.stringify({
+          route: new URL(req.url).pathname,
+          status: res.status,
+          ms: Date.now() - started,
+          device: deviceOf(req),
+        })
+      );
+    } catch (error) {
+      /* a log line must never break the answer */
+    }
+    return res;
   },
 
   // Two crons share this handler. The daily one reads the chain; the other watches
