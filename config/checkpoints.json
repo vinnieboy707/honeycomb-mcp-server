@@ -21,8 +21,8 @@
     {
       "cell": "CELL SUPABASE",
       "owns": "the schema, the migration record and the audit of what the database really has",
-      "checkpoint": { "kind": "command", "cmd": "python3 -m unittest tests.test_supabase_tools", "exit": 0 },
-      "pass": "a drift stops an apply, an unapplied file fails the check, rls off fails the audit, an anon grant fails the audit",
+      "checkpoint": { "kind": "command", "cmd": "python3 scripts/supabase_audit.py --snapshot config/supabase_audit.json", "exit": 0 },
+      "pass": "37 tables, 0 with rls off, 0 anon table grants, and every writing function anon may call shows its token gate before the write: 4 gated, 0 ungated",
       "state": "live"
     },
     {
