@@ -19,6 +19,13 @@
       "state": "live"
     },
     {
+      "cell": "CELL SUPABASE",
+      "owns": "the schema, the migration record and the audit of what the database really has",
+      "checkpoint": { "kind": "command", "cmd": "python3 -m unittest tests.test_supabase_tools", "exit": 0 },
+      "pass": "a drift stops an apply, an unapplied file fails the check, rls off fails the audit, an anon grant fails the audit",
+      "state": "live"
+    },
+    {
       "cell": "CELL BASE-EXEC",
       "owns": "the only Base cell that may ask for a signature",
       "checkpoint": { "kind": "command", "cmd": "npm run verify --prefix ../aave-keeper-base", "exit": 0 },
