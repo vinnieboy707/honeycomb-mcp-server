@@ -5,7 +5,8 @@ snapshot dict. None of them opens a real Postgres database. The Postgres
 SQL was run against cgahfflzotplqsanetbb through the Supabase connector by the
 agent, not by this file. The tests prove the rules: a drift stops an apply,
 an unapplied file fails a check, a table with row level security off fails
-the audit, an anon grant fails it, a writing function given to anon fails it.
+the audit, an anon grant fails it, an ungated writer given to anon fails it,
+and a gate that comes after the write does not count.
 
 Architect: Vinny (Founder & CTO / vinnieboy707).
 """
@@ -133,9 +134,10 @@ class TestMigrations(unittest.TestCase):
 
 
 class TestAuditRules(unittest.TestCase):
-    def facts(self, tables=None, grants=None, functions=None):
+    def facts(self, tables=None, rls_off=None, grants=None, functions=None):
         return {
-            "tables": tables or [],
+            "tables": tables if tables is not None else ["t"],
+            "rls_off": rls_off or [],
             "grants": grants or [],
             "functions": functions or [],
             "triggers": [],
@@ -143,14 +145,11 @@ class TestAuditRules(unittest.TestCase):
         }
 
     def test_a_clean_database_has_no_findings(self):
-        facts = self.facts(
-            tables=[{"table_name": "t", "rls": True}],
-            functions=[{"function_name": "f", "arguments": "", "writes": False}],
-        )
+        facts = self.facts(functions=[{"name": "f", "arguments": "", "writes": False, "gated": False}])
         self.assertEqual(audit_mod.audit(facts), [])
 
     def test_a_table_with_rls_off_is_a_finding(self):
-        findings = audit_mod.audit(self.facts(tables=[{"table_name": "t", "rls": False}]))
+        findings = audit_mod.audit(self.facts(rls_off=["t"]))
         self.assertEqual([f["code"] for f in findings], ["rls_off"])
 
     def test_an_anon_table_grant_is_a_finding(self):
@@ -165,27 +164,55 @@ class TestAuditRules(unittest.TestCase):
         )
         self.assertEqual([f["code"] for f in findings], ["table_grant"])
 
-    def test_an_anon_writing_function_is_a_finding(self):
+    def test_an_ungated_anon_writing_function_is_a_finding(self):
         findings = audit_mod.audit(
-            self.facts(functions=[{"function_name": "cell_secret_set", "arguments": "", "writes": True}])
+            self.facts(
+                functions=[{"name": "cell_secret_set", "arguments": "", "writes": True, "gated": False, "anon": True}]
+            )
         )
         self.assertEqual([f["code"] for f in findings], ["anon_writes"])
+
+    def test_a_gated_anon_writing_function_passes(self):
+        facts = self.facts(
+            functions=[{"name": "council_open", "arguments": "", "writes": True, "gated": True, "anon": True}]
+        )
+        self.assertEqual(audit_mod.audit(facts), [])
+
+    def test_a_writer_that_anon_cannot_call_is_not_a_finding(self):
+        facts = self.facts(
+            functions=[{"name": "chronos_watchdog", "arguments": "", "writes": True, "gated": False, "anon": False}]
+        )
+        self.assertEqual(audit_mod.audit(facts), [])
+
+    def test_a_gate_after_the_write_does_not_count(self):
+        body = "begin insert into public.t values (1); if public.council_gate('C', 'T') is not null then return; end if; end"
+        self.assertFalse(audit_mod.gate_before_write(body), "a check after the write guards nothing")
+        body = "begin if public.council_gate('C', 'T') is not null then return; end if; insert into public.t values (1); end"
+        self.assertTrue(audit_mod.gate_before_write(body))
+        body = "begin if (select public.cell_token_hash('T')) is null then return; end if; update public.t set a = 1; end"
+        self.assertTrue(audit_mod.gate_before_write(body))
 
     def test_a_writing_function_is_detected_from_its_source(self):
         self.assertTrue(audit_mod.WRITES.search("begin insert into public.t values (1); end"))
         self.assertTrue(audit_mod.WRITES.search("BEGIN UPDATE public.t SET a = 1; END"))
+        self.assertTrue(audit_mod.WRITES.search("perform vault.create_secret('x', 'y')"))
         self.assertFalse(audit_mod.WRITES.search("begin return 1; end"))
 
-    def test_the_summary_counts_what_it_found(self):
+    def test_the_summary_counts_gated_and_ungated_writers(self):
         facts = self.facts(
-            tables=[{"table_name": "a", "rls": True}, {"table_name": "b", "rls": False}],
+            tables=["a", "b"], rls_off=["b"],
             grants=[{"table_name": "b", "grantee": "anon", "privilege": "SELECT"}],
+            functions=[
+                {"name": "council_open", "arguments": "", "writes": True, "gated": True, "anon": True},
+                {"name": "cell_secret_set", "arguments": "", "writes": True, "gated": False, "anon": True},
+            ],
         )
         text = audit_mod.summary(facts, audit_mod.audit(facts))
         self.assertIn("tables: 2", text)
         self.assertIn("tables with rls off: 1", text)
         self.assertIn("table grants to anon or authenticated: 1", text)
-        self.assertIn("findings: 2", text, "rls off and the grant are two findings")
+        self.assertIn("writing functions executable by anon: 2  gated: 1  ungated: 1", text)
+        self.assertIn("findings: 3", text, "rls off, the grant and the ungated writer")
 
     def test_the_cli_exits_one_on_a_finding_and_zero_when_clean(self):
         directory = tempfile.mkdtemp()
@@ -193,9 +220,9 @@ class TestAuditRules(unittest.TestCase):
             bad = os.path.join(directory, "bad.json")
             good = os.path.join(directory, "good.json")
             with open(bad, "w", encoding="utf-8") as handle:
-                json.dump(self.facts(tables=[{"table_name": "t", "rls": False}]), handle)
+                json.dump(self.facts(rls_off=["t"]), handle)
             with open(good, "w", encoding="utf-8") as handle:
-                json.dump(self.facts(tables=[{"table_name": "t", "rls": True}]), handle)
+                json.dump(self.facts(), handle)
             self.assertEqual(audit_mod.main(["--snapshot", bad]), 1)
             self.assertEqual(audit_mod.main(["--snapshot", good]), 0)
         finally:
@@ -205,6 +232,19 @@ class TestAuditRules(unittest.TestCase):
 
     def test_a_missing_snapshot_is_not_a_pass(self):
         self.assertEqual(audit_mod.main(["--snapshot", "/tmp/none-such-file-9f3a.json"]), 2)
+
+    def test_the_saved_answer_is_green_and_shows_the_gates(self):
+        path = os.path.join(ROOT, "config", "supabase_audit.json")
+        if not os.path.exists(path):
+            self.skipTest("config/supabase_audit.json is not in this checkout")
+        with open(path, "r", encoding="utf-8") as handle:
+            facts = json.load(handle)
+        self.assertEqual(audit_mod.audit(facts), [])
+        self.assertEqual(audit_mod.counts(facts)["ungated"], 0)
+        self.assertEqual(
+            audit_mod.gated_list(facts),
+            ["cell_log_write", "council_close", "council_open", "council_vote_cast"],
+        )
 
 
 class TestTheRealTree(unittest.TestCase):
@@ -224,6 +264,18 @@ class TestTheRealTree(unittest.TestCase):
             body = handle.read()
         self.assertIn("enable row level security", body)
         self.assertIn("revoke all on public.schema_migrations from anon, authenticated", body)
+
+    def test_the_undo_file_names_every_revoked_function(self):
+        path = os.path.join(ROOT, migrate.SQL_DIR, "grants_before.sql")
+        if not os.path.exists(path):
+            self.skipTest("grants_before.sql is not in this checkout")
+        with open(path, "r", encoding="utf-8") as handle:
+            body = handle.read()
+        for name in (
+            "chronos_watchdog", "chronos_retention", "chronos_prune_moves", "chronos_set_secret",
+            "chronos_approve_device", "chronos_login_session", "chronos_revoke_device",
+        ):
+            self.assertIn("grant execute on function public.{} ".format(name), body)
 
 
 if __name__ == "__main__":
