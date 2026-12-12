@@ -16,6 +16,8 @@ check.
 | Write a note | src/index.js | `POST /note` body `{from,text}`, Bearer token, `X-Relay-Device` | `{ok,id,ts,level,device}` | 401 `bad or missing token`, 400 `body must be JSON`, `text must be a string`, `text is empty`, `from must be "chenzo" or "buffy"`. The page prints "Send failed: status 401". |
 | Write a reply | src/index.js | `POST /reply` body `{text}`, Bearer token | Same as a note, with `from` forced to `buffy` | The same 401 and 400 answers as a note. |
 | Red alert | src/index.js | `POST /alert` body `{text,level,key}`, Bearer token | `{ok,deduped,id,ts,level,text,device}` | 401 bad token, 400 `text is empty`. A repeat inside one hour answers `{ok:true,deduped:true}` so the phone is not flooded. |
+| Phone push | src/index.js | The `NTFY_TOPIC` secret, and an alert from any route | `pushed` in the `/alert` answer: `sent`, `off`, `http 500` or `error` | The note is saved first, so a failed push never loses an alert. A topic with a space or a symbol is refused, not sent. `off` means no topic is set. |
+| Request log | src/index.js | Every request, through the one guard | One JSON line: `{route, status, ms, device}` | The line holds no token and no message text. If building the line fails, the answer still goes back. |
 | Keeper heartbeat | src/index.js | `POST /heartbeat` body `{note}`, Bearer token, `X-Relay-Device` | `{ok,ts,note,device}`, stored as `beat:last` for 7 days | 401 bad token, or 400 when the heartbeat could not be saved. The watchdog then reports it. |
 | Read the mailbox | src/index.js | `GET /notes?since=`, `GET /latest`, token in the header or the query | `{ok,messages,notes,next}` | 401 bad token, 400 `since must be a number`. |
 | Read the ledger | src/index.js | `GET /stats?days=1..30` | `{ok,days,records}` | 401 bad token, 400 `days must be 1 to 30`. |
@@ -42,12 +44,15 @@ check.
 
 Say them plainly:
 
-- No top level try/catch in the Worker `fetch`. If KV throws, the user gets a 500 page
-  and not a JSON line. The page still shows "Could not load" and retries.
-- No notify path yet. A red alert is a note. Nothing pushes it to a phone until the
-  ntfy topic is added.
+- The crash guard, the phone push and the request log are in
+  `patches/mainnet-batch.patch`. Until you apply it, the live code answers 500 on a KV
+  fault, sends no push and writes no log line. The rows above describe the code after
+  the patch.
+- The push needs one secret, `NTFY_TOPIC`. With no secret the answer is `pushed:"off"`
+  and nothing leaves the Worker.
 - No email sender. `scripts/report.mjs` prints. Something must send the text.
-- The edge function is not deployed, so its 503 is the only answer today.
+- The edge function is deployed and answers 401 to a caller with no token. A real write
+  with the token is not tested yet.
 
 ## The rule
 
