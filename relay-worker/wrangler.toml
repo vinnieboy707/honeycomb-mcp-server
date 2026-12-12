@@ -1,11 +1,22 @@
 name = "honeycomb-relay"
 main = "src/index.js"
-compatibility_date = "2026-12-01"
+compatibility_date = "2025-01-01"
+workers_dev = true
 
-# Free plan, no domain needed. The Worker gets https://honeycomb-relay.<your-subdomain>.workers.dev
-#
-# Before deploy run:  npx wrangler kv namespace create RELAY
-# then paste the printed id below.
+# One KV namespace holds every message.
+# To make a new one:  npx wrangler kv namespace create RELAY
+# It prints the id. Paste that id below.
 [[kv_namespaces]]
 binding = "RELAY"
-id = "PASTE_KV_ID_HERE"
+id = "2974d33f0a2046e7b26d4fc2d3991939"
+
+# Workers AI runs on the binding. No API key is needed.
+[ai]
+binding = "AI"
+
+# 15:17 UTC every day: the read-only keeper check writes one message.
+[triggers]
+crons = ["17 15 * * *"]
+
+# The shared secret is not here. Set it with:
+#   npx wrangler secret put RELAY_TOKEN
