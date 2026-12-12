@@ -88,17 +88,18 @@ code that writes to them: the edge function `relay-agent`, in `supabase/`. The W
 holds no Supabase key. The function holds it and writes only a short allowlist of
 columns.
 
-Status: the function and its documentation are ready. The Worker does not call it yet.
-That call is the next step. Until then the Worker works from KV alone, and nothing in
-this folder needs Supabase to run.
+Status: the function is deployed with its token set, and it answers `401` to a caller
+with no token. The Worker does not call it yet. That call is the next step. Until then
+the Worker works from KV alone, and nothing in this folder needs Supabase to run.
 
 ## Deploy (run on vdizzle, one line each, inside `relay-worker/`)
 
-Run both checks first. A red check means no deploy (see [POLICY.md](POLICY.md)):
+Run all three checks first. A red check means no deploy (see [POLICY.md](POLICY.md)):
 
 ```
 node test/fake-kv.test.mjs
 node test/regression.test.mjs
+node test/components.test.mjs
 ```
 
 Then deploy:
@@ -122,8 +123,8 @@ assigns to an undeclared name must throw a `ReferenceError`.
 ## Storage and limits
 
 Each message is one KV key `msg:<13-digit ms>-<6 hex>`, value
-`{id, from, text, ts, level}`. Listing follows KV pagination. Heartbeats live in
-`beat:last`, alert dedup in `alert:<key>`, day records in `day:<YYYY-MM-DD>`.
+`{id, from, text, ts, level, device}`. Listing follows KV pagination. Heartbeats live
+in `beat:last`, alert dedup in `alert:<key>`, day records in `day:<YYYY-MM-DD>`.
 
 The free plan gives 100,000 KV reads and 1,000 writes per day. The watchdog adds 288
 reads per day. The daily scan reads about 22 block ranges and writes one record. A
