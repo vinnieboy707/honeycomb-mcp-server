@@ -10,10 +10,19 @@ one KV namespace.
 - `POST /note` body `{from, text}` - `from` is `chenzo` or `buffy`. Text is trimmed
   and cut to 4000 characters.
 - `POST /reply` body `{text}` - same as `/note`, `from` forced to `buffy`.
+- `POST /alert` body `{text, level?, key?}` - a red message. `level` is `alert`
+  (default), `warn` or `info`. If you send the same `key` again inside one hour, the
+  message is dropped and the answer is `{ok:true, deduped:true}`. One `key` per
+  borrower is the way to stop a flood.
+- `POST /heartbeat` body `{note?}` - the keeper says it is alive. The 5 minute cron
+  reads this.
 - `GET /notes?since=<ms>` - messages newer than `since`, oldest first.
 - `GET /latest` - the last 50 messages, oldest first.
-- `GET /?token=...` - the phone page, title "Honeycomb relay". It has a note box and
-  a small "Ask AI" box.
+- `GET /stats?days=7` - the small ledger, one record per day, newest first. Each
+  record has the block, the keeper log count, both balances, the nonce, the gas
+  price, the liquidation count of this operator, and how many scan chunks failed.
+- `GET /?token=...` - the phone page, title "Honeycomb relay". It has a note box, an
+  "Ask AI" box, red alerts and a title that changes to `(!)` when an alert is there.
 - `POST /ai` body `{prompt, model?, system?}` - asks a Workers AI model. Default
   `@cf/meta/llama-3.3-70b-instruct-fp8-fast`. Prompt cut to 8000 characters, answer
   cut to 1200 tokens. Answers `{ok:true, model, text}`. A model error is `502` with
@@ -38,13 +47,31 @@ answers, but it returns a JSON envelope in its text, so it is not the default.
 Writes need the token in the `Authorization: Bearer <token>` header. Reads accept the
 header or `?token=`.
 
-## Daily check
+## Cron jobs
 
-`[triggers] crons = ["17 15 * * *"]` runs at 15:17 UTC. It reads Base through
-`https://base-rpc.publicnode.com`: the block number, the logs on
+`[triggers] crons = ["17 15 * * *", "*/5 * * * *"]`.
+
+The 15:17 UTC run reads Base through `https://base-rpc.publicnode.com` and, if that
+fails, `https://mainnet.base.org`: the block number, the logs on
 `0xb157626af1afc4438222895540fad665d97c807d` over the last 3000 blocks, the ETH
-balance of the operator and the owner, and the operator nonce. Then it writes one
-`buffy` message. It never sends a transaction and never reads a key.
+balance of the operator and the owner, the operator nonce, the gas price, and the
+operator's `LiquidationCall` events on the Aave V3 Pool
+`0xA238Dd80C259a72e81d7e4664a9801593F98d1c5` over about one day. It writes one
+`buffy` message and one `day:` record. If a core call fails, it writes a message that
+names the call.
+
+The 5 minute run reads `beat:last`. If the last heartbeat is older than 10 minutes, or
+missing, it writes an `alert` message. It does not repeat the same alert inside an
+hour. Send a heartbeat from the keeper every few minutes, with any note you like.
+
+Balance guards: the daily run raises an alert when the operator or the owner is under
+0.0002 ETH. It also sends an `info` message when gas is at or under 0.01 gwei. The
+thresholds are constants at the top of `src/index.js`.
+
+The ledger counts liquidations and distinct debt assets. It does not price them: a
+price needs token decimals and an oracle, so no USD number is invented here.
+
+Nothing in this Worker signs anything, holds a key, or sends a transaction.
 
 ## Deploy (run on vdizzle, one line each, inside `relay-worker/`)
 
@@ -58,7 +85,12 @@ AI binding comes from `wrangler.toml`, so no API key is needed.
 The address looks like `https://honeycomb-relay.<subdomain>.workers.dev`. Free plan:
 100,000 requests per day.
 
-## Storage
+## Storage and limits
 
-Each message is one KV key `msg:<13-digit ms>-<6 hex>`, value `{id, from, text, ts}`.
-Listing follows KV pagination.
+Each message is one KV key `msg:<13-digit ms>-<6 hex>`, value
+`{id, from, text, ts, level}`. Listing follows KV pagination. Heartbeats live in
+`beat:last`, alert dedup in `alert:<key>`, day records in `day:<YYYY-MM-DD>`.
+
+The free plan gives 100,000 KV reads and 1,000 writes per day. The watchdog adds 288
+reads per day. The daily scan reads about 22 block ranges and writes one record. A
+busy alert channel can reach the write limit, so keep the dedup keys in use.
