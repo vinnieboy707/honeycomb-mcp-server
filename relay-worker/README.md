@@ -76,6 +76,17 @@ price needs token decimals and an oracle, so no USD number is invented here.
 
 Nothing in this Worker signs anything, holds a key, or sends a transaction.
 
+## Supabase (Chronos)
+
+The records of the Chronos project live in Supabase. This folder holds the one piece of
+code that writes to them: the edge function `relay-agent`, in `supabase/`. The Worker
+holds no Supabase key. The function holds it and writes only a short allowlist of
+columns.
+
+Status: the function and its documentation are ready. The Worker does not call it yet.
+That call is the next step. Until then the Worker works from KV alone, and nothing in
+this folder needs Supabase to run.
+
 ## Deploy (run on vdizzle, one line each, inside `relay-worker/`)
 
 ```
