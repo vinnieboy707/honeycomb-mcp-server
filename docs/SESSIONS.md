@@ -29,3 +29,53 @@ mainnet-class item stops for Chenzo. Everything else VP decides and reports.
 
 A session may start when the row above it is `complete`, or when `CELL VP`
 records a written reason the dependency does not apply.
+
+## The exit gates
+
+### S-00 — Vocabulary
+
+1. `docs/VOCABULARY.md` defines finished, complete, verified and every other word we use.
+2. `scripts/check_governance.py` fails on a banned phrase and on a session with no gate.
+3. A red case shows the checker failing on a broken copy, and the real files pass.
+
+### S-01 — `CELL VP`
+
+1. `CELL VP` has a row in the cell list and a rule id for its decisions.
+2. A mainnet-class action cannot proceed without a letter; the refusal code is `needs_letter`.
+3. One real config-class decision sits in `cell_log` with its evidence.
+
+### S-02 — Supabase
+
+1. Every file in `supabase/sql/` is applied and read back: tables, RLS, grants.
+2. `relay-agent` answers one real request and its allowlist is unchanged.
+3. A wrong token is refused by every door, and no row is written.
+
+### S-03 — GitHub
+
+1. Every workflow runs on one real push, and the result is on record.
+2. A pushed file reads back the same sha from a fresh fetch.
+3. CI fails on a broken test and passes on a good one, and branch protection is on.
+
+### S-04 — `CELL WATCH`
+
+1. One command checks every row in `COMPONENTS.md` and returns a list.
+2. Each surface class has a red case: SQL, HTTP, worker, function, CI.
+3. The report is one `VP-REPORT` row with counts and no value.
+
+### S-05 — Components and CI
+
+1. Every component has an owner cell and a verify command.
+2. `verify.yml` runs compile, tests, queue check and governance check.
+3. The workflow fails on a broken file and passes on a good one.
+
+### S-06 — The vote gate
+
+1. `council_proposals` and `council_votes` exist with append-only triggers.
+2. A vote with no evidence log id is refused; a tampered row fails the hash check.
+3. A test vote passes, and the result is recomputed, never stored.
+
+### S-07 — Research
+
+1. Each of the four documents gets a hash and a doc id.
+2. Every rule has an id, a version, a quote and a binding.
+3. `rule_gaps` lists every rule with no check, honestly.
