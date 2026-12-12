@@ -1,7 +1,6 @@
 # The execution queue
 
-One log of every piece of work asked for. It answers three questions: what is
-one log of every piece of work asked for. It answers three questions: what is done, what is next, and what waits on a person.
+One log of every piece of work asked for. It answers three questions: what is done, what is next, and what waits on a person.
 
 - Owner: Chenzo.
 - Keeper: `CELL MAINT`.
