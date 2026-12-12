@@ -43,8 +43,11 @@ begin
       ('relay_devices',         'chain: base | writer: relay-worker | one row per relay device; id is the name sent in X-Relay-Device'),
 
       -- No chain: bookkeeping, access, secrets and records about records.
+      ('council_cells',         'chain: per row, read the chain column | writer: chronos council | one cell per row; votable and can_sign live here, so this table is the authority record'),
       ('council_voters',        'chain: none | writer: chronos-engine | who may vote'),
       ('council_votes',         'chain: none | writer: chronos-engine | one row per vote'),
+      ('queue_rows',            'chain: none | writer: chronos council | the work queue, one row per item, with its state and next action'),
+      ('queue_events',          'chain: none | writer: chronos council | state changes of a queue row, one row per change'),
       ('instruments',           'chain: none | writer: owner | instrument names only (violin, viola, cello); not financial instruments'),
       ('releases',              'chain: none | writer: release function | release archive mirror rows'),
       ('email_log',             'chain: none | writer: public.chronos_email | one row per mail attempt; why names the refusal'),
@@ -96,4 +99,4 @@ comment on view public.table_labels is
 
 -- 3. What a good run looks like, as a query, not a claim:
 --      select chain, count(*) from table_labels group by chain order by chain;
---    Expected today: 14 arbitrum-one, 2 per row, 1 base, 20 none, 0 UNLABELLED.
+--    Expected today: 40 tables, 14 arbitrum-one, 3 per row, 1 base, 22 none, 0 UNLABELLED.
