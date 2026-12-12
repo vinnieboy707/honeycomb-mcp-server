@@ -116,6 +116,9 @@ reader is misled.
 | Infrastructure | IaC verified | NO | `wrangler.toml` is config, not managed infrastructure with state. |
 | AI Governance | Human review mandatory | PARTLY | Rule R6 asks for disclosure. No tool enforces it. |
 
+Count: 1 met, 4 partly, 5 not met. A reader who wants a certified system reads this
+row set first, not the framework.
+
 ## What is not enforced yet
 
 Say it plainly:
