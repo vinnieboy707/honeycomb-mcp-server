@@ -155,8 +155,8 @@ fill. Exec is a bad signature. Docs is an unbound rule. Log is a failure nobody 
 
 ### Tier C — Shared (10)
 
-`CELL LOGS` (declared), `CELL CORE-SECRETS` (declared: schema applied, reader shipped, no value
-stored yet), plus `CELL GATEWAY`, `CELL VAULT`,
+`CELL LOGS` (declared: schema applied, reader shipped, 0 rows), `CELL CORE-SECRETS` (declared:
+schema applied, reader shipped, no value stored yet), plus `CELL GATEWAY`, `CELL VAULT`,
 `CELL REGISTRY`, `CELL MATH`, `CELL SIGIL`, `CELL TERMINAL`, `CELL MANIFEST`, `CELL DEPLOY`
 (all operational).
 
@@ -254,7 +254,7 @@ veto is standing.**
 - Chenzo holds one vote and one absolute veto.
 
 The number of voters is **frozen when the proposal opens**. A cell cannot be registered mid-vote
-to swing the count.
+  to swing the count.
 
 ### 7.2 How a vote is counted
 
@@ -463,13 +463,49 @@ failure can be replayed on another machine. Without them, a red line is a rumour
 
 ### 9.2 Who writes, who reads
 
-- Writers: every cell, through one function. A cell that cannot write a log row cannot claim a
-  result.
+**One writer, one schema, one place to look.** No cell writes the table itself.
+The Base keeper does not write a row, either. It sends to `CELL LOGS`, and
+`CELL LOGS` makes the only write. That is Chenzo's rule, given on 2026-12-12,
+and it is the rule that keeps the table readable.
+
+- Writers: every cell, through `cell_log_write()`. The write door checks the cell token, then
+  appends. A cell that cannot write a log row cannot claim a result.
+- The Base keeper: sends to `CELL LOGS`. It never opens the table.
 - Readers: `CELL MAINT` (all of it), `CELL AUDIT`, `CELL COUNCIL` (evidence), and each
   `CELL *-LOG` cell, which sees only its own chain.
 - Retention: 90 days in SQLite, then a daily digest row stays. Errors and fatal rows are kept.
 - Supabase mirror: only `error` and `fatal` rows, through the existing `agent_events` allowlist.
   The relay path does not grow.
+
+### 9.3 Built, and what the live table shows
+
+| File | What it is |
+| --- | --- |
+| `supabase/sql/cell_log.sql` | The table, the two doors, the triggers, the indexes, the two views. |
+| `honeycomb/cell_log.py` | The writer. `log()` writes one row. `fail()` needs a trace and a repro. |
+| `honeycomb/maintenance.py` | The reader. `check()` groups failures. Exit 0 or 1. |
+| `tests/test_cell_log.py` | 35 tests. Redaction, refusal, append-only, grouping. |
+
+Applied to `cgahfflzotplqsanetbb` on 2026-12-12, in six statements. Read back from the
+database, not from memory:
+
+- One table, `public.cell_log`. Row level security on. **0 rows.**
+- 4 indexes plus the primary key index, including `(source_cell, ts desc)` and `(trace_id)`.
+- 3 triggers: no update, no delete, no truncate. Same pattern as `secret_audit`.
+- `anon` and `authenticated` may execute `cell_log_write` and `cell_log_read` only. They hold
+  **0 table grants**, so the doors are the only way in.
+- A real call with a wrong token returned `{"ok": false, "code": "bad_token"}` from both doors,
+  and the row count stayed 0.
+
+Redaction rule: a row is built only after every text field passes `Redactor`. A 32-byte hex key,
+`0x` + 64 hex, a bearer token, an `sk-` key, a labelled `api_key=`, a JWT, an
+`Authorization:` line and a PEM block all become `[redacted]`. Text that cannot be proven clean
+— a truncated PEM header, a non-text field, a byte string — is **refused**, and no row is
+written. A refusal is never a best effort.
+
+A failure needs four things or it is not written: `command`, `commit_sha`, `env_digest`
+(names and interpreter only, never a value) and `input_hash`. Without those, a red line is a
+rumour.
 
 ## 10. The maintenance cell
 
@@ -574,7 +610,7 @@ research and no invented policy. That is where the first rows come from.
 
 | Order | Build | Why it is here | Done when |
 | --- | --- | --- | --- |
-| 1 | `cell_log` table and one writer | Nothing else can be proven without it. | One real run writes rows with a `trace_id`. |
+| 1 | `cell_log` table and one writer | Nothing else can be proven without it. | One real run writes rows with a `trace_id`. **(built: table applied, 0 rows, 35 tests pass)** |
 | 2 | `council_proposals` / `council_votes` and the verify command | The gate must exist before the first change. | A test vote passes, a tampered row fails the hash check. |
 | 3 | `CELL CORE-SECRETS`: `cell_secrets`, `cell_secret_cells`, `secret_audit`, RLS, reader, tests | The executor cannot exist before this. | A refused request leaves an audit row and no key. **(built: schema applied, 21 tests pass)** |
 | 4 | `CELL RESEARCH` ingest of the four existing docs | Rules before hunters. | `rule_gaps` lists the unenforced ones, honestly. |
