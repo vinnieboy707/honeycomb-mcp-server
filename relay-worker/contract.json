@@ -29,6 +29,8 @@
     { "id": "keeper_operator", "text": "0x7e0E77002DDb8482707086F9e3d97c8F9cd1350f", "why": "The operator whose balance and gas the daily check reports." },
     { "id": "keeper_owner", "text": "0xbdf5cC5F73e81E5BE2d495f04BAc1A864372407a", "why": "The owner address. Its balance is a guard." },
     { "id": "rpc_fallback", "text": "https://mainnet.base.org", "why": "The second RPC. Without it one outage stops the daily check." },
+    { "id": "device_header", "text": "x-relay-device", "why": "The header a device names itself in. A rename makes every note say unknown." },
+    { "id": "pushed_field", "text": "pushed: r.pushed", "why": "The /alert answer says whether the phone push left. A silent change hides a lost alert." },
     { "id": "beat_key", "text": "beat:last", "why": "The watchdog reads this key. A rename makes every heartbeat invisible." },
     { "id": "day_prefix", "text": "day:", "why": "The ledger keys. A rename makes /stats empty." },
     { "id": "dedup_window", "text": "const ALERT_DEDUP_MS = 60 * 60 * 1000", "why": "One hour of alert dedup. A smaller value floods the phone." },
