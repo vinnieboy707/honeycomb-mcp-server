@@ -35,7 +35,7 @@ section X.10.1, the production readiness matrix. Each row is one line of that ma
 | Observability | One log line per request, no token | GREEN | `{route,status,ms,device}` in JSON. 1 check | none |
 | Observability | A red alert reaches a phone | AMBER | posts to ntfy when `NTFY_TOPIC` is set. 5 checks. No topic gives `pushed:"off"` | `npx wrangler secret put NTFY_TOPIC` |
 | Reporting | A report with a fix and a link per problem | AMBER | `scripts/report.mjs`, tested three ways | a sender. It only prints |
-| Writes | The Supabase path is narrow | AMBER | `relay-agent` deployed, version 4, `verify_jwt` off. No real write yet | one call, see below |
+| Writes | The Supabase path is narrow | AMBER | `relay-agent` deployed, version 4, `verify_jwt` off. No real write yet | `sh scripts/write-test.sh`, below |
 | Writes | The policy and device tables exist | AMBER | two SQL files, safe to run twice | paste both in the SQL editor |
 | Identity | A note says which device wrote it | GREEN | `X-Relay-Device` is kept on note and heartbeat. 14 checks | none |
 | Change control | A frozen fact cannot drift unseen | GREEN | 48 contract checks, each prints WHY, FIX, ALT, DOC | none |
@@ -77,10 +77,17 @@ behaviour groups, 48 contract checks, 112 component checks.
 
 ## The one write test still open
 
-The function is deployed and its token is set. A real write is not tested. Post one
-row `{table, rows}` to the function with the token. `{"ok":true,"written":1}` means
-the path works. A `422` carries the reason from Postgres in `detail`. I send the exact
-command on request, so this sheet holds no secret and no address.
+The function is deployed and its token is set. A real write is not tested. Run the
+script, which holds the project ref, the table and the columns:
+
+```
+sh scripts/write-test.sh
+```
+
+It needs `RELAY_TOKEN` in your shell, the same value as the Worker secret. It prints
+the status and the answer. `{"ok":true,...,"written":1}` means the path works. A `422`
+carries the reason from Postgres in `detail`. Each failure line is its own exit code,
+2 to 7, and the script names what to fix.
 
 ## The five options
 
@@ -89,7 +96,7 @@ Reply with numbers, for example `1 3`, and I run what I can and hand back a comm
 1. **Deploy the Worker.** Your box: three checks, then `npx wrangler deploy`.
 2. **Set the push topic.** Send me a random topic, then `wrangler secret put`.
 3. **Create the two tables.** Paste both SQL files in the SQL editor.
-4. **Run the write test.** One row, with the token. Ask me for the command.
+4. **Run the write test.** `sh scripts/write-test.sh`. It proves the path end to end.
 5. **Choose the report sender.** By hand, a GitHub Action, or an email service.
 
 ## The mainnet gate
