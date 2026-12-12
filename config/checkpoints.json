@@ -12,6 +12,13 @@
   },
   "checkpoints": [
     {
+      "cell": "CELL VP",
+      "owns": "the report, the executive decision, the vote gate and the one path to Chenzo",
+      "checkpoint": { "kind": "command", "cmd": "python3 -m unittest tests.test_vp", "exit": 0 },
+      "pass": "every VP rule holds: a mainnet action needs a passed vote, a config action is logged, an empty report is empty, an escalation carries no default",
+      "state": "live"
+    },
+    {
       "cell": "CELL BASE-EXEC",
       "owns": "the only Base cell that may ask for a signature",
       "checkpoint": { "kind": "command", "cmd": "npm run verify --prefix ../aave-keeper-base", "exit": 0 },
