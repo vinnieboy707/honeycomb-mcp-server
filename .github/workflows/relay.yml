@@ -1,0 +1,50 @@
+name: relay checks
+
+# Runs the relay checks on every push and once a day.
+# No third-party action is used. Every step is a plain shell command.
+
+on:
+  push:
+    paths:
+      - "relay-worker/**"
+      - ".github/workflows/relay.yml"
+  pull_request:
+    paths:
+      - "relay-worker/**"
+  schedule:
+    - cron: "20 15 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: node checks and contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Node version
+        run: node --version
+
+      - name: Syntax, no warnings
+        working-directory: relay-worker
+        run: |
+          set -eu
+          for f in src/index.js test/fake-kv.test.mjs test/regression.test.mjs; do
+            node --check "$f"
+            echo "ok $f"
+          done
+          sh -n scripts/termux-setup.sh
+          echo "ok scripts/termux-setup.sh"
+
+      - name: Behaviour test
+        working-directory: relay-worker
+        run: node test/fake-kv.test.mjs
+
+      - name: Contract test, no regression
+        working-directory: relay-worker
+        run: node test/regression.test.mjs
