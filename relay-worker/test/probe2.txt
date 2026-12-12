@@ -1,1 +1,0 @@
-curl -s -H "Authorization: Bearer $RELAY_TOKEN" https://example.workers.dev/latest
