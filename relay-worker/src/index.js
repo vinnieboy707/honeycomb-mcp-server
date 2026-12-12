@@ -8,7 +8,10 @@ const PREFIX = "msg:";
 const MAX_TEXT = 4000;
 const MAX_LIST = 50;
 
-const AI_MODEL = "@cf/meta/llama-3.1-8b-instruct";
+// @cf/meta/llama-3.1-8b-instruct was deprecated on 2026-05-30, so it is not used.
+const AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+const AI_MODEL_SCOUT = "@cf/meta/llama-4-scout-17b-16e-instruct";
+const AI_MODEL_QWEN = "@cf/qwen/qwen2.5-coder-32b-instruct";
 const EMBED_MODEL = "@cf/baai/bge-base-en-v1.5";
 const MAX_PROMPT = 8000;
 const MAX_TOKENS = 1200;
@@ -352,8 +355,11 @@ export default {
       if (await tokenOk(req, env, true) !== true) return json({ ok: false, error: "bad or missing token" }, 401);
       return json({
         ok: true,
+        default: AI_MODEL,
         models: [
-          { id: AI_MODEL, note: "Text chat model. /ai sends your prompt here and returns the answer." },
+          { id: AI_MODEL, note: "Default chat model. /ai uses this one when you send no model id." },
+          { id: AI_MODEL_SCOUT, note: "Bigger Meta chat model. Slower, good for longer answers." },
+          { id: AI_MODEL_QWEN, note: "Qwen chat model. Good at code and short technical answers." },
           { id: EMBED_MODEL, note: "Embedding model. /embed turns text into 768 numbers per text." },
         ],
       });
