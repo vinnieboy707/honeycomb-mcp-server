@@ -26,6 +26,13 @@
       "state": "live"
     },
     {
+      "cell": "CELL GITHUB",
+      "owns": "the repo state, the push that is read back, the CI run and the branch rule",
+      "checkpoint": { "kind": "command", "cmd": "python3 scripts/github_check.py tree", "exit": 0 },
+      "pass": "the tree of main is listed with a blob sha and a size for every file; a missing GITHUB_TOKEN refuses with exit 2, which is not a pass",
+      "state": "live"
+    },
+    {
       "cell": "CELL BASE-EXEC",
       "owns": "the only Base cell that may ask for a signature",
       "checkpoint": { "kind": "command", "cmd": "npm run verify --prefix ../aave-keeper-base", "exit": 0 },
