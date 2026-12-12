@@ -23,6 +23,7 @@ const contract = JSON.parse(readFileSync(join(root, "contract.json"), "utf8"));
 const source = readFileSync(join(root, contract.source.file), "utf8");
 const toml = readFileSync(join(root, "wrangler.toml"), "utf8");
 const readme = readFileSync(join(root, "README.md"), "utf8");
+const policy = readFileSync(join(root, "POLICY.md"), "utf8");
 
 let pass = 0;
 let fail = 0;
@@ -118,6 +119,63 @@ need(toml.includes(w.secret_name), "toml:secret", "The name " + w.secret_name + 
 // 6. The contract file itself is readable and complete.
 need(contract.endpoints.length >= 11, "contract:endpoints", "contract.json lists " + contract.endpoints.length + " endpoints.", "The list must cover every route or the check misses one.", "Add the missing route to contract.json.", changeAlt, doc);
 need(contract.forbidden.length >= 4, "contract:forbidden", "contract.json lists " + contract.forbidden.length + " forbidden patterns.", "A short list lets unsafe code in.", "Add the pattern back.", changeAlt, doc);
+
+// 7. The documents and the gate name the same checks.
+const ck = contract.checks;
+for (const cmd of ck.commands) {
+  const short = cmd.split("/")[1];
+  need(
+    readme.includes(cmd),
+    "check:readme:" + short,
+    "README.md does not name " + cmd + ".",
+    ck.why,
+    "Add the line to the deploy block in README.md.",
+    changeAlt,
+    ck.doc
+  );
+  need(
+    policy.includes(cmd),
+    "check:policy:" + short,
+    "POLICY.md does not name " + cmd + ".",
+    ck.why,
+    "Add the command to rule R7 in POLICY.md.",
+    changeAlt,
+    ck.doc
+  );
+}
+
+// 8. The rules in POLICY.md and the rows of the policy table are one set (R11).
+const sql = readFileSync(join(root, "supabase/sql/policy_rules.sql"), "utf8");
+const ruleIds = [...policy.matchAll(/^R(\d+)\. /gm)].map((m) => "R" + m[1]);
+need(
+  ruleIds.length >= 11,
+  "rule:count",
+  "POLICY.md states " + ruleIds.length + " rules.",
+  "R11 says every rule is one name in three places. A missing rule breaks the count.",
+  "Write the rule back in POLICY.md, with a row in the enforcement table.",
+  changeAlt,
+  contract.checks.doc
+);
+for (const id of ruleIds) {
+  need(
+    sql.includes("('" + id + "'"),
+    "rule:sql:" + id,
+    id + " has no row in relay_policy_rules.",
+    "R11: a rule that the database does not hold is a rule no review can list.",
+    "Add the row to supabase/sql/policy_rules.sql and run it in the SQL editor.",
+    changeAlt,
+    contract.checks.doc
+  );
+  need(
+    policy.includes("| " + id + " |"),
+    "rule:policy:" + id,
+    id + " has no row in the enforcement table of POLICY.md.",
+    "A rule with no named check is a wish.",
+    "Add the row: rule, what enforces it, and what fails when it breaks.",
+    changeAlt,
+    contract.checks.doc
+  );
+}
 
 console.log("");
 console.log(pass + " pass, " + fail + " fail");
