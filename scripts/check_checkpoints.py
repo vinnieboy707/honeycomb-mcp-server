@@ -17,6 +17,11 @@ A fake green must be impossible:
   * a command that runs and returns a non-zero code fails
   * a timeout fails
 
+Two causes of a missing file, two codes, never confused:
+  * not_in_checkout  the repo has it, this workspace does not
+  * missing_in_repo  the repo does not have it at all
+config/repo_files.txt holds the paths the repo really has.
+
 Exit 0 when every live row passed. Exit 1 when any live row failed.
 
 Standard library only.
@@ -31,6 +36,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -47,6 +53,13 @@ STATES = (LIVE, DECLARED)
 KINDS = ("command", "file")
 DEFAULT_TIMEOUT = 180
 
+NOT_IN_CHECKOUT = "not_in_checkout"
+MISSING_IN_REPO = "missing_in_repo"
+MANIFEST = "config/repo_files.txt"
+
+PATH_RE = re.compile(r"[A-Za-z0-9_./-]+\.(?:py|json|md|yml|yaml|sh|txt|toml)")
+MODULE_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*)")
+
 
 def load_config(path: str) -> Dict[str, Any]:
     with open(path, "r", encoding="utf-8") as handle:
@@ -54,6 +67,49 @@ def load_config(path: str) -> Dict[str, Any]:
     if not isinstance(data, dict) or not isinstance(data.get("checkpoints"), list):
         raise ValueError("the file needs a 'checkpoints' list")
     return data
+
+
+def load_manifest(root: str) -> Optional[set]:
+    """The paths the repo really holds. None when there is no list."""
+    path = os.path.join(root, MANIFEST)
+    if not os.path.exists(path):
+        return None
+    paths = set()
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            for line in handle:
+                clean = line.strip()
+                if clean and not clean.startswith("#"):
+                    paths.add(clean)
+    except OSError:
+        return None
+    return paths
+
+
+def referenced_paths(cmd: str) -> List[str]:
+    """Every file a command names, including module names."""
+    paths: List[str] = []
+    try:
+        tokens = shlex.split(cmd)
+    except ValueError:
+        return paths
+    for token in tokens:
+        found = PATH_RE.findall(token)
+        paths.extend(found)
+        if not found and not token.startswith("-"):
+            module = MODULE_RE.match(token)
+            if module:
+                paths.append(module.group(1).replace(".", "/") + ".py")
+    return paths
+
+
+def missing_code(path: str, root: str, manifest: Optional[set]) -> Optional[str]:
+    """None when the path is here. A code when it is not."""
+    if os.path.exists(os.path.join(root, path)):
+        return None
+    if manifest is None:
+        return "missing_file"
+    return NOT_IN_CHECKOUT if path in manifest else MISSING_IN_REPO
 
 
 def _first_word_ok(cmd: str, root: str) -> Optional[str]:
@@ -71,8 +127,16 @@ def _first_word_ok(cmd: str, root: str) -> Optional[str]:
     return None if shutil.which(binary) else "no_command"
 
 
-def run_row(row: Dict[str, Any], root: str, timeout: int = DEFAULT_TIMEOUT) -> Dict[str, Any]:
+def run_row(
+    row: Dict[str, Any],
+    root: str,
+    timeout: int = DEFAULT_TIMEOUT,
+    manifest: Optional[set] = None,
+) -> Dict[str, Any]:
     """Run one row. Returns a result dict with ok True, False or None."""
+    if manifest is None:
+        manifest = load_manifest(root)
+
     cell = str(row.get("cell") or "").strip()
     state = str(row.get("state") or "").strip().lower()
     result: Dict[str, Any] = {"cell": cell, "state": state, "ok": None, "code": "", "detail": ""}
@@ -102,8 +166,8 @@ def run_row(row: Dict[str, Any], root: str, timeout: int = DEFAULT_TIMEOUT) -> D
         if not target:
             result.update(ok=False, code="no_path")
             return result
-        exists = os.path.exists(os.path.join(root, target))
-        result.update(ok=exists, code="ok" if exists else "missing_file", detail=target)
+        code = missing_code(target, root, manifest)
+        result.update(ok=code is None, code=code or "ok", detail=target)
         return result
 
     cmd = str(checkpoint.get("cmd") or "").strip()
@@ -111,6 +175,12 @@ def run_row(row: Dict[str, Any], root: str, timeout: int = DEFAULT_TIMEOUT) -> D
     if missing:
         result.update(ok=False, code=missing, detail=cmd)
         return result
+
+    for path in referenced_paths(cmd):
+        code = missing_code(path, root, manifest)
+        if code is not None:
+            result.update(ok=False, code=code, detail=path)
+            return result
 
     expected = checkpoint.get("exit")
     expected = 0 if expected is None else int(expected)
@@ -152,7 +222,8 @@ def run_row(row: Dict[str, Any], root: str, timeout: int = DEFAULT_TIMEOUT) -> D
 
 
 def run_all(config: Dict[str, Any], root: str, timeout: int = DEFAULT_TIMEOUT) -> List[Dict[str, Any]]:
-    return [run_row(row, root, timeout) for row in config.get("checkpoints", [])]
+    manifest = load_manifest(root)
+    return [run_row(row, root, timeout, manifest) for row in config.get("checkpoints", [])]
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -186,10 +257,16 @@ def main(argv: Optional[List[str]] = None) -> int:
             elif row["ok"] is True:
                 print("ok   {:<22} {}".format(row["cell"], row["code"]))
             else:
-                print("FAIL {:<22} {:<15} {}".format(row["cell"], row["code"], row["detail"]))
+                print("FAIL {:<22} {:<18} {}".format(row["cell"], row["code"], row["detail"]))
         print("")
         print("live rows: {}  passed: {}  failed: {}".format(len(live), len(voters), len(failed)))
         print("voters:   {}".format(", ".join(voters) if voters else "none"))
+        outside = [r for r in failed if r["code"] == NOT_IN_CHECKOUT]
+        if outside:
+            print(
+                "NOTE: {} live row(s) are not_in_checkout. The repo has the file; this "
+                "workspace does not. A real checkout is needed to run them.".format(len(outside))
+            )
         if len(voters) < 4:
             print("WARN: {} voter(s) is a council of one or two. It proves the path, not a quorum.".format(len(voters)))
 
