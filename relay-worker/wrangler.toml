@@ -14,9 +14,10 @@ id = "2974d33f0a2046e7b26d4fc2d3991939"
 [ai]
 binding = "AI"
 
-# 15:17 UTC every day: the read-only keeper check writes one message.
+# 15:17 UTC every day: the read-only keeper check writes one message and one
+# day record. Every 5 minutes: the watchdog checks the keeper heartbeat.
 [triggers]
-crons = ["17 15 * * *"]
+crons = ["17 15 * * *", "*/5 * * * *"]
 
 # The shared secret is not here. Set it with:
 #   npx wrangler secret put RELAY_TOKEN
