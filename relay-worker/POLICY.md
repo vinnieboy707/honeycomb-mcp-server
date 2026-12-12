@@ -90,6 +90,28 @@ The table has row level security on and no policy, so only the service role read
 The view `relay_policy_gaps` lists every active rule with no enforcement. An empty view
 is the goal.
 
+## The framework gates, against this folder
+
+Section X.10.1 of the framework says a system is not certified until all ten rows are
+verified. This folder does not certify the system. It reports where it stands, so no
+reader is misled.
+
+| Gate | Requirement (framework X.10.1) | Here | Evidence |
+| --- | --- | --- | --- |
+| Security | External audit complete | NO | No audit. One reviewer only. |
+| Testing | Coverage thresholds achieved | PARTLY | Three checks pass. No coverage number is measured. |
+| Deployment | Rollback validated | NO | Deploy is manual and no rollback was tested. |
+| Observability | Monitoring operational | PARTLY | One JSON line per request. No dashboard, no uptime alert in this folder. |
+| Governance | Approvals documented | PARTLY | R1 to R10 are written. No approval record exists. |
+| Recovery | DR exercises completed | NO | No restore drill was run. |
+| Financial Controls | Treasury protections active | MET, Worker only | R3: the Worker holds no key and never signs or sends. |
+| Compliance | Policies enforced | PARTLY | `relay_policy_gaps` lists the gaps. Nothing blocks a deploy on it. |
+| Infrastructure | IaC verified | NO | `wrangler.toml` is config, not managed infrastructure with state. |
+| AI Governance | Human review mandatory | PARTLY | Rule R6 asks for disclosure. No tool enforces it. |
+
+Count: 1 met, 4 partly, 5 not met. A reader who wants a certified system reads this
+row set first, not the framework.
+
 ## What is not enforced yet
 
 Say it plainly:
