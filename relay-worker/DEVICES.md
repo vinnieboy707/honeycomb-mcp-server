@@ -1,0 +1,93 @@
+# Devices and workspaces
+
+Who writes from where, and how we know.
+
+## What I can see, and what I cannot
+
+I cannot see your device. A message reaches me as text. It carries no model number, no
+operating system, no network and no device id. So "which device is this" is not
+something I can detect. It is something a device must say.
+
+The rule below makes each device name itself. Then the system knows. Guessing is not
+allowed, because a wrong guess in a report is a lie.
+
+## The names
+
+| Name | Device | Workspace on that device | Shares |
+| --- | --- | --- | --- |
+| `phone-a` | phone 1, Termux | `~/hb-relay` in Termux | KV mailbox, git |
+| `phone-b` | phone 2, Termux | `~/hb-relay` in Termux | KV mailbox, git |
+| `laptop` | the laptop | `~/hb-relay` | KV mailbox, git, wrangler |
+| `cloud` | this workspace | `/workspace/chats/<chat id>` | git, Supabase, Drive, Docs |
+
+One device, one workspace. Two devices never edit the same file at the same time. git
+is the bus between them: pull before you work, push after.
+
+## How a device says who it is
+
+Every write adds one header:
+
+```
+X-Relay-Device: phone-a
+```
+
+The Worker reads it and stores it on the message. If the header is missing, the
+message is stored with `device: "unknown"`. A message with no device is never counted
+as proof that a device is alive.
+
+The same name goes into `agent_events.agent` when the edge function writes a record,
+so a row in Supabase also says where it came from.
+
+## Termux setup (each phone, once)
+
+Termux is a terminal app for Android. It runs the same commands as the laptop.
+
+```
+pkg update -y && pkg install -y git nodejs
+git clone https://github.com/vinnieboy707/honeycomb-mcp-server ~/hb-relay
+cd ~/hb-relay/relay-worker
+echo phone-a > .device          # phone-b on the other phone
+export RELAY_TOKEN=...          # your secret; do not paste it in a chat
+```
+
+Then run the two checks before any work, exactly as on the laptop:
+
+```
+node test/fake-kv.test.mjs
+node test/regression.test.mjs
+```
+
+`scripts/termux-setup.sh` does the first three steps for you. Run it with the device
+name as the one argument:
+
+```
+sh scripts/termux-setup.sh phone-a
+```
+
+The script does not ask for the token. Set `RELAY_TOKEN` yourself, in the shell or in
+`~/.bashrc`. A token in a script is a token in a file.
+
+## The limits of a phone
+
+- Termux has no `npx wrangler` deploy from a phone in this setup. The deploy stays on
+  the laptop, one command, after both checks pass.
+- A phone cannot run the daily cron. Cloudflare runs it.
+- A phone is a reader and a writer of notes, not a keeper of keys.
+
+## Global sync, in plain steps
+
+1. `git pull` on the device before you work.
+2. Run both checks. Red means stop.
+3. Write. Add `X-Relay-Device`.
+4. `git push`. Then compare the pushed file with the local one:
+   `git hash-object <file>` must equal the blob sha that GitHub returns.
+5. The next device pulls. The messages are already shared, because KV is one store.
+
+That is the whole sync. No step is optional. A device that skips step 1 or step 4 is
+out of sync, and out of sync is a defect, not a state.
+
+## What is not built yet
+
+- The Worker does not read `X-Relay-Device` yet. That is a small change and a test.
+- `relay_devices` (see `supabase/sql/devices.sql`) is written but not run.
+- There is no push notification. A phone sees a note when the page is open.
