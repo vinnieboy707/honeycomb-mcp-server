@@ -24,7 +24,7 @@ comment on table public.relay_policy_rules is
 alter table public.relay_policy_rules enable row level security;
 revoke all on public.relay_policy_rules from anon, authenticated;
 
--- The relay rules. R1 to R10 come from relay-worker/POLICY.md.
+-- The relay rules. R1 to R11 come from relay-worker/POLICY.md.
 insert into public.relay_policy_rules (id, area, rule, enforced_by, doc) values
   ('R1', 'routes',   'No route disappears from src/index.js or README.md.',        'test/regression.test.mjs endpoint:*, docs:*', 'https://github.com/vinnieboy707/honeycomb-mcp-server/blob/main/relay-worker/POLICY.md'),
   ('R2', 'constants','No frozen constant drifts (pool, topic, models, keys, windows).','test/regression.test.mjs const:*',          'https://github.com/vinnieboy707/honeycomb-mcp-server/blob/main/relay-worker/contract.json'),
@@ -32,10 +32,11 @@ insert into public.relay_policy_rules (id, area, rule, enforced_by, doc) values
   ('R4', 'secrets',  'RELAY_TOKEN stays a secret, never in a file or a log.',        'review; hideToken in src/index.js',           'https://github.com/vinnieboy707/honeycomb-mcp-server/blob/main/relay-worker/README.md'),
   ('R5', 'writes',   'Every Supabase write uses the relay-agent allowlist.',        'supabase/functions/relay-agent/index.ts',     'https://github.com/vinnieboy707/honeycomb-mcp-server/blob/main/relay-worker/supabase/README.md'),
   ('R6', 'change',   'A frozen fact changes only with a reason in the commit.',     'POLICY.md R6; commit message',                'https://github.com/vinnieboy707/honeycomb-mcp-server/blob/main/relay-worker/POLICY.md'),
-  ('R7', 'release',  'Both test scripts pass before a deploy.',                     'node test/fake-kv.test.mjs; node test/regression.test.mjs', 'https://github.com/vinnieboy707/honeycomb-mcp-server/blob/main/relay-worker/README.md'),
+  ('R7', 'release',  'All three test scripts pass before a deploy.',                'node test/fake-kv.test.mjs; node test/regression.test.mjs; node test/components.test.mjs', 'https://github.com/vinnieboy707/honeycomb-mcp-server/blob/main/relay-worker/README.md'),
   ('R8', 'docs',     'A route with no README line is not allowed.',                 'test/regression.test.mjs docs:*',             'https://github.com/vinnieboy707/honeycomb-mcp-server/blob/main/relay-worker/README.md'),
   ('R9', 'money',    'No USD number without an oracle and token decimals.',         'review of src/index.js',                      'https://github.com/vinnieboy707/honeycomb-mcp-server/blob/main/relay-worker/README.md'),
-  ('R10','resilience','Mailbox fails open, money path fails closed.',                'env.AI and RPC guards in src/index.js',       'https://github.com/vinnieboy707/honeycomb-mcp-server/blob/main/relay-worker/POLICY.md')
+  ('R10','resilience','Mailbox fails open, money path fails closed.',                'env.AI and RPC guards in src/index.js',       'https://github.com/vinnieboy707/honeycomb-mcp-server/blob/main/relay-worker/POLICY.md'),
+  ('R11','claims',   'A claim has a check or a label; rules, checks and rows share one name.','test/regression.test.mjs rule:*',            'https://github.com/vinnieboy707/honeycomb-mcp-server/blob/main/relay-worker/POLICY.md')
 on conflict (id) do update
   set area = excluded.area,
       rule = excluded.rule,
