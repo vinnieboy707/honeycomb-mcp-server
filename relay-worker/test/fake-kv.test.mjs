@@ -100,6 +100,15 @@ const post = (path, body, headers = auth) =>
 let clock = 1765500000000;
 Date.now = () => (clock += 1);
 
+// 0. strict mode: an ES module always runs strict, so this assignment throws
+let strict = false;
+try {
+  await import('data:text/javascript,' + encodeURIComponent('strictProbeNotDeclared = 1;'));
+} catch (error) {
+  strict = error instanceof ReferenceError;
+}
+check('the Worker runs in strict mode (ES module)', strict, String(strict));
+
 // 1. /health
 const health = await call('/health');
 check('/health is ok without a token', health.status === 200 && health.body.ok === true, JSON.stringify(health));
