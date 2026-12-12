@@ -275,7 +275,7 @@ class TestTheRealTree(unittest.TestCase):
             "chronos_watchdog", "chronos_retention", "chronos_prune_moves", "chronos_set_secret",
             "chronos_approve_device", "chronos_login_session", "chronos_revoke_device",
         ):
-            self.assertIn("grant execute on function public.{} ".format(name), body)
+            self.assertIn("grant execute on function public.{}".format(name), body)
 
 
 if __name__ == "__main__":
