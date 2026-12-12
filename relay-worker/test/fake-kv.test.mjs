@@ -11,7 +11,9 @@
 import { readFile } from 'node:fs/promises';
 
 const TOKEN = 'test-token-not-real';
-const AI_MODEL = '@cf/meta/llama-3.1-8b-instruct';
+const AI_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
+const SCOUT_MODEL = '@cf/meta/llama-4-scout-17b-16e-instruct';
+const QWEN_MODEL = '@cf/qwen/qwen2.5-coder-32b-instruct';
 const EMBED_MODEL = '@cf/baai/bge-base-en-v1.5';
 const OPERATOR = '0x7e0E77002DDb8482707086F9e3d97c8F9cd1350f';
 
@@ -216,6 +218,7 @@ check(
   JSON.stringify(ai.body)
 );
 check('POST /ai uses the default model and 1200 max tokens', aiCalls[0].model === AI_MODEL && aiCalls[0].input.max_tokens === 1200, JSON.stringify(aiCalls[0] && aiCalls[0].model));
+check('the default /ai model is the new llama-3.3 id', ai.body.model === '@cf/meta/llama-3.3-70b-instruct-fp8-fast', ai.body.model);
 check('POST /ai sends the trimmed prompt', aiCalls[0].input.messages[0].role === 'user' && aiCalls[0].input.messages[0].content === 'what is a honeycomb?', JSON.stringify(aiCalls[0].input.messages));
 
 // 13. /ai with a system line and a chosen model
@@ -254,10 +257,11 @@ check('POST /ai never leaks the token in an error', !JSON.stringify(aiBoom.body)
 const models = await call('/ai/models?token=' + TOKEN);
 const modelIds = (models.body.models || []).map((m) => m.id);
 check(
-  'GET /ai/models lists the two model ids with a note each',
+  'GET /ai/models lists the four ids and names the default',
   models.status === 200 &&
-    modelIds.includes(AI_MODEL) &&
-    modelIds.includes(EMBED_MODEL) &&
+    models.body.default === '@cf/meta/llama-3.3-70b-instruct-fp8-fast' &&
+    modelIds.length === 4 &&
+    [AI_MODEL, SCOUT_MODEL, QWEN_MODEL, EMBED_MODEL].every((id) => modelIds.includes(id)) &&
     (models.body.models || []).every((m) => typeof m.note === 'string' && m.note.length > 0),
   JSON.stringify(models.body)
 );
