@@ -92,6 +92,12 @@ fails, the Worker uses that stored pick for the hour and writes one line,
 pick, the run writes one `rpc_failed` line and no row. The stored pick lives 90 days,
 so an outage cannot bring back a pool that is long gone.
 
+A live pick can come back shorter, when one token's lookup fails while the other one
+answers. The stored pick is then not replaced: the fuller one stays, and the run
+writes one line, `candle pick <hour> live pick has 1 pool, kept the fuller pick
+stored at <time> (2 pools)`. That hour still candles only the pools the live run
+picked, so the failed token gets no row for that hour.
+
 The hunter also needs 24 filled candle hours. The Worker cannot pay that many calls,
 so its copy of the rule stops at the pool pick. It reads the last hour and writes
 no row when the pool wrote no `Swap` log; the line then says `no swaps`. A pool that

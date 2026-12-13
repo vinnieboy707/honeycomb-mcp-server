@@ -470,6 +470,8 @@ globalThis.fetch = async function (url, init) {
   }
   if (host === 'api.geckoterminal.com') {
     const token = String(url).split('/tokens/')[1].split('/')[0].toLowerCase();
+    // One token's lookup fails, the other one answers: a short but usable pick.
+    if (rpcMode === 'partial-pick' && token === TOKEN_HYPE) return new Response('no', { status: 500 });
     return new Response(JSON.stringify({ data: GECKO_POOLS[token] || [] }), { status: 200, headers: { 'content-type': 'application/json' } });
   }
   const body = JSON.parse(init.body);
@@ -879,6 +881,50 @@ check(
   msgKeys() === reuseMsgsBefore + 3,
   'messages ' + reuseMsgsBefore + ' -> ' + msgKeys()
 );
+
+// 38. a live pick with one token missing keeps the fuller stored pick
+const fullerPick = JSON.parse(kv.map.get('pick:last'));
+for (const name of candleKeys()) kv.map.delete(name);
+rpcMode = 'partial-pick';
+const partialMsgsBefore = msgKeys();
+const partialRun = await runCron('7 * * * *');
+const partialPick = JSON.parse(kv.map.get('pick:last'));
+check(
+  'a live pick of one pool keeps the fuller stored pick',
+  partialPick.at === fullerPick.at &&
+    partialPick.picks.length === 2 &&
+    partialPick.picks.map((p) => p.address).sort().join() === fullerPick.picks.map((p) => p.address).sort().join(),
+  JSON.stringify(partialPick)
+);
+check(
+  'the short run says it kept the fuller pick and names its time',
+  String(partialRun).includes('live pick has 1 pool, kept the fuller pick stored at ' + fullerPick.at + ' (2 pools)'),
+  String(partialRun)
+);
+check(
+  'the short run still candles the pool it did pick, and says it was live',
+  candleKeys().length === 1 &&
+    candleKeys()[0] === 'candle:' + HOUR + ':' + POOL_CBZEC &&
+    JSON.parse(kv.map.get(candleKeys()[0])).pick === 'live',
+  JSON.stringify(candleKeys())
+);
+check(
+  'the short run adds one pick line and one pool line',
+  msgKeys() === partialMsgsBefore + 2,
+  'messages ' + partialMsgsBefore + ' -> ' + msgKeys()
+);
+
+// 39. the fallback after a short pick still holds both pools
+for (const name of candleKeys()) kv.map.delete(name);
+rpcMode = 'pick-fail';
+await runCron('7 * * * *');
+const afterShort = candleKeys().map((name) => JSON.parse(kv.map.get(name)));
+check(
+  'a later outage reuses both pools, not the short pick',
+  afterShort.length === 2 && afterShort.every((r) => r.pick === 'reused' && r.pickStoredAt === fullerPick.at),
+  JSON.stringify(afterShort.map((r) => ({ pair: r.pair, pick: r.pick, at: r.pickStoredAt })))
+);
+rpcMode = 'ok';
 
 console.log('');
 if (failures) {

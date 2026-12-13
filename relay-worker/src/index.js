@@ -916,12 +916,33 @@ async function candleRun(env) {
     await addNote(env, "buffy", text, "warn", "worker");
     out.push(text);
   } else if (picks.length) {
-    try {
-      await env.RELAY.put(PICK_KEY, JSON.stringify({ at: new Date().toISOString(), picks: picks }), {
-        expirationTtl: PICK_TTL,
-      });
-    } catch (error) {
-      /* a KV fault must not stop the candles */
+    // A live pick can come back with fewer pools when one token's lookup fails.
+    // The fuller stored pick then stays, so the outage fallback cannot shrink.
+    const box = await lastPick(env);
+    if (box && box.picks.length > picks.length) {
+      const keptAt = String(box.at || "unknown");
+      const text =
+        "candle pick " +
+        hour +
+        " live pick has " +
+        picks.length +
+        " pool" +
+        (picks.length === 1 ? "" : "s") +
+        ", kept the fuller pick stored at " +
+        keptAt +
+        " (" +
+        box.picks.length +
+        " pools)";
+      await addNote(env, "buffy", text, "warn", "worker");
+      out.push(text);
+    } else {
+      try {
+        await env.RELAY.put(PICK_KEY, JSON.stringify({ at: new Date().toISOString(), picks: picks }), {
+          expirationTtl: PICK_TTL,
+        });
+      } catch (error) {
+        /* a KV fault must not stop the candles */
+      }
     }
   }
   if (!picks.length) {
