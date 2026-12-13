@@ -1,6 +1,13 @@
 #!/usr/bin/env node
-// Check the skills folder. A skill with no trigger is a skill nobody loads.
-// A skill that names a file which is gone sends a reader to a dead end.
+// Check the skills folder. Four questions:
+//
+//   1. Is each skill well formed: a folder, a name, a description with a trigger?
+//   2. Does every path a skill names still exist, so a reader is not sent to a dead end?
+//   3. Does two skills own the same constant? One fact, one owner.
+//   4. Does the trigger map in AGENTS.md point at every skill?
+//
+// A skill with no trigger is a skill nobody loads. Two skills with one fact are two
+// answers to one question, and the reader picks the wrong one.
 import { readdirSync, readFileSync, existsSync, statSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,6 +17,13 @@ const root = dirname(here);
 const MAX_BODY_LINES = 300;
 const MIN_DESCRIPTION = 80;
 const PATH_PREFIX = /^(src|test|scripts|supabase|skills)\//;
+
+// Words that are not a constant, even when they are in capitals.
+const SHARED = new Set([
+  "R1", "R2", "R3", "R6", "R7", "R9", "R10", "R11", "R12",
+  "USDC", "KV", "TTL", "WHY", "FIX", "ALT", "DOC", "JSON", "HTTP", "UTC",
+  "AGENTS", "README", "POLICY", "SKILL",
+]);
 
 let pass = 0;
 let fail = 0;
@@ -46,6 +60,8 @@ const names = readdirSync(here).filter(function (entry) {
 check("the folder holds at least six skills", names.length >= 6, "got " + names.length);
 
 const index = readFileSync(join(here, "README.md"), "utf8");
+const agents = readFileSync(join(root, "AGENTS.md"), "utf8");
+const owners = new Map(); // constant -> the skills that name it
 
 for (let i = 0; i < names.length; i = i + 1) {
   const name = names[i];
@@ -73,6 +89,10 @@ for (let i = 0; i < names.length; i = i + 1) {
   const bodyLines = fm.__body.split("\n").length;
   check(name + ": body stays under " + MAX_BODY_LINES + " lines", bodyLines <= MAX_BODY_LINES, "got " + bodyLines);
   check(name + ": the index lists it", index.indexOf("`" + name + "`") >= 0);
+  check(
+    name + ": the AGENTS.md trigger map points at it",
+    agents.indexOf("skills/" + name + "/SKILL.md") >= 0
+  );
 
   // Every path a skill names must exist, so a reader is never sent to a dead end.
   const found = String(fm.__body).match(/`[^`\n]+`/g) || [];
@@ -86,7 +106,24 @@ for (let i = 0; i < names.length; i = i + 1) {
     console.log("     missing path in " + name + ": " + raw);
   }
   check(name + ": every path it names exists", bad === 0, bad + " missing");
+
+  // A constant named in backticks belongs to one skill only.
+  for (let j = 0; j < found.length; j = j + 1) {
+    const raw = found[j].slice(1, -1).trim();
+    if (!/^[A-Z][A-Z0-9_]{5,}$/.test(raw)) continue;
+    if (SHARED.has(raw)) continue;
+    if (!owners.has(raw)) owners.set(raw, []);
+    if (owners.get(raw).indexOf(name) < 0) owners.get(raw).push(name);
+  }
 }
+
+let shared = 0;
+owners.forEach(function (who, constant) {
+  if (who.length < 2) return;
+  shared = shared + 1;
+  console.log("     " + constant + " is owned by " + who.join(" and "));
+});
+check("one fact has one owner across the skills", shared === 0, shared + " shared constants");
 
 console.log("");
 console.log(pass + " pass, " + fail + " fail");

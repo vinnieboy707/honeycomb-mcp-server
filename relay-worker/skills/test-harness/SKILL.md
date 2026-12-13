@@ -47,6 +47,6 @@ check('a rerun of one hour writes no second row', countKeys() === before, 'keys 
 - Never weaken an assertion to make a deploy pass. Fix the cause.
 - A new frozen fact goes into `contract.json` and a new row into `COMPONENTS.md` in the
   same commit, or the other two files fail.
-- The four run in this order in the deploy gate: behaviour, contract, components,
-  trading. See `skills/ship-it/SKILL.md`.
+- The gate runs five checks in this order: behaviour, contract, components, trading,
+  skills. See `skills/ship-it/SKILL.md`.
 - Run one file while you work: `node test/fake-kv.test.mjs`. Read the exit code.

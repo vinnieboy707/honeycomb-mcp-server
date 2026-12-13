@@ -40,7 +40,8 @@ jobs:
           done
           sh -n scripts/termux-setup.sh
           sh -n scripts/gate.sh
-          echo "ok scripts/termux-setup.sh scripts/gate.sh"
+          sh -n scripts/prove-live.sh
+          echo "ok scripts/termux-setup.sh scripts/gate.sh scripts/prove-live.sh"
 
       - name: Behaviour test
         working-directory: relay-worker

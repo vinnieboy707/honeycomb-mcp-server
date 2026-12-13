@@ -55,6 +55,14 @@ curl -s https://honeycomb-relay.chronos707.workers.dev/health
 Prove the new code with a route only the new code has: `GET /candles` with no token must
 answer `401`, not `404`.
 
+One command does both probes and names the failure:
+
+```
+sh scripts/prove-live.sh
+```
+
+It exits 2 with `FAIL candles: HTTP 404` when the old code is still live.
+
 ## 4. A cron change
 
 Three crons share one handler, and `event.cron` picks the job:

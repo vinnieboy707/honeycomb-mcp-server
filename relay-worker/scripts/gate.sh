@@ -3,14 +3,27 @@
 #
 #   sh scripts/gate.sh
 #
-# Exit 0 means every check passed. Any other number names the check that failed.
+# Step 1 is the syntax pass. Steps 2 to 6 are the five checks.
+# Exit 0 means everything passed. Any other number names the step that failed.
 
 set -eu
 
 here=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$here"
 
-n=0
+n=1
+printf 'gate %s: syntax\n' "$n"
+for f in src/index.js test/fake-kv.test.mjs test/regression.test.mjs \
+  test/components.test.mjs test/trading.test.mjs scripts/report.mjs skills/check.mjs
+do
+  node --check "$f"
+  printf '  ok %s\n' "$f"
+done
+sh -n scripts/termux-setup.sh
+sh -n scripts/gate.sh
+sh -n scripts/prove-live.sh
+printf '  ok scripts/termux-setup.sh scripts/gate.sh scripts/prove-live.sh\n'
+
 for cmd in \
   "node test/fake-kv.test.mjs" \
   "node test/regression.test.mjs" \
@@ -20,12 +33,12 @@ for cmd in \
 do
   n=$((n + 1))
   printf 'gate %s: %s\n' "$n" "$cmd"
-  # The check prints its own detail. A red one stops the gate here.
+  # Each check prints its own detail. A red one stops the gate here.
   if ! $cmd; then
-    printf '\ngate failed at check %s: %s\n' "$n" "$cmd"
+    printf '\ngate failed at step %s: %s\n' "$n" "$cmd"
     printf 'Read the WHY, FIX, ALT and DOC lines above. A red check means no deploy.\n'
     exit "$n"
   fi
 done
 
-printf '\ngate clear: %s checks passed. Next: npx wrangler deploy\n' "$n"
+printf '\ngate clear: syntax and %s checks passed. Next: npx wrangler deploy\n' "$((n - 1))"

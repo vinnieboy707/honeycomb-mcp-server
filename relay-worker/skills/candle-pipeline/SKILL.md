@@ -56,6 +56,6 @@ there, no swaps, an hour with no head block, and the `/candles` reader. Add a ch
 for each new branch in the same commit, or the claim has no proof. See
 `skills/test-harness/SKILL.md`.
 
-If a frozen constant must change (`CANDLE_CRON`, `CANDLE_PREFIX`, `CANDLE_MAX_POOLS`,
-`PICK_KEY`, `POOL_META_PREFIX`, the hunter hosts and floors), follow
-`skills/rules-and-claims/SKILL.md`. The contract check fails until you do.
+If a frozen constant must change (the cron, a key prefix, the pool cap, a hunter host or
+a floor), follow `skills/rules-and-claims/SKILL.md`. The contract check fails until you
+do.
