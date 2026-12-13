@@ -21,6 +21,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from . import AGENT_SIGIL, SERVER_NAME, VERSION
 from .audit import AuditError, audit_code
+from .drpc import DrpcError, KeysClient, NodeCoreClient, StatisticsClient
 from .geodesic import GeodesicError, geodesic_calculator
 from .scanner import ScanError, scan_directory
 from .updater import perform_system_update
@@ -43,6 +44,7 @@ _RULES: List[Tuple[str, str]] = [
     ("manifest", r"\b(?:manifest|config|wiring|37|mcp servers)\b"),
     ("chaos", r"\b(?:chaos|troubleshoot|self[- ]?heal)\b"),
     ("cells", r"\b(?:cells?|honeycomb|hexagonal)\b"),
+    ("drpc", r"\b(?:drpc|node ?cloud|node ?core)\b"),
     ("status", r"\b(?:status|health|telemetry|diagnostics|stats|who are you|version)\b"),
     ("help", r"\b(?:help|commands|what can you do|capabilities|usage)\b"),
 ]
@@ -74,6 +76,8 @@ SUPPORTED = [
     ("history", "history", "recent executions from SQLite"),
     ("manifest", "manifest", "the 37-server config manifest"),
     ("chaos", "chaos", "chaos + troubleshooting script index"),
+    ("drpc", "drpc stats  |  drpc keys  |  drpc nodecore keys",
+     "live dRPC Statistics / Keys / NodeCore API read"),
     ("status", "status", "live server telemetry"),
     ("help", "help", "this list"),
 ]
@@ -133,6 +137,22 @@ def _extract_args(intent: str, text: str) -> Dict[str, Any]:
             args["status"] = status.group(1) if status else "operational"
             args["notes"] = notes.group(1).strip() if notes else ""
         return args
+    if intent == "drpc":
+        low = text.lower()
+        if re.search(r"\bnode ?core\b", low):
+            op = "nodecore"
+        elif re.search(r"\bkeys?\b", low):
+            op = "keys"
+        elif re.search(r"\bprom(?:etheus)?\b", low):
+            op = "prom"
+        else:
+            op = "statistics"
+        window = "day"
+        for candidate in ("hour", "week", "month"):
+            if re.search(r"\b" + candidate + r"\b", low):
+                window = candidate
+                break
+        return {"op": op, "range": window}
     if intent == "remember":
         kv = _KV.match(text)
         if kv:
@@ -176,7 +196,7 @@ class Router:
 
         try:
             ok, command, result, summary = handler(prompt, args, parsed)
-        except (ScanError, AuditError, GeodesicError, ValueError, OSError) as exc:
+        except (ScanError, AuditError, GeodesicError, DrpcError, ValueError, OSError) as exc:
             ok = False
             command = intent
             result = {"error": str(exc), "error_type": type(exc).__name__}
@@ -394,6 +414,30 @@ class Router:
                            "safe to re-run and prints measured results"},
                 "{} chaos/troubleshooting scripts on disk; run python3 "
                 "scripts/run_chaos_suite.py".format(len(scripts)))
+
+    def _do_drpc(self, prompt: str, args: Dict[str, Any], parsed: Dict[str, Any]):
+        op = args.get("op", "statistics")
+        if op == "keys":
+            result = KeysClient().list_keys()
+            return (True, "drpc_keys_list()", result,
+                    "{} dRPC keys, {} enabled, {} CU spent today (key values masked)".format(
+                        result["key_count"], result["enabled"], result["cu_spent_today"]))
+        if op == "nodecore":
+            result = NodeCoreClient().keys()
+            return (True, "drpc_nodecore_keys()", result,
+                    "{} NodeCore keys for owner {} (key values masked)".format(
+                        result["key_count"], result["owner_id"]))
+        if op == "prom":
+            result = StatisticsClient().prometheus()
+            return (True, "drpc_statistics_prometheus()", result,
+                    "{} Prometheus lines, {} drpc_client_ samples, last day".format(
+                        result["lines"], len(result["samples"])))
+        window = args.get("range", "day")
+        result = StatisticsClient().summary(window)
+        return (True, "drpc_statistics_summary({!r})".format(window), result,
+                "dRPC {}: balance {}, {} requests, {} CU over {} rows".format(
+                    result["range"], result["balance"], result["requests"],
+                    result["cu"], result["rows"]))
 
     def _do_status(self, prompt: str, args: Dict[str, Any], parsed: Dict[str, Any]):
         vault_stats = self.app.vault.stats()
