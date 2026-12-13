@@ -34,6 +34,8 @@ from honeycomb.drpc import (                                # noqa: E402
     StatisticsClient,
     configuration,
     mask_secret,
+    overview,
+    presence,
 )
 from honeycomb.router import parse_intent                   # noqa: E402
 
@@ -267,6 +269,44 @@ class TestConfiguration(unittest.TestCase):
         self.assertEqual(mask_secret(None), None)
 
 
+class TestOverview(StubServerMixin, unittest.TestCase):
+    def setUp(self):
+        self.base = self.start_stub()
+        self.clean_env()
+
+    def test_all_three_sections(self):
+        result = overview(
+            "day",
+            statistics=StatisticsClient(token="s", base_url=self.base),
+            keys=KeysClient(token="k", base_url=self.base),
+            nodecore=NodeCoreClient(token="n", owner_id="owner-1", base_url=self.base),
+        )
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["sections_ok"], 3)
+        self.assertEqual(result["sections_total"], 3)
+        self.assertEqual(result["requests_attempted"], 3)
+        self.assertEqual(result["sections"]["keys"]["key_count"], 2)
+        self.assertEqual(result["errors"], {})
+        self.assertNotIn("abcdef1234567890", json.dumps(result))
+
+    def test_missing_credentials_are_reported_not_attempted(self):
+        result = overview(
+            "day",
+            statistics=StatisticsClient(token="", base_url=self.base),
+            keys=KeysClient(token="", base_url=self.base),
+            nodecore=NodeCoreClient(token="", owner_id="", base_url=self.base),
+        )
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["requests_attempted"], 0)
+        self.assertEqual(result["sections_ok"], 0)
+        self.assertEqual(sorted(result["errors"]), ["keys", "nodecore", "statistics"])
+        self.assertEqual(self.stub.seen, [])
+
+    def test_presence_booleans(self):
+        self.assertEqual(presence(), {"statistics": False, "keys": False,
+                                      "nodecore": False, "owner_id": False})
+
+
 class TestRouterAndMcpWiring(unittest.TestCase):
     def setUp(self):
         for name in (ENV_STATISTICS, ENV_KEYS, ENV_NODECORE, ENV_OWNER):
@@ -287,6 +327,9 @@ class TestRouterAndMcpWiring(unittest.TestCase):
         self.assertEqual(parse_intent("nodecore keys")["args"]["op"], "nodecore")
         self.assertEqual(parse_intent("drpc usage last week")["args"]["range"], "week")
         self.assertEqual(parse_intent("drpc prom")["args"]["op"], "prom")
+        self.assertEqual(parse_intent("drpc overview")["args"]["op"], "overview")
+        self.assertEqual(parse_intent("drpc setup")["args"]["op"], "config")
+        self.assertEqual(parse_intent("drpc tokens ready?")["args"]["op"], "config")
 
     def test_router_refuses_without_token(self):
         payload = self.app.router.route("drpc stats")
@@ -294,10 +337,28 @@ class TestRouterAndMcpWiring(unittest.TestCase):
         self.assertEqual(payload["intent"], "drpc")
         self.assertIn(ENV_STATISTICS, payload["summary"])
 
+    def test_drpc_setup_reports_missing_names_only(self):
+        payload = self.app.router.route("drpc setup")
+        self.assertFalse(payload["ok"])
+        self.assertEqual(payload["intent"], "drpc")
+        self.assertIn("statistics", payload["summary"])
+        result = payload["result"]
+        self.assertFalse(result["present"]["statistics"])
+        self.assertIn("env_file", result)
+
     def test_mcp_tools_registered(self):
         names = {t["name"] for t in self.app.mcp.tools.values()}
-        for expected in ("drpc_status", "drpc_statistics", "drpc_keys", "drpc_nodecore"):
+        for expected in ("drpc_status", "drpc_statistics", "drpc_keys", "drpc_nodecore",
+                         "drpc_overview", "drpc_prometheus", "honeycomb_env"):
             self.assertIn(expected, names)
+        self.assertEqual(len(names), 20)
+
+    def test_mcp_honeycomb_env_tool(self):
+        result = self.app.mcp.call_tool("honeycomb_env", {})
+        payload = json.loads(result["content"][0]["text"])
+        self.assertIn("env_file", payload)
+        self.assertFalse(payload["present"]["statistics"])
+        self.assertIn("no value is returned", payload["note"])
 
     def test_mcp_drpc_status_tool(self):
         result = self.app.mcp.call_tool("drpc_status", {})
