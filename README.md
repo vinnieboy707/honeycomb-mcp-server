@@ -14,8 +14,10 @@ Want to see the plan first, changing nothing? Add `--check`:
 bash /tmp/hb-install.sh --check
 ```
 
-That is the whole install on `vdizzle`. It clones to `~/honeycomb_mcp_server`, then picks a runtime:
-a venv if `python3 -m venv` actually works, otherwise the **system interpreter** — the server is
+That is the whole install on `vdizzle`. It clones to `~/honeycomb_mcp_server`, creates
+`~/.config/honeycomb/honeycomb.env` (mode 600, empty dRPC fields, an existing file is kept), then
+picks a runtime: a venv if `python3 -m venv` actually works, otherwise the **system interpreter** —
+the server is
 stdlib-only, so both run identically. Requirements are empty, so `pip` is never called. It writes
 `~/.config/systemd/user/honeycomb.service` with the interpreter it chose, enables lingering (or
 prints the one `sudo loginctl enable-linger` line and carries on), starts the service, waits for
@@ -61,10 +63,11 @@ no third-party package to install: nothing can fail on a clean machine for a mis
 | `POST /chat` | `scan my directories` → real `os.scandir` walk; `audit` → real `ast.parse` audit; `update` → real `git fetch` + fast-forward | 36 files / 7 dirs / 471.8 KB returned from the real tree; 25 files / 4643 lines audited |
 | Refusal | prompts with no implementation get `HTTP 422` + `NOT IMPLEMENTED…` and execute nothing | `mine bitcoin for me` → 422, `ok:false` |
 | CORS | `Access-Control-Allow-Origin: *` on `/chat` and `/mcp` | header verified on both |
-| MCP | JSON-RPC 2.0 `initialize` / `tools/list` / `tools/call`, 17 tools | over `POST /mcp`, over stdio, and `GET /sse` emits `event: endpoint` |
+| MCP | JSON-RPC 2.0 `initialize` / `tools/list` / `tools/call`, 20 tools | over `POST /mcp`, over stdio, and `GET /sse` emits `event: endpoint` |
 | `/ui` | single page, prompt `vinny@gcloud-sovereign:~$`, results under `[pickle-rick-c137]` | identity strings verified in served HTML |
 | 21 cells | real registry rows in SQLite: name, title, status, notes, revision count; `register_honeycomb_cell` hot-swaps | 21 seeded, add → 22, remove → 21, hot-swap bumps `revisions` |
 | Vault | `vault_store.db` in WAL, timeout 10.0: chat history, key/value memory, ten-steps-ahead plan | `PRAGMA integrity_check` → `ok`, `journal_mode` → `wal` |
+| Env file | `~/.config/honeycomb/honeycomb.env` read at startup; an existing `export` still wins | `--check-env` and `/health` show the path, the key names and the mode — never a value |
 | Port failover | 8080 taken → binds 8081 and logs the switch | live: `PORT FAILOVER: 8080 in use -> bound 8081`, health 200 on 8081 |
 | Rate limit | sliding window, `429` + `Retry-After` | `[200,200,200,429,429,429,429,429]`, `Retry-After: 30` |
 | Chaos | lock storm, port collision, rate flood — real, measured | 3/3 PASS, 2.44 s total, 400 concurrent writes with 0 lock errors |
@@ -79,7 +82,7 @@ $ python3 -m unittest discover -s tests -v
 test_store_and_recall (test_honeycomb.TestVault.test_store_and_recall) ... ok
 test_wal_and_timeout (test_honeycomb.TestVault.test_wal_and_timeout) ... ok
 ----------------------------------------------------------------------
-Ran 49 tests in 5.477s
+Ran 71 tests in 7.209s
 
 OK
 ```
@@ -87,8 +90,8 @@ OK
 Covers, as required: router intent parsing (8 tests), directory scan against a temp tree (3),
 vault store/recall + WAL + plans (4), cell registry add/remove + hot-swap (3), rate limiter with a
 fake clock (1), port failover on a real occupied socket (1) — plus geodesic math, the AST auditor,
-the 37-row manifest, the dRPC clients against a local stub server, and end-to-end HTTP (`/health`,
-`/ui`, `/chat`, `/mcp`, 429).
+the 37-row manifest, the dRPC clients against a local stub server, the env-file loader (17), and
+end-to-end HTTP (`/health`, `/ui`, `/chat`, `/mcp`, 429).
 
 ### Chaos suite
 
@@ -162,6 +165,10 @@ Use the interpreter the installer printed as `runtime`: `.venv/bin/python` when 
 ./deploy_production.sh --down
 ```
 
+The image copies an explicit list of paths, and `.dockerignore` also lists `.env`, so a token file
+never enters an image layer. For tokens in a container, create `./.env` (mode 600) and uncomment the
+`env_file` lines in `docker-compose.yml`.
+
 **D. The Pickle Rick terminal**
 
 ```bash
@@ -180,7 +187,7 @@ python3 pickle_rick_terminal.py audit      # one-shot
 | GET | `/sse` | SSE transport; emits `event: endpoint` with `/messages?sessionId=…`. |
 | POST | `/messages?sessionId=…` | SSE message sink. |
 | GET | `/ui` | The terminal. |
-| GET | `/health` | Live telemetry (pid, port, cells, vault, limiter). |
+| GET | `/health` | Live telemetry (pid, port, cells, vault, limiter) + credential presence (booleans). |
 | GET | `/manifest` | The 37-row config manifest as JSON. |
 
 ### `/chat` intents
@@ -202,7 +209,10 @@ python3 pickle_rick_terminal.py audit      # one-shot
 | `chaos` | the script index |
 | `drpc stats` / `drpc stats last week` | real dRPC balance and usage rows |
 | `drpc keys` | the dRPC keys on the account, values masked |
+| `drpc overview` | all three dRPC APIs in one call (3 requests, one error per section) |
+| `drpc prom` | the Statistics API in Prometheus text form, last 24 h |
 | `drpc nodecore keys` | the NodeCore keys for the configured owner, values masked |
+| `drpc setup` / `drpc tokens ready?` | which credentials are set and where the env file is |
 | `status` | live server telemetry |
 | *anything else* | **422 `NOT IMPLEMENTED`** — nothing runs |
 
@@ -224,11 +234,60 @@ never written to a file, the vault, a log or a response.
 
 The NodeCore owner id comes from `DRPC_NODECORE_OWNER_ID`.
 
-MCP tools: `drpc_status`, `drpc_statistics`, `drpc_keys`, `drpc_nodecore`.
+MCP tools: `drpc_status`, `drpc_statistics`, `drpc_keys`, `drpc_nodecore`, `drpc_overview`,
+`drpc_prometheus`, `honeycomb_env`.
 
 The three endpoints allow **10 requests per minute**. The clients do not retry and do not loop.
 They are read-only: no key is created, nothing is spent, no stats are uploaded.
 Every `api_key` / `client_key` value in a response is masked to `****` plus its last 4 characters.
+
+### The env file (where the tokens live)
+
+Do not export anything by hand. The server reads one env file at startup —
+`honeycomb/envfile.py` — and `install.sh` writes it for you:
+
+```
+~/.config/honeycomb/honeycomb.env     mode 0600
+```
+
+Fill the four fields and restart, then check it:
+
+```bash
+cd ~/honeycomb_mcp_server && python3 honeycomb_mcp_server.py --check-env
+```
+
+`--check-env` prints the file it loaded, the variable **names** found, the file mode, and which
+dRPC credential is present. It never prints a value. Exit code is 0 only when all four are set.
+
+Search order (first file that exists wins):
+
+1. `--env-file PATH`
+2. `$HONEYCOMB_ENV_FILE`
+3. `<repo>/.env`
+4. `~/.config/honeycomb/honeycomb.env`
+
+Rules:
+
+- a variable already in the environment is **kept**, not overwritten — so a systemd `Environment=`
+  line or an interactive `export` still wins;
+- an empty value is reported as empty and is not set;
+- `#` starts a comment only at the start of a line, so a token that contains `#` is safe;
+- a group- or world-readable file is a warning (`chmod 600` it);
+- `.env` and `honeycomb.env` are in `.gitignore`, so they cannot be committed by accident.
+
+Other ways to use it:
+
+```bash
+python3 honeycomb_mcp_server.py --write-env-file ~/.config/honeycomb/honeycomb.env  # create template
+python3 -m honeycomb.envfile                         # inspect, names only
+python3 -m honeycomb.envfile --create                # create, names only
+curl -s http://127.0.0.1:8080/health | python3 -m json.tool    # credentials.env_file
+```
+
+The systemd unit reads the same file with `EnvironmentFile=-%h/.config/honeycomb/honeycomb.env`
+(the `-` makes it optional). The container and a plain `python3` run both find it through the
+loader. `GET /health` shows `credentials.env_file` (path, keys, mode) and `credentials.drpc`
+(four booleans), and the MCP tool `honeycomb_env` returns the same report.
 
 ---
 
@@ -285,13 +344,14 @@ systemctl --user restart honeycomb.service
 honeycomb_mcp_server.py   entry point: CLI, banner, stdio + HTTP/SSE, signal handling
 pickle_rick_terminal.py   CELL XI REPL client
 honeycomb/
-  app.py        state wiring        mcp.py      MCP JSON-RPC + 17 tools
+  app.py        state wiring        mcp.py      MCP JSON-RPC + 20 tools
   httpd.py      /chat /mcp /sse     ui.py       single-page terminal
   router.py     intent → execution  vault.py    CELL XIII SQLite WAL vault
   cells.py      CELL OMEGA registry scanner.py  real directory scan
   audit.py      CELL MU AST audit   geodesic.py CELL ZETA math
   ratelimit.py  sliding window      updater.py  real self-update
   drpc.py       dRPC Statistics / Keys / NodeCore clients (read-only)
+  envfile.py    env-file loader (names only, never values)
 config/honeycomb_mcp_manifest.json   37 rows, manifest only
 scripts/chaos/  scripts/troubleshooting/  scripts/run_chaos_suite.py
 systemd/honeycomb.service  install.sh  Dockerfile  docker-compose.yml
@@ -300,14 +360,16 @@ nginx.conf  deploy_production.sh  canon/  tests/
 
 **Environment:** `HONEYCOMB_VAULT`, `HONEYCOMB_HOST`, `HONEYCOMB_RATE_LIMIT`,
 `HONEYCOMB_RATE_WINDOW`, `HONEYCOMB_PORT` (installer), `HONEYCOMB_URL` (terminal),
-`DRPC_STATISTICS_TOKEN`, `DRPC_KEYS_TOKEN`, `DRPC_NODECORE_TOKEN`, `DRPC_NODECORE_OWNER_ID`
-(dRPC clients).
+`HONEYCOMB_ENV_FILE` (env file path), `DRPC_STATISTICS_TOKEN`, `DRPC_KEYS_TOKEN`,
+`DRPC_NODECORE_TOKEN`, `DRPC_NODECORE_OWNER_ID` (dRPC clients).
 
 ---
 
 ## Security posture
 
 - Runs as **user `jeffrey`** under `systemctl --user`; no root, no capabilities.
+- dRPC tokens live in `~/.config/honeycomb/honeycomb.env` at mode 0600, not in the unit file and
+  not in the vault. The unit file is world-readable, so it holds no secret.
 - Binds `0.0.0.0` by default **so your phone can reach it** — there is no auth layer. Keep it on
   the LAN, or run `--host 127.0.0.1` and put nginx in front. Do not port-forward it to the internet.
 - The container runs `read_only` with `cap_drop: ALL` and `no-new-privileges`.
@@ -330,7 +392,8 @@ generates: `ExecStart` pointed at the system interpreter when no venv existed an
 Still not proven, because this host cannot:
 
 - a **real systemd user session** on `vdizzle` — `systemctl --user`, `journalctl --user` and
-  lingering were exercised through the stand-in, not by systemd itself;
+  lingering were exercised through the stand-in, not by systemd itself, so the unit's
+  `EnvironmentFile=-%h/.config/honeycomb/honeycomb.env` line is checked as text, not by systemd;
 - `gh`-authenticated cloning of this private repo (no `gh` here; the sandbox cloned locally);
 - Docker/compose, which were not built here (no Docker daemon); the healthcheck command was tested
   as a plain Python one-liner instead;
