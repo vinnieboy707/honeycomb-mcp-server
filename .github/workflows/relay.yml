@@ -34,12 +34,13 @@ jobs:
         working-directory: relay-worker
         run: |
           set -eu
-          for f in src/index.js test/fake-kv.test.mjs test/regression.test.mjs test/components.test.mjs test/trading.test.mjs scripts/report.mjs; do
+          for f in src/index.js test/fake-kv.test.mjs test/regression.test.mjs test/components.test.mjs test/trading.test.mjs scripts/report.mjs skills/check.mjs; do
             node --check "$f"
             echo "ok $f"
           done
           sh -n scripts/termux-setup.sh
-          echo "ok scripts/termux-setup.sh"
+          sh -n scripts/gate.sh
+          echo "ok scripts/termux-setup.sh scripts/gate.sh"
 
       - name: Behaviour test
         working-directory: relay-worker
@@ -56,3 +57,7 @@ jobs:
       - name: Trading boundary, records do not move money
         working-directory: relay-worker
         run: node test/trading.test.mjs
+
+      - name: Skills, one owner per area and a live trigger
+        working-directory: relay-worker
+        run: node skills/check.mjs

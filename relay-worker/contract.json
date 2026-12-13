@@ -93,7 +93,8 @@
       "test/fake-kv.test.mjs",
       "test/regression.test.mjs",
       "test/components.test.mjs",
-      "test/trading.test.mjs"
+      "test/trading.test.mjs",
+      "skills/check.mjs"
     ],
     "named_in": ["README.md", "POLICY.md"],
     "why": "The deploy note and the rule must name every check. A check that no document names is a check nobody runs."

@@ -7,6 +7,13 @@ one KV namespace.
 See [GLOSSARY.md](GLOSSARY.md) for the words used here and [POLICY.md](POLICY.md) for
 the rules and the checks that hold them.
 
+## Skills (read one before you change that area)
+
+[skills/README.md](skills/README.md) holds six working rules, one per area: the candle
+pipeline, the Worker runtime, chain reads, the deploy and cron work, the rule layer, and
+the test harness. Read the one that matches the area before you edit it.
+`node skills/check.mjs` checks the folder, and it is the fifth check in the gate.
+
 ## Endpoints
 
 - `GET /health` - `{ok:true}`, no token.
@@ -161,16 +168,24 @@ this folder needs Supabase to run.
 
 ## Deploy (run on vdizzle, one line each, inside `relay-worker/`)
 
-Run all four checks first. A red check means no deploy (see [POLICY.md](POLICY.md)):
+Run all five checks first. A red check means no deploy (see [POLICY.md](POLICY.md)).
+One command runs them in order and stops at the first red:
+
+```
+sh scripts/gate.sh
+```
+
+The five by hand:
 
 ```
 node test/fake-kv.test.mjs
 node test/regression.test.mjs
 node test/components.test.mjs
 node test/trading.test.mjs
+node skills/check.mjs
 ```
 
-The same four run in GitHub Actions on every push that touches `relay-worker/`, and
+The same five run in GitHub Actions on every push that touches `relay-worker/`, and
 once a day at 15:20 UTC (`.github/workflows/relay.yml`). That workflow is a signal, not
 a stop: the Cloudflare deploy is manual, so it never blocks a deploy by itself.
 
