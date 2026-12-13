@@ -1,0 +1,55 @@
+# AGENTS.md — relay-worker/ (the relay and the relay-agent function)
+
+Read this before you change the relay, its routes, or the one write path into
+Chronos.
+
+**Trigger.** You are in this folder, or you edit `relay-worker/src/index.js`, the
+Worker routes and its KV reads, `relay-worker/supabase/functions/relay-agent/index.ts`
+(the `TABLES` map and the relay-token check), or anything under
+`relay-worker/supabase/sql/`. If so, R1 and R2 apply now.
+
+## R1 — money-safe-coding
+
+- No code that signs a transaction or moves funds ships without the bank-level
+  checks: chain id, checksummed address, amount, destination, sender balance,
+  gas, nonce, and a proven refusal path. Prove the refusal with a test, not a
+  comment.
+- Never take a private key, seed or API secret in chat. Secrets live on the
+  operator's device or in Supabase `public.cell_secret_cells`. Keys are never
+  printed, never committed.
+- Every terminal command for Chenzo is ONE line, copy-paste ready. No heredocs,
+  no backslash continuations, no `!`. Termux garbles multi-line pastes.
+- Phone Termux is the main device. If a paste is garbled, give the vdizzle
+  (Linux) form.
+- Refuse instead of continue on: chain id mismatch, unknown token mapping,
+  missing allowance for the flash loan, stale quote, gas above the ceiling,
+  balance below the amount plus gas, vote not passed.
+- A refusal names the failing check, the expected value and the value it saw. It
+  sends nothing and writes no partial state.
+- Never a token in a log or a reply. The relay token and the service role key
+  stay in Supabase secrets.
+- Long form: [docs/skills/R1-money-safe-coding.md](docs/skills/R1-money-safe-coding.md).
+
+## R2 — honeycomb-ops
+
+- The relay writes only these tables, and only these columns: `agent_events`,
+  `ai_findings`, `reports`, `heartbeats`, `watchdog_state`. A new table or column
+  in `TABLES` is a ledger change. It needs a vote.
+- Honeycomb reads state, scores, votes, then refuses or dispatches. Only the
+  money-path contract writes on-chain, and only after a passing vote.
+- Vote rules: a trade needs a majority of voting cells plus main VP oversight; a
+  code change needs 75% of all bots; each cell defines its own verification
+  checkpoint.
+- Ledger: Supabase `cgahfflzotplqsanetbb`. `chain_trade_intents` has no `id`
+  column; `council_proposals` orders by `ts` and has no `created_at`.
+- Real news is only one of three: a new intent row, an intent leaving
+  `proposed`, or a new `fee_ledger` row. Say plainly whether money moved.
+- Never a profit claim from an intent row. Only a fill counts.
+- Long form: [docs/skills/R2-honeycomb-ops.md](docs/skills/R2-honeycomb-ops.md).
+
+## Local rules
+
+- The relay Worker holds no Supabase key. It calls `relay-agent` with the shared
+  relay token, and the function holds the service role key. Keep that split.
+- The function never reads a private key, never signs and never touches an
+  execution or trading table. A change that breaks that sentence is refused.
