@@ -21,7 +21,14 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from . import AGENT_SIGIL, SERVER_NAME, VERSION
 from .audit import AuditError, audit_code
-from .drpc import DrpcError, KeysClient, NodeCoreClient, StatisticsClient
+from .drpc import (
+    DrpcError,
+    KeysClient,
+    NodeCoreClient,
+    StatisticsClient,
+    configuration,
+    overview,
+)
 from .geodesic import GeodesicError, geodesic_calculator
 from .scanner import ScanError, scan_directory
 from .updater import perform_system_update
@@ -76,8 +83,8 @@ SUPPORTED = [
     ("history", "history", "recent executions from SQLite"),
     ("manifest", "manifest", "the 37-server config manifest"),
     ("chaos", "chaos", "chaos + troubleshooting script index"),
-    ("drpc", "drpc stats  |  drpc keys  |  drpc nodecore keys",
-     "live dRPC Statistics / Keys / NodeCore API read"),
+    ("drpc", "drpc stats  |  drpc keys  |  drpc overview  |  drpc nodecore keys  |  drpc setup",
+     "live dRPC Statistics / Keys / NodeCore API read; setup shows which tokens are set"),
     ("status", "status", "live server telemetry"),
     ("help", "help", "this list"),
 ]
@@ -141,10 +148,15 @@ def _extract_args(intent: str, text: str) -> Dict[str, Any]:
         low = text.lower()
         if re.search(r"\bnode ?core\b", low):
             op = "nodecore"
-        elif re.search(r"\bkeys?\b", low):
-            op = "keys"
         elif re.search(r"\bprom(?:etheus)?\b", low):
             op = "prom"
+        elif re.search(r"\b(?:overview|everything|account|usage)\b", low):
+            op = "overview"
+        elif re.search(r"\b(?:config|configured|setup|env|enviro?nment|credentials?|tokens?|ready)\b",
+                       low):
+            op = "config"
+        elif re.search(r"\bkeys?\b", low):
+            op = "keys"
         else:
             op = "statistics"
         window = "day"
@@ -417,6 +429,20 @@ class Router:
 
     def _do_drpc(self, prompt: str, args: Dict[str, Any], parsed: Dict[str, Any]):
         op = args.get("op", "statistics")
+        if op == "config":
+            report = configuration()
+            env_report = getattr(self.app, "env_report", None)
+            present = report.get("configured", {})
+            result = {"env_file": env_report, "drpc": report, "present": present}
+            missing = [name for name, ok in present.items() if not ok]
+            if missing:
+                summary = "dRPC credentials missing: {}. Env file: {}. Nothing was requested.".format(
+                    ", ".join(missing),
+                    (env_report or {}).get("path") or "none loaded")
+            else:
+                summary = "all four dRPC credentials are set (env file: {})".format(
+                    (env_report or {}).get("path") or "process environment")
+            return all(result["present"].values()), "drpc_configuration()", result, summary
         if op == "keys":
             result = KeysClient().list_keys()
             return (True, "drpc_keys_list()", result,
@@ -433,6 +459,20 @@ class Router:
                     "{} Prometheus lines, {} drpc_client_ samples, last day".format(
                         result["lines"], len(result["samples"])))
         window = args.get("range", "day")
+        if op == "overview":
+            result = overview(window)
+            if result["ok"]:
+                summary = "dRPC overview ok: {} of {} sections, {} requests, balance {}".format(
+                    result["sections_ok"], result["sections_total"],
+                    result["requests_attempted"],
+                    (result["sections"].get("statistics") or {}).get("balance"))
+                return True, "drpc_overview({!r})".format(window), result, summary
+            detail = "; ".join("{}: {}".format(name, err["error"])
+                               for name, err in sorted(result["errors"].items()))
+            summary = "dRPC overview {} of {} sections worked. {} (key values masked)".format(
+                result["sections_ok"], result["sections_total"], detail)
+            return (bool(result["sections_ok"]), "drpc_overview({!r})".format(window),
+                    result, summary)
         result = StatisticsClient().summary(window)
         return (True, "drpc_statistics_summary({!r})".format(window), result,
                 "dRPC {}: balance {}, {} requests, {} CU over {} rows".format(
