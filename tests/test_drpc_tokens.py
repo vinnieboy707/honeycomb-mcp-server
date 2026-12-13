@@ -1,13 +1,31 @@
 """scripts/troubleshooting/check_drpc_tokens.py — names only, honest exit code."""
 
+import importlib.util
 import os
+import re
 import subprocess
 import sys
 import tempfile
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
 SCRIPT = os.path.join(ROOT, "scripts", "troubleshooting", "check_drpc_tokens.py")
+INSTALL = os.path.join(ROOT, "install.sh")
+
+
+def read_source(path):
+    with open(path, "r", encoding="utf-8") as handle:
+        return handle.read()
+
+
+def load_check_script():
+    """Import the script as a module, so its CREDENTIALS table can be read."""
+    spec = importlib.util.spec_from_file_location("check_drpc_tokens", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 ALL_FOUR = (
     "DRPC_STATISTICS_TOKEN=stat-value-0001\n"
@@ -62,6 +80,59 @@ class CheckDrpcTokensTest(unittest.TestCase):
             for value in ("stat-value-0001", "keys-value-0002",
                           "node-value-0003", "owner-0004"):
                 self.assertNotIn(value, result.stdout + result.stderr)
+
+
+class CredentialNamesInStepTest(unittest.TestCase):
+    """One source of names: honeycomb/drpc.py.
+
+    A rename there must not leave a stale list in check_drpc_tokens.py or in
+    install.sh. The script takes its four names from honeycomb.drpc, and the
+    installer takes its names from the script, so these tests read both files
+    and compare them with the module.
+    """
+
+    def setUp(self):
+        from honeycomb import drpc
+        self.drpc = drpc
+        self.names = (drpc.ENV_STATISTICS, drpc.ENV_KEYS, drpc.ENV_NODECORE, drpc.ENV_OWNER)
+        self.kinds = ("statistics", "keys", "nodecore", "owner_id")
+
+    def test_drpc_module_defines_four_distinct_drpc_names(self):
+        self.assertEqual(len(set(self.names)), 4, self.names)
+        for name in self.names:
+            self.assertTrue(name.startswith("DRPC_"), name)
+
+    def test_presence_reports_one_key_per_name(self):
+        self.assertEqual(tuple(self.drpc.presence()), self.kinds)
+
+    def test_check_script_takes_the_same_four_names(self):
+        module = load_check_script()
+        self.assertEqual([key for key, _name in module.CREDENTIALS], list(self.kinds))
+        self.assertEqual([name for _key, name in module.CREDENTIALS], list(self.names))
+
+    def test_check_script_hardcodes_no_name(self):
+        found = set(re.findall(r"DRPC_[A-Z0-9_]+", read_source(SCRIPT)))
+        self.assertEqual(found, set(),
+                         "check_drpc_tokens.py must import the names from honeycomb/drpc.py, "
+                         "not repeat them: {}".format(sorted(found)))
+
+    def test_env_template_uses_the_drpc_names(self):
+        """The template the installer writes is where the values go. A rename
+        there would leave the user pasting into the wrong name forever."""
+        from honeycomb.envfile import TEMPLATE
+        found = set(re.findall(r"DRPC_[A-Z0-9_]+", TEMPLATE))
+        self.assertEqual(found, set(self.names),
+                         "the env template and honeycomb/drpc.py disagree: {}".format(
+                             sorted(found ^ set(self.names))))
+
+    def test_installer_asks_the_script_and_names_nothing_else(self):
+        source = read_source(INSTALL)
+        self.assertIn("check_drpc_tokens.py", source,
+                      "install.sh must read the credential state from the script")
+        found = set(re.findall(r"DRPC_[A-Z0-9_]+", source))
+        self.assertTrue(found <= set(self.names),
+                        "install.sh names a dRPC variable that honeycomb/drpc.py does not "
+                        "know: {}".format(sorted(found - set(self.names))))
 
 
 if __name__ == "__main__":
