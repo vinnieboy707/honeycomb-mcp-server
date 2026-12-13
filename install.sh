@@ -20,6 +20,7 @@ TARGET="${HONEYCOMB_DIR:-$HOME/honeycomb_mcp_server}"
 PORT="${HONEYCOMB_PORT:-8080}"
 UNIT_NAME="honeycomb.service"
 UNIT_DIR="$HOME/.config/systemd/user"
+ENV_FILE="$HOME/.config/honeycomb/honeycomb.env"
 USER_NAME="$(id -un)"
 CHECK=0
 VENV_ERR=""
@@ -299,13 +300,15 @@ if [ "$CHECK" -eq 1 ]; then
   say "  3. deps      $REQ_STATE$( [ "$PKGS" = "0" ] && printf ' → pip is not called at all' || printf ' → pip install --user (never root)' )"
   say "  4. verify    import honeycomb + sqlite3 with that interpreter"
   say "  5. service   $SERVICE_STATE"
-  say "  6. lingering only with systemd: enable-linger so it starts at boot"
+  say "  6. tokens    create $ENV_FILE (mode 600) with empty dRPC fields"
+  say "               an existing file is left unchanged; values are never printed"
+  say "  7. lingering only with systemd: enable-linger so it starts at boot"
   say "               (if that needs root it prints the one sudo command and carries on)"
-  say "  7. start     python3 honeycomb_mcp_server.py --hybrid $PORT --host 0.0.0.0"
-  say "  8. health    GET http://127.0.0.1:$PORT/health every 0.5s for 20s"
+  say "  8. start     python3 honeycomb_mcp_server.py --hybrid $PORT --host 0.0.0.0"
+  say "  9. health    GET http://127.0.0.1:$PORT/health every 0.5s for 20s"
   say "               (checks $((PORT + 1)) too, the documented failover port)"
   say "               on failure it prints the last 40 log lines itself"
-  say "  9. summary   UI + LAN URL for your phone"
+  say " 10. summary   UI + LAN URL for your phone"
   say ""
   say "  port $PORT: $PORT_STATE"
   say "  user: $USER_NAME (home $HOME)"
@@ -406,6 +409,8 @@ StartLimitBurst=5
 [Service]
 Type=simple
 WorkingDirectory=$TARGET
+EnvironmentFile=-$ENV_FILE
+Environment=HONEYCOMB_ENV_FILE=$ENV_FILE
 Environment=PYTHONUNBUFFERED=1
 Environment=PYTHONIOENCODING=utf-8
 Environment=HONEYCOMB_VAULT=$TARGET/vault_store.db
@@ -445,7 +450,23 @@ else
   START_MODE="nohup"
 fi
 
-# ------------------------------------------------------------- 5 lingering ---
+# -------------------------------------------------------------- 5 tokens ---
+step "env file for the dRPC tokens"
+if [ -f "$ENV_FILE" ]; then
+  say "  $ENV_FILE already exists — left unchanged"
+else
+  mkdir -p "$(dirname "$ENV_FILE")" 2>/dev/null || true
+  chmod 700 "$(dirname "$ENV_FILE")" 2>/dev/null || true
+  if ( cd "$TARGET" && "$PY" honeycomb_mcp_server.py --write-env-file "$ENV_FILE" >/dev/null ); then
+    chmod 600 "$ENV_FILE" 2>/dev/null || true
+    say "  created $ENV_FILE (mode 600) with four empty dRPC fields"
+  else
+    say "  could not create $ENV_FILE — the server will report the tokens as missing"
+  fi
+fi
+say "  the file holds the tokens; no value is ever printed or logged"
+
+# ------------------------------------------------------------- 6 lingering ---
 if [ "$START_MODE" = "systemd" ]; then
   step "lingering (start at boot with no login session)"
   LINGER="$(loginctl show-user "$USER_NAME" -p Linger 2>/dev/null | cut -d= -f2 || true)"
@@ -460,7 +481,7 @@ if [ "$START_MODE" = "systemd" ]; then
   fi
 fi
 
-# ----------------------------------------------------------------- 6 start ---
+# ----------------------------------------------------------------- 7 start ---
 step "starting the server"
 if [ "$START_MODE" = "systemd" ]; then
   systemctl --user daemon-reload
@@ -499,7 +520,7 @@ else
   say "  log: $LOGFILE"
 fi
 
-# ---------------------------------------------------------------- 7 health ---
+# ---------------------------------------------------------------- 8 health ---
 step "waiting for http://127.0.0.1:$PORT/health"
 READY=0
 ACTIVE_PORT="$PORT"
@@ -540,6 +561,9 @@ say "  MCP       POST http://127.0.0.1:$ACTIVE_PORT/mcp"
 say "  SSE       GET  http://127.0.0.1:$ACTIVE_PORT/sse"
 say "  CHAT      POST http://127.0.0.1:$ACTIVE_PORT/chat"
 say "  vault     $TARGET/vault_store.db"
+say "  tokens    $ENV_FILE"
+say "            paste the dRPC values there, then restart"
+say "            check: cd $TARGET && python3 honeycomb_mcp_server.py --check-env"
 say ""
 if [ "$START_MODE" = "systemd" ]; then
   say "  status    systemctl --user status $UNIT_NAME"
