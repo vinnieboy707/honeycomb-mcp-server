@@ -11,6 +11,10 @@ services:
     restart: unless-stopped
     ports:
       - "8080:8080"
+    # dRPC tokens: create ./.env (mode 600) and uncomment the two lines below.
+    # The server reads that file itself, so both ways work.
+    # env_file:
+    #   - .env
     environment:
       HONEYCOMB_VAULT: /data/vault_store.db
       HONEYCOMB_RATE_LIMIT: "120"
