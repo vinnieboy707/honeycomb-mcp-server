@@ -61,7 +61,7 @@ no third-party package to install: nothing can fail on a clean machine for a mis
 | `POST /chat` | `scan my directories` → real `os.scandir` walk; `audit` → real `ast.parse` audit; `update` → real `git fetch` + fast-forward | 36 files / 7 dirs / 471.8 KB returned from the real tree; 25 files / 4643 lines audited |
 | Refusal | prompts with no implementation get `HTTP 422` + `NOT IMPLEMENTED…` and execute nothing | `mine bitcoin for me` → 422, `ok:false` |
 | CORS | `Access-Control-Allow-Origin: *` on `/chat` and `/mcp` | header verified on both |
-| MCP | JSON-RPC 2.0 `initialize` / `tools/list` / `tools/call`, 13 tools | over `POST /mcp`, over stdio, and `GET /sse` emits `event: endpoint` |
+| MCP | JSON-RPC 2.0 `initialize` / `tools/list` / `tools/call`, 17 tools | over `POST /mcp`, over stdio, and `GET /sse` emits `event: endpoint` |
 | `/ui` | single page, prompt `vinny@gcloud-sovereign:~$`, results under `[pickle-rick-c137]` | identity strings verified in served HTML |
 | 21 cells | real registry rows in SQLite: name, title, status, notes, revision count; `register_honeycomb_cell` hot-swaps | 21 seeded, add → 22, remove → 21, hot-swap bumps `revisions` |
 | Vault | `vault_store.db` in WAL, timeout 10.0: chat history, key/value memory, ten-steps-ahead plan | `PRAGMA integrity_check` → `ok`, `journal_mode` → `wal` |
@@ -79,7 +79,7 @@ $ python3 -m unittest discover -s tests -v
 test_store_and_recall (test_honeycomb.TestVault.test_store_and_recall) ... ok
 test_wal_and_timeout (test_honeycomb.TestVault.test_wal_and_timeout) ... ok
 ----------------------------------------------------------------------
-Ran 31 tests in 0.374s
+Ran 49 tests in 5.477s
 
 OK
 ```
@@ -87,7 +87,8 @@ OK
 Covers, as required: router intent parsing (8 tests), directory scan against a temp tree (3),
 vault store/recall + WAL + plans (4), cell registry add/remove + hot-swap (3), rate limiter with a
 fake clock (1), port failover on a real occupied socket (1) — plus geodesic math, the AST auditor,
-the 37-row manifest, and end-to-end HTTP (`/health`, `/ui`, `/chat`, `/mcp`, 429).
+the 37-row manifest, the dRPC clients against a local stub server, and end-to-end HTTP (`/health`,
+`/ui`, `/chat`, `/mcp`, 429).
 
 ### Chaos suite
 
@@ -199,8 +200,35 @@ python3 pickle_rick_terminal.py audit      # one-shot
 | `history` | recent executions from SQLite |
 | `manifest` | 37-row manifest summary (starts nothing) |
 | `chaos` | the script index |
+| `drpc stats` / `drpc stats last week` | real dRPC balance and usage rows |
+| `drpc keys` | the dRPC keys on the account, values masked |
+| `drpc nodecore keys` | the NodeCore keys for the configured owner, values masked |
 | `status` | live server telemetry |
 | *anything else* | **422 `NOT IMPLEMENTED`** — nothing runs |
+
+---
+
+## dRPC / NodeCloud clients
+
+`honeycomb/drpc.py` holds one read-only client for each API token on the dRPC dashboard
+(Dashboard -> Settings -> API Tokens). Tokens are read from the environment only. They are
+never written to a file, the vault, a log or a response.
+
+| Client | Endpoint | Header | Token env |
+|---|---|---|---|
+| Statistics API | `https://drpc.org/api/metrics/json?range=day` | `Authorization: Bearer …` | `DRPC_STATISTICS_TOKEN` |
+| Statistics API (Prometheus) | `https://drpc.org/api/metrics/prom` | `Authorization: Bearer …` | `DRPC_STATISTICS_TOKEN` |
+| Keys API | `https://drpc.org/api/team/keys/list` | `Authorization: Bearer …` | `DRPC_KEYS_TOKEN` |
+| NodeCore API | `https://nodecore.drpc.org/nodecore/owners/<owner_id>` | `X-Api-Token: …` | `DRPC_NODECORE_TOKEN` |
+| NodeCore API (keys) | `https://nodecore.drpc.org/nodecore/owners/<owner_id>/keys` | `X-Api-Token: …` | `DRPC_NODECORE_TOKEN` |
+
+The NodeCore owner id comes from `DRPC_NODECORE_OWNER_ID`.
+
+MCP tools: `drpc_status`, `drpc_statistics`, `drpc_keys`, `drpc_nodecore`.
+
+The three endpoints allow **10 requests per minute**. The clients do not retry and do not loop.
+They are read-only: no key is created, nothing is spent, no stats are uploaded.
+Every `api_key` / `client_key` value in a response is masked to `****` plus its last 4 characters.
 
 ---
 
@@ -257,12 +285,13 @@ systemctl --user restart honeycomb.service
 honeycomb_mcp_server.py   entry point: CLI, banner, stdio + HTTP/SSE, signal handling
 pickle_rick_terminal.py   CELL XI REPL client
 honeycomb/
-  app.py        state wiring        mcp.py      MCP JSON-RPC + 13 tools
+  app.py        state wiring        mcp.py      MCP JSON-RPC + 17 tools
   httpd.py      /chat /mcp /sse     ui.py       single-page terminal
   router.py     intent → execution  vault.py    CELL XIII SQLite WAL vault
   cells.py      CELL OMEGA registry scanner.py  real directory scan
   audit.py      CELL MU AST audit   geodesic.py CELL ZETA math
   ratelimit.py  sliding window      updater.py  real self-update
+  drpc.py       dRPC Statistics / Keys / NodeCore clients (read-only)
 config/honeycomb_mcp_manifest.json   37 rows, manifest only
 scripts/chaos/  scripts/troubleshooting/  scripts/run_chaos_suite.py
 systemd/honeycomb.service  install.sh  Dockerfile  docker-compose.yml
@@ -270,7 +299,9 @@ nginx.conf  deploy_production.sh  canon/  tests/
 ```
 
 **Environment:** `HONEYCOMB_VAULT`, `HONEYCOMB_HOST`, `HONEYCOMB_RATE_LIMIT`,
-`HONEYCOMB_RATE_WINDOW`, `HONEYCOMB_PORT` (installer), `HONEYCOMB_URL` (terminal).
+`HONEYCOMB_RATE_WINDOW`, `HONEYCOMB_PORT` (installer), `HONEYCOMB_URL` (terminal),
+`DRPC_STATISTICS_TOKEN`, `DRPC_KEYS_TOKEN`, `DRPC_NODECORE_TOKEN`, `DRPC_NODECORE_OWNER_ID`
+(dRPC clients).
 
 ---
 
@@ -304,6 +335,7 @@ Still not proven, because this host cannot:
 - Docker/compose, which were not built here (no Docker daemon); the healthcheck command was tested
   as a plain Python one-liner instead;
 - the browser UI on a phone: verified by served HTML and `/chat` payloads, not by tapping it;
-- `POST /messages` (SSE round-trip), which has no automated test.
+- `POST /messages` (SSE round-trip), which has no automated test;
+- a live call to any dRPC endpoint: the dRPC clients were tested against a local stub server only.
 
 Everything in the *What works* table above was executed and observed.
