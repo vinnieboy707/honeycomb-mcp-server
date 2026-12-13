@@ -55,6 +55,11 @@ DEFAULT_TIMEOUT = 180
 
 NOT_IN_CHECKOUT = "not_in_checkout"
 MISSING_IN_REPO = "missing_in_repo"
+
+# A checkpoint that exits 0 on every tree and every machine cannot fail, so it
+# proves nothing. R2 says each cell defines its own verification checkpoint; a
+# command from this list is a defect, reported, never a green.
+CANNOT_FAIL = ("true", ":", "exit 0", "sleep 0")
 MANIFEST = "config/repo_files.txt"
 
 PATH_RE = re.compile(r"[A-Za-z0-9_./-]+\.(?:py|json|md|yml|yaml|sh|txt|toml)")
@@ -171,6 +176,10 @@ def run_row(
         return result
 
     cmd = str(checkpoint.get("cmd") or "").strip()
+    if " ".join(cmd.split()) in CANNOT_FAIL:
+        result.update(ok=False, code="cannot_fail",
+                      detail="this command exits 0 whatever the tree says")
+        return result
     missing = _first_word_ok(cmd, root)
     if missing:
         result.update(ok=False, code=missing, detail=cmd)

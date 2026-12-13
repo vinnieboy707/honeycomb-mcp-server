@@ -1,0 +1,143 @@
+{
+  "schema": 1,
+  "note": "Every rule this repo carries needs a test that fails when the rule is broken. Checked by scripts/check-rule-tests.mjs. Parts that no code in this repo can test are listed under untested, with the reason.",
+  "rules": [
+    {
+      "id": "R1",
+      "ruleFile": "docs/skills/R1-money-safe-coding.md",
+      "covers": "Never take a private key, seed or API secret in chat. Secrets live on the operator's device or in Supabase `public.cell_secret_cells`. Keys are never printed, never committed.",
+      "tests": [
+        {
+          "file": "tests/test_rule_r1.py",
+          "name": "test_a_labelled_secret_is_replaced",
+          "command": "python3 -m unittest tests.test_rule_r1 -k test_a_labelled_secret_is_replaced",
+          "fails": "Redactor.clean returns the key unchanged: AssertionError, the sample key is still in the text"
+        },
+        {
+          "file": "tests/test_rule_r1.py",
+          "name": "test_a_clean_line_is_left_alone",
+          "command": "python3 -m unittest tests.test_rule_r1 -k test_a_clean_line_is_left_alone",
+          "fails": "clean() rewrites a line that holds no secret: AssertionError 'the fee is 30 bps' != '...'"
+        },
+        {
+          "file": "tests/test_rule_r1.py",
+          "name": "test_no_tracked_file_carries_a_secret_shaped_string",
+          "command": "python3 -m unittest tests.test_rule_r1 -k test_no_tracked_file_carries_a_secret_shaped_string",
+          "fails": "a key-shaped string is added to a tracked file: AssertionError: [\"docs/QUEUE.md matches sk-...\"] is not equal to []"
+        },
+        {
+          "file": "tests/test_rule_r1.py",
+          "name": "test_no_tool_in_this_server_signs_or_sends",
+          "command": "python3 -m unittest tests.test_rule_r1 -k test_no_tool_in_this_server_signs_or_sends",
+          "fails": "a tool named send_transaction is added to TOOLS: AssertionError ['send_transaction'] != []"
+        },
+        {
+          "file": "tests/test_rule_r1.py",
+          "name": "test_a_send_prompt_is_refused_with_a_name",
+          "command": "python3 -m unittest tests.test_rule_r1 -k test_a_send_prompt_is_refused_with_a_name",
+          "fails": "the router maps a send to an intent: AssertionError 'send' != 'unsupported'"
+        },
+        {
+          "file": "tests/test_rule_r1.py",
+          "name": "test_a_command_for_chenzo_is_one_line",
+          "command": "python3 -m unittest tests.test_rule_r1 -k test_a_command_for_chenzo_is_one_line",
+          "fails": "a heredoc or a backslash continuation is added to a doc command: AssertionError ['docs/QUEUE.md:12: heredoc'] != []"
+        }
+      ]
+    },
+    {
+      "id": "R2",
+      "ruleFile": "docs/skills/R2-honeycomb-ops.md",
+      "covers": "Vote rules: a trade needs a majority of voting cells plus main VP oversight; a code change needs 75% of all bots; each cell defines its own verification checkpoint.",
+      "tests": [
+        {
+          "file": "tests/test_rule_r2.py",
+          "name": "test_a_trivial_command_is_a_defect_not_a_green",
+          "command": "python3 -m unittest tests.test_rule_r2 -k test_a_trivial_command_is_a_defect_not_a_green",
+          "fails": "check_checkpoints stops refusing `true`: AssertionError True is not false"
+        },
+        {
+          "file": "tests/test_rule_r2.py",
+          "name": "test_the_shell_no_op_and_a_zero_sleep_are_defects_too",
+          "command": "python3 -m unittest tests.test_rule_r2 -k test_the_shell_no_op_and_a_zero_sleep_are_defects_too",
+          "fails": "one trivial command slips through: AssertionError: False is not false for ':'"
+        },
+        {
+          "file": "tests/test_rule_r2.py",
+          "name": "test_the_real_config_carries_no_trivial_checkpoint",
+          "command": "python3 -m unittest tests.test_rule_r2 -k test_the_real_config_carries_no_trivial_checkpoint",
+          "fails": "a live cell is given the checkpoint `true`: AssertionError ['CELL TEST'] != []"
+        },
+        {
+          "file": "tests/test_council.py",
+          "name": "test_two_yes_and_one_abstain_blocks_a_code_change",
+          "command": "python3 -m unittest tests.test_council -k test_two_yes_and_one_abstain_blocks_a_code_change",
+          "fails": "close() counts an abstain as a yes: AssertionError 'passed' != 'blocked'"
+        },
+        {
+          "file": "tests/test_council.py",
+          "name": "test_trade_needs_more_than_half",
+          "command": "python3 -m unittest tests.test_council -k test_trade_needs_more_than_half",
+          "fails": "votes_needed returns half of the voters: AssertionError [2, 2, 2, 3, ...] != [1, 2, 2, 3, ...]"
+        },
+        {
+          "file": "tests/test_council.py",
+          "name": "test_an_open_trade_says_no",
+          "command": "python3 -m unittest tests.test_council -k test_an_open_trade_says_no",
+          "fails": "may_execute says yes before the vote closes: AssertionError True is not false"
+        }
+      ]
+    },
+    {
+      "id": "R5",
+      "ruleFile": "docs/skills/R5-doc-to-policy.md",
+      "covers": "Never invent a value. A claim without a source is removed, not softened.",
+      "tests": [
+        {
+          "file": "tests/test_rule_r5_canon.py",
+          "name": "test_a_claim_without_a_url_fails",
+          "command": "python3 -m unittest tests.test_rule_r5_canon -k test_a_claim_without_a_url_fails",
+          "fails": "check_canon accepts a row with no URL: AssertionError 0 != 1"
+        },
+        {
+          "file": "tests/test_rule_r5_canon.py",
+          "name": "test_a_claim_without_a_date_fails",
+          "command": "python3 -m unittest tests.test_rule_r5_canon -k test_a_claim_without_a_date_fails",
+          "fails": "check_canon accepts a row with no date: AssertionError 0 != 1"
+        },
+        {
+          "file": "tests/test_rule_r5_canon.py",
+          "name": "test_a_missing_value_must_say_gives_none",
+          "command": "python3 -m unittest tests.test_rule_r5_canon -k test_a_missing_value_must_say_gives_none",
+          "fails": "a blank value passes: AssertionError 0 != 1"
+        },
+        {
+          "file": "tests/test_rule_r5_canon.py",
+          "name": "test_a_failed_fetch_without_not_fetched_fails",
+          "command": "python3 -m unittest tests.test_rule_r5_canon -k test_a_failed_fetch_without_not_fetched_fails",
+          "fails": "a failed fetch passes with no not-fetched.md: AssertionError 0 != 1"
+        },
+        {
+          "file": "tests/test_rule_r5_canon.py",
+          "name": "test_the_real_canon_has_no_claim_without_a_source",
+          "command": "python3 -m unittest tests.test_rule_r5_canon -k test_the_real_canon_has_no_claim_without_a_source",
+          "fails": "a canon claim row loses its URL: AssertionError [(...: 'claim row has no URL')] != []"
+        }
+      ]
+    }
+  ],
+  "untested": [
+    {
+      "rule": "R2",
+      "part": "sent with no fee row reports \"money moved: no\"; only a new intent, an intent leaving proposed, or a new fee row counts as news",
+      "reason": "This repo holds the SQL and the vote gate, not a ledger reader. The code that answers \"money moved\" lives in vinnieboy707/honeycomb (honeycomb/fees.py). Testing it here would test a copy, not the thing that runs.",
+      "would_make_it_testable": "A read-only ledger summary function in this repo, or the mcp tool that reports it, with a fake Supabase reader. Then the three-news rule and the fee-row rule have a target."
+    },
+    {
+      "rule": "R2",
+      "part": "a code change below 75% of all bots is refused, at the vote-count level this repo uses",
+      "reason": "Covered at the threshold level (votes_needed) and at the close level (blocked). The VP-weighted 75% of all bots is computed in honeycomb/vp.py in the honeycomb repo, not here.",
+      "would_make_it_testable": "Move or mirror the VP-weighted tally into this repo's council, or point the test at the honeycomb module."
+    }
+  ]
+}

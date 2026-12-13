@@ -28,6 +28,8 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import shutil
+import subprocess
 import sys
 
 CONFIG = {"moneyFolders": ["honeycomb","supabase","relay-worker"], "authority": ["config/council.json","honeycomb/mcp.py"]}
@@ -190,6 +192,20 @@ if exists(TRIGGERS):
 if shared:
     line = " · ".join(f"{os.path.basename(p)} {s[:12]}" for p, s in shared.items())
     print(f"shared: {line} ({compared} sibling repo(s) compared)")
+
+# 8. every rule this repo carries needs a test that can fail
+NODE = shutil.which("node")
+if NODE is None:
+    fail("docs/skills/rule-tests.json", 1, "node is not installed, so the rule-test map cannot be checked")
+else:
+    rule_tests = subprocess.run(
+        [NODE, os.path.join("scripts", "check-rule-tests.mjs")],
+        cwd=ROOT, capture_output=True, text=True,
+    )
+    if rule_tests.returncode != 0:
+        for output_line in (rule_tests.stderr or rule_tests.stdout).strip().splitlines():
+            print(output_line, file=sys.stderr)
+        fail("docs/skills/rule-tests.json", 1, "check-rule-tests.mjs failed: a rule has no test that can fail")
 
 # report
 if failures:

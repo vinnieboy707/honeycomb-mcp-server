@@ -4,8 +4,7 @@ The repo is private, so fetch the installer with your own `gh` login and run it 
 `apt`, no `python3-venv` needed:
 
 ```bash
-gh api -H "Accept: application/vnd.github.raw" \
-  repos/vinnieboy707/honeycomb-mcp-server/contents/install.sh > /tmp/hb-install.sh && bash /tmp/hb-install.sh
+gh api -H "Accept: application/vnd.github.raw" repos/vinnieboy707/honeycomb-mcp-server/contents/install.sh > /tmp/hb-install.sh && bash /tmp/hb-install.sh
 ```
 
 Want to see the plan first, changing nothing? Add `--check`:
@@ -297,8 +296,7 @@ Seeded from mind state §2 as durable rows in `vault_store.db` (`cells` table), 
 title, status, notes and a revision counter. `CELL OMEGA` is the registry itself:
 
 ```bash
-curl -s -X POST http://127.0.0.1:8080/chat -H 'Content-Type: application/json' \
-  -d '{"prompt":"register cell CELL SIGMA status=operational notes=my new cell"}'
+curl -s -X POST http://127.0.0.1:8080/chat -H 'Content-Type: application/json' -d '{"prompt":"register cell CELL SIGMA status=operational notes=my new cell"}'
 ```
 
 Hot-swapping an existing cell preserves its title and bumps `revisions`; the change survives
