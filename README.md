@@ -333,6 +333,7 @@ systemctl --user restart honeycomb.service
 | `repair_vault.py` | integrity check, WAL checkpoint, VACUUM (never deletes rows) |
 | `free_port.py 8080 [--kill]` | finds the listener via `ss` or `/proc`, reports; `--kill` sends SIGTERM |
 | `verify_manifest_packages.py` | `npm view` every npx row in the manifest |
+| `check_drpc_tokens.py [--line]` | which of the four dRPC credentials are set — names only; `--line` prints `ok|...` or `missing|...` for a script |
 
 ---
 

@@ -136,6 +136,21 @@ if "honeycomb" in name.lower():
 PY
 }
 
+# Which dRPC credentials are set right now, as `<kind>|<names>`. It runs
+# check_drpc_tokens.py with the interpreter and the env file the server will use,
+# so the answer is the server's answer. Names only: no value is printed, and a
+# missing token never fails the install.
+drpc_token_state() {
+  local raw
+  raw="$( cd "$TARGET" && HONEYCOMB_ENV_FILE="$ENV_FILE" "$PY" \
+           scripts/troubleshooting/check_drpc_tokens.py --line 2>/dev/null || true )"
+  case "$raw" in
+    ok\|*|missing\|*) printf '%s' "$raw" ;;
+    *)               printf '%s' "unknown|could not run check_drpc_tokens.py" ;;
+  esac
+}
+
+
 # A honeycomb left running on this port (previous install, or a failover) would
 # answer /health and make this run look successful while its own process sits on
 # the next port. Stop anything honeycomb-shaped on $PORT and $PORT+1 first.
@@ -308,7 +323,9 @@ if [ "$CHECK" -eq 1 ]; then
   say "  9. health    GET http://127.0.0.1:$PORT/health every 0.5s for 20s"
   say "               (checks $((PORT + 1)) too, the documented failover port)"
   say "               on failure it prints the last 40 log lines itself"
-  say " 10. summary   UI + LAN URL for your phone"
+  say " 10. tokens    read the env file and list any dRPC credential still missing"
+  say "               (names only — no value is printed, and nothing fails)"
+  say " 11. summary   UI + LAN URL for your phone, plus whether dRPC will work"
   say ""
   say "  port $PORT: $PORT_STATE"
   say "  user: $USER_NAME (home $HOME)"
@@ -547,6 +564,27 @@ fi
 say "  /health 200 ok on port $ACTIVE_PORT"
 
 LAN_IP="$(lan_ip)"
+
+# Env file check last: the tokens are what decide whether dRPC works yet.
+step "checking the dRPC credentials in $ENV_FILE"
+TOKEN_STATE="$(drpc_token_state)"
+TOKEN_KIND="${TOKEN_STATE%%|*}"
+TOKEN_LIST="${TOKEN_STATE#*|}"
+case "$TOKEN_KIND" in
+  ok)
+    say "  all four set: $TOKEN_LIST"
+    say "  dRPC calls will work."
+    ;;
+  missing)
+    say "  still missing: $TOKEN_LIST"
+    say "  dRPC calls will NOT work yet — paste those values into:"
+    say "      $ENV_FILE"
+    ;;
+  *)
+    say "  could not read the credential state: $TOKEN_LIST"
+    ;;
+esac
+
 say ""
 say "=============================================================="
 say " HONEYCOMB IS UP"
@@ -562,7 +600,12 @@ say "  SSE       GET  http://127.0.0.1:$ACTIVE_PORT/sse"
 say "  CHAT      POST http://127.0.0.1:$ACTIVE_PORT/chat"
 say "  vault     $TARGET/vault_store.db"
 say "  tokens    $ENV_FILE"
-say "            paste the dRPC values there, then restart"
+if [ "$TOKEN_KIND" = "ok" ]; then
+  say "  dRPC      ready — all four credentials set"
+else
+  say "  dRPC      NOT ready — missing: ${TOKEN_LIST:-unknown}"
+  say "            paste those into $ENV_FILE, then restart"
+fi
 say "            check: cd $TARGET && python3 honeycomb_mcp_server.py --check-env"
 say ""
 if [ "$START_MODE" = "systemd" ]; then
