@@ -35,9 +35,10 @@ A new column needs a line in `supabase/README.md` first. (III.3.1)
 R6. A change is disclosed. A change to a frozen fact needs the reason in the commit
 message and a line in `README.md`. A silent change is a regression. (VIII.8.1)
 
-R7. The check runs before the deploy. All three must pass: `node test/fake-kv.test.mjs`,
-`node test/regression.test.mjs` and `node test/components.test.mjs`. A deploy with a
-red check is not allowed. (V.5.1, VIII.8.2)
+R7. The check runs before the deploy. All four must pass: `node test/fake-kv.test.mjs`,
+`node test/regression.test.mjs`, `node test/components.test.mjs` and
+`node test/trading.test.mjs`. A deploy with a red check is not allowed.
+(V.5.1, VIII.8.2)
 
 R8. Documentation is part of the product. A route with no README line is an
 undocumented route. A word with two meanings gets a row in `GLOSSARY.md`. (X.10.1)
@@ -56,6 +57,11 @@ about what the code does is either held by a check, or listed under "What is not
 enforced yet" or marked NO in the gate table. A claim with neither is a lie, however
 small. (X.10.1, VIII.8.1)
 
+R12. Recording is not moving money. The relay reads, records and alerts. It holds no
+key, never signs and never sends. The plan for a trader, and the caps it must obey,
+live in `TRADING.md` and in the `trading` row of `contract.json`. The signer is not
+built. A part that holds a key is never in this folder. (III.3.1, X.10.1)
+
 ## Where each rule is enforced
 
 | Rule | Enforced by | Fails when |
@@ -66,11 +72,12 @@ small. (X.10.1, VIII.8.1)
 | R4 | review, plus the `hideToken` scrub in `src/index.js` | a token could reach a log or an error body |
 | R5 | `supabase/functions/relay-agent/index.ts` allowlist | a column outside the list is sent |
 | R6 | this file and the commit rule | a frozen fact changes with no reason |
-| R7 | the three test scripts, run before `npx wrangler deploy` | a check is red |
+| R7 | the four test scripts, run before `npx wrangler deploy` | a check is red |
 | R8 | `test/regression.test.mjs`, check `docs:*` | the README lost a route |
 | R9 | review of `src/index.js`, plus the known-price check in `test/fake-kv.test.mjs` | a USD number is invented, or the candle price stops matching the square root it reads |
 | R10 | `src/index.js` (`env.AI` and RPC guards), review | a missing binding or RPC stops the mailbox |
 | R11 | `test/regression.test.mjs`, checks `rule:*` | a rule in this file has no row in `relay_policy_rules`, or a row has no rule here |
+| R12 | `test/trading.test.mjs` and `test/regression.test.mjs`, checks `trading:*` | a cap drifts, trading or signing text enters `src/index.js`, or the plan names a signer that does not exist |
 
 ## The disclosure format
 
@@ -111,7 +118,7 @@ reader is misled.
 | Testing | Coverage thresholds achieved | PARTLY | Three checks pass. No coverage number is measured. |
 | Deployment | Rollback validated | NO | Deploy is manual and no rollback was tested. |
 | Observability | Monitoring operational | PARTLY | One JSON line per request. No dashboard, no uptime alert in this folder. |
-| Governance | Approvals documented | PARTLY | R1 to R11 are written. No approval record exists. |
+| Governance | Approvals documented | PARTLY | R1 to R12 are written. No approval record exists. |
 | Recovery | DR exercises completed | NO | No restore drill was run. |
 | Financial Controls | Treasury protections active | MET, Worker only | R3: the Worker holds no key and never signs or sends. |
 | Compliance | Policies enforced | PARTLY | `relay_policy_gaps` lists the gaps. Nothing blocks a deploy on it. |

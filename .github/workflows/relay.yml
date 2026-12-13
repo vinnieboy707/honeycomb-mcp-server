@@ -34,7 +34,7 @@ jobs:
         working-directory: relay-worker
         run: |
           set -eu
-          for f in src/index.js test/fake-kv.test.mjs test/regression.test.mjs test/components.test.mjs scripts/report.mjs; do
+          for f in src/index.js test/fake-kv.test.mjs test/regression.test.mjs test/components.test.mjs test/trading.test.mjs scripts/report.mjs; do
             node --check "$f"
             echo "ok $f"
           done
@@ -52,3 +52,7 @@ jobs:
       - name: Component map, every part has feedback
         working-directory: relay-worker
         run: node test/components.test.mjs
+
+      - name: Trading boundary, records do not move money
+        working-directory: relay-worker
+        run: node test/trading.test.mjs

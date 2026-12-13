@@ -140,6 +140,14 @@ price needs token decimals and an oracle, so no USD number is invented here.
 
 Nothing in this Worker signs anything, holds a key, or sends a transaction.
 
+## Trading boundary
+
+This Worker records. It never moves money. The arbitrage plan, the three parts it
+needs and the caps a signer must obey live in [TRADING.md](TRADING.md), frozen in the
+`trading` row of `contract.json` and checked by `node test/trading.test.mjs`.
+No quoter and no signer exist, no key is stored, and no transaction has been built,
+signed or sent. POLICY R12 holds the line.
+
 ## Supabase (Chronos)
 
 The records of the Chronos project live in Supabase. This folder holds the one piece of
@@ -153,15 +161,16 @@ this folder needs Supabase to run.
 
 ## Deploy (run on vdizzle, one line each, inside `relay-worker/`)
 
-Run all three checks first. A red check means no deploy (see [POLICY.md](POLICY.md)):
+Run all four checks first. A red check means no deploy (see [POLICY.md](POLICY.md)):
 
 ```
 node test/fake-kv.test.mjs
 node test/regression.test.mjs
 node test/components.test.mjs
+node test/trading.test.mjs
 ```
 
-The same three run in GitHub Actions on every push that touches `relay-worker/`, and
+The same four run in GitHub Actions on every push that touches `relay-worker/`, and
 once a day at 15:20 UTC (`.github/workflows/relay.yml`). That workflow is a signal, not
 a stop: the Cloudflare deploy is manual, so it never blocks a deploy by itself.
 

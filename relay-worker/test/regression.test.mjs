@@ -219,6 +219,46 @@ for (const view of ["label_drift", "label_health"]) {
   );
 }
 
+// 10. The trading row still says the relay records and does not move money.
+//     test/trading.test.mjs holds the deep checks. This one only holds the fact.
+const tr = contract.trading;
+need(
+  Boolean(tr) && typeof tr === "object",
+  "trading:row",
+  "contract.json holds no trading row.",
+  "The line between a record and a trade would exist only in a comment.",
+  "Add the trading object, as TRADING.md describes.",
+  changeAlt,
+  doc
+);
+need(
+  Boolean(tr) && tr.moves_money === false,
+  "trading:no-money",
+  "The trading row does not say moves_money: false.",
+  "A true value would mean the relay gained a money path by a silent edit.",
+  "Set it back to false. A money path needs its own folder and its own review.",
+  "There is no allowed change to this rule. It is a safety limit.",
+  doc
+);
+need(
+  Boolean(tr) && tr.signer === "not built",
+  "trading:no-signer",
+  "The trading row does not say signer: not built.",
+  "A signer that does not exist must not be described as if it does (R11).",
+  "Set signer to \"not built\" until a reviewed signer exists.",
+  changeAlt,
+  doc
+);
+need(
+  Boolean(tr) && Array.isArray(tr.caps) && tr.caps.length >= 8,
+  "trading:caps",
+  "The trading row holds " + ((tr && tr.caps) || []).length + " caps.",
+  "A short cap list is a loose boundary.",
+  "Put the caps back, as TRADING.md lists them.",
+  changeAlt,
+  doc
+);
+
 console.log("");
 console.log(pass + " pass, " + fail + " fail");
 process.exit(fail === 0 ? 0 : 1);

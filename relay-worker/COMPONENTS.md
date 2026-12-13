@@ -32,7 +32,7 @@ check.
 | Supabase writer | supabase/functions/relay-agent/index.ts | `POST` body `{table, rows}`, the shared token in `Authorization` | `{ok, table, written}` | 401 `bad or missing token`, 400 `body must be JSON` or `table is not allowed`, 422 for a bad row, 503 `The function token is not set`. |
 | Candle proof | scripts/prove-candle.mjs | The real Base RPC and a memory KV | The two notes, the two candle rows and the `/candles` answers, with real numbers | A failed RPC call throws and the script stops with the reason. It needs no Cloudflare account and no token. |
 | Write test | scripts/write-test.sh | `RELAY_TOKEN` and the Supabase project ref | One row in `agent_events`, then the function's answer `{ok, table, written}` | No token: it prints the fix and exits 2. Each later step has its own exit code, so the number names the step that failed. |
-| Policy table | supabase/sql/policy_rules.sql | One run in the SQL editor | Rule rows R1 to R11, plus the view `relay_policy_gaps` | The view lists every rule with no enforcement. An empty view is the goal. |
+| Policy table | supabase/sql/policy_rules.sql | One run in the SQL editor | Rule rows R1 to R12, plus the view `relay_policy_gaps` | The view lists every rule with no enforcement. An empty view is the goal. |
 | Device table | supabase/sql/devices.sql | One run in the SQL editor | `relay_devices`, `relay_report_queue`, two views | `relay_reports_late` lists reports not sent, `relay_devices_quiet` lists devices that did not write in a day. Empty means good. |
 | Table labels | supabase/sql/table_labels.sql | One run in the SQL editor, after the tables exist | A `chain: …` comment on every table, plus the view `table_labels` | A table with no comment shows as `UNLABELLED` in `table_labels`. Edit that one comment; the label lives with the table, and this file puts it back on a fresh database. |
 | Contract check | test/regression.test.mjs | contract.json, src/index.js, wrangler.toml, README.md | `N pass, M fail`, exit 0 or 1 | Each failure prints four lines: WHY, FIX, ALT, DOC. |
@@ -42,7 +42,9 @@ check.
 | Phone setup | scripts/termux-setup.sh | One device name: `phone-a` or `phone-b` | A clone in `~/hb-relay`, `.device` written, both checks run | A wrong name prints the usage line and exits 2. `set -eu` stops on the first error. |
 | GitHub check | .github/workflows/relay.yml | A push, a pull request, or 15:20 UTC | A green or red mark on the commit | A red step names the step that failed: syntax, behaviour, contract, components. |
 | Frozen contract | contract.json | A route, a constant or a forbidden pattern that must not drift | The list that the contract check reads | The check fails by name and prints WHY, FIX, ALT and DOC. |
-| Policy record | POLICY.md | Rules R1 to R11, each traced to the APEX framework | The table of what enforces each rule, and an honest list of what is not enforced yet | A rule with no enforcement shows in `relay_policy_gaps` in Supabase. |
+| Policy record | POLICY.md | Rules R1 to R12, each traced to the APEX framework | The table of what enforces each rule, and an honest list of what is not enforced yet | A rule with no enforcement shows in `relay_policy_gaps` in Supabase. |
+| Trading boundary | TRADING.md | The arbitrage plan, the three parts and the frozen caps | The line between recording and moving money, in plain words | A cap with no number, a plan that names a signer that does not exist, or the promise of a profit fails the trading check by name. |
+| Trading check | test/trading.test.mjs | TRADING.md, contract.json and src/index.js | `N pass, M fail`, exit 0 or 1, then three `NOT CHECKED` lines | A drifted cap, a lost rule sentence or trading text in the relay fails by name and prints WHY, FIX, ALT, DOC. No quote and no trade are tested, and the output says so. |
 | Operator guide | README.md | The routes, the two crons and the deploy steps | The page a human reads before a deploy | The contract check fails when a route in the code has no line here. |
 
 ## Known gaps
@@ -55,6 +57,8 @@ Say them plainly:
 - The edge function is deployed and answers 401 to a caller with no token. A real write
   with the token is not tested yet.
 - The live Worker does not run this code until you deploy it.
+- No quoter and no signer exist. TRADING.md describes them. Nothing runs them, no
+  key is stored and no transaction has been built, signed or sent.
 
 ## The rule
 

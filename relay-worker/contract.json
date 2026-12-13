@@ -54,12 +54,46 @@
     { "id": "no_send_raw", "text": "eth_sendRawTransaction", "why": "The Worker must never send a transaction." },
     { "id": "no_sign_call", "text": "signTransaction", "why": "The Worker must never sign." }
   ],
+  "trading": {
+    "frozen_at": "2026-12-13",
+    "doc": "TRADING.md",
+    "rule": "The relay records. It never moves money.",
+    "why": "A record tells you what happened. A trade needs a different process, a different key store and a different review. This row keeps the two apart.",
+    "moves_money": false,
+    "signer": "not built",
+    "parts": [
+      { "name": "Watcher", "owns": "candles, heartbeat, alerts, ledger, last pick", "file": "src/index.js", "holds_key": false, "built": true },
+      { "name": "Quoter", "owns": "block reads, quotes, cost model, candidate list", "file": null, "holds_key": false, "built": false },
+      { "name": "Signer", "owns": "nonce, caps, simulate, sign, send, receipt", "file": null, "holds_key": true, "built": false }
+    ],
+    "caps": [
+      { "id": "MIN_EDGE_BPS", "value": 30 },
+      { "id": "SLIPPAGE_BPS", "value": 30 },
+      { "id": "MAX_GAS_GWEI", "value": 0.05 },
+      { "id": "MAX_TRADE_USD", "value": 50 },
+      { "id": "MAX_TRADE_USD_CEILING", "value": 1000 },
+      { "id": "MAX_DAY_LOSS_PCT", "value": 2 },
+      { "id": "COOLDOWN_AFTER_REVERT_MS", "value": 60000 },
+      { "id": "MIN_POOL_LIQUIDITY_USD", "value": 100000 },
+      { "id": "ALLOWED_ROUTERS_MAX", "value": 3 }
+    ],
+    "forbidden": [
+      { "id": "no_send", "text": "eth_sendRawTransaction", "why": "The relay must never send a transaction." },
+      { "id": "no_sign", "text": "signTransaction", "why": "The relay must never sign." },
+      { "id": "no_sign_eth", "text": "eth_signTransaction", "why": "The relay must never sign." },
+      { "id": "no_key", "text": "PRIVATE KEY", "why": "The relay must never hold a signing key." },
+      { "id": "no_wallet", "text": "new Wallet(", "why": "A wallet object in this folder is a key path. It belongs in the signer folder." }
+    ],
+    "claim_words": ["guaranteed", "risk-free", "always profitable"],
+    "check": "test/trading.test.mjs"
+  },
   "checks": {
     "doc": "https://github.com/vinnieboy707/honeycomb-mcp-server/blob/main/relay-worker/README.md",
     "commands": [
       "test/fake-kv.test.mjs",
       "test/regression.test.mjs",
-      "test/components.test.mjs"
+      "test/components.test.mjs",
+      "test/trading.test.mjs"
     ],
     "named_in": ["README.md", "POLICY.md"],
     "why": "The deploy note and the rule must name every check. A check that no document names is a check nobody runs."
