@@ -32,35 +32,36 @@ const ALERT_KEY_PREFIX = "alert:";
 const ALERT_DEDUP_MS = 60 * 60 * 1000;
 const DAY_KEY_PREFIX = "day:";
 
-// The hourly candle run. The two Base pools the hunter (honeycomb/hunt.py) accepted
-// on 2026-12-13T00:26Z: the deepest GeckoTerminal pool of each of its top movers,
-// where the token is the pool base. Both were read back on chain: token0 is USDC
-// (6 decimals) and token1 is the token (8 and 18 decimals), so the quote is token0
-// and the price is turned over. Aerodrome Slipstream pools emit the Uniswap V3 Swap
-// event, so one decode path fits both.
+// The hourly candle run. The pool list is not fixed: the Worker makes the same pick
+// the hunter (honeycomb/hunt.py) makes, in the same order, from the same public
+// sources. The rules are copied from that file, so a change there needs a change
+// here too:
+//   1. Dexscreener search "USDC base": keep Base pairs with liquidity at or over
+//      100000 and a 24 hour price change, keep the deepest pair per token, rank by
+//      the change.
+//   2. GeckoTerminal pools for the token: keep the pools where the token is the
+//      base, take the deepest one.
+//   3. Refuse it when that pool is not the pair Dexscreener showed, or its reserve
+//      is under 100000, or its 24 hour volume is under 250000.
+// The hunter also needs 24 filled candle hours. The Worker cannot pay that many
+// calls, so it reads the last hour and writes no row when the pool wrote no Swap
+// log. That gap is written in README.md.
 const CANDLE_CRON = "7 * * * *";
 const CANDLE_PREFIX = "candle:";
 const SWAP_TOPIC = "0xc42079f94a6350d7e6235f29174924f928cc2ac818eb64fed8004e115fbcca67";
-const POOLS = [
-  {
-    id: "aero-slipstream-cbzec-usdc",
-    address: "0xe7030be388b8e247abe0c9fa876673e83fbcbd3c",
-    fee: 2000,
-    base: "cbZEC",
-    baseDecimals: 8,
-    quoteDecimals: 6,
-    quoteIsToken0: true,
-  },
-  {
-    id: "aero-slipstream-cbhype-usdc",
-    address: "0xd80f5c0c76818cc52f0056d51713facc12311bc2",
-    fee: 2000,
-    base: "cbHYPE",
-    baseDecimals: 18,
-    quoteDecimals: 6,
-    quoteIsToken0: true,
-  },
-];
+const USDC_BASE = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
+const HUNTER_SEARCH = "https://api.dexscreener.com/latest/dex/search?q=";
+const HUNTER_QUERY = "USDC base";
+const HUNTER_POOLS = "https://api.geckoterminal.com/api/v2/networks/base/tokens/";
+const HUNTER_MIN_LIQUIDITY = 100000;
+const HUNTER_MIN_VOLUME = 250000;
+const CANDLE_MAX_POOLS = 3; // three pools keep one run under 50 subrequests on the free plan
+const POOL_META_PREFIX = "poolmeta:";
+const POOL_META_TTL = 7776000; // 90 days, the same life as a candle
+const SELECTOR_TOKEN0 = "0x0dfe1681";
+const SELECTOR_TOKEN1 = "0xd21220a7";
+const SELECTOR_DECIMALS = "0x313ce567";
+const SELECTOR_FEE = "0xddca3f43";
 const HOUR_SECONDS = 3600;
 const BLOCK_SECONDS = 2; // the first guess only; the real rate is read from the chain
 const CANDLE_CHUNK_BLOCKS = 6000;
@@ -571,6 +572,154 @@ async function blockNear(targetTs, headNumber, headTs, meter) {
   throw new Error("no block within 2 seconds of " + isoHour(targetTs) + " (last guess " + best + ", " + bestDiff + " seconds off)");
 }
 
+// One read of a public HTTP source, counted like an RPC call so the note can say
+// how many calls the run took.
+async function httpJson(meter, url) {
+  meter.calls = meter.calls + 1;
+  const res = await fetch(url, {
+    headers: { accept: "application/json", "user-agent": "honeycomb-relay/1.0 (read only)" },
+  });
+  if (!res.ok) throw new Error("HTTP " + res.status + " from " + hostOf(url));
+  try {
+    return await res.json();
+  } catch (error) {
+    throw new Error("bad JSON from " + hostOf(url));
+  }
+}
+
+async function ethCall(meter, to, data) {
+  return rpcCounted(meter, "eth_call", [{ to: to, data: data }, "latest"]);
+}
+
+// The pools the hunter would pick now, in its order. Every rule and every floor
+// comes from honeycomb/hunt.py; see the comment above CANDLE_CRON.
+async function hunterPicks(meter) {
+  const answer = await httpJson(meter, HUNTER_SEARCH + encodeURIComponent(HUNTER_QUERY));
+  const best = new Map();
+  const pairs = Array.isArray(answer.pairs) ? answer.pairs : [];
+  for (let i = 0; i < pairs.length; i = i + 1) {
+    const pair = pairs[i] || {};
+    if (String(pair.chainId || "").toLowerCase() !== "base") continue;
+    const token = pair.baseToken || {};
+    const address = String(token.address || "").toLowerCase();
+    if (!address) continue;
+    const liquidity = Number((pair.liquidity || {}).usd || 0);
+    if (liquidity < HUNTER_MIN_LIQUIDITY) continue;
+    const change = (pair.priceChange || {}).h24;
+    if (change === undefined || change === null || !Number.isFinite(Number(change))) continue;
+    const row = {
+      token: address,
+      symbol: String(token.symbol || ""),
+      pair: String(pair.pairAddress || "").toLowerCase(),
+      liquidity: liquidity,
+      volume: Number((pair.volume || {}).h24 || 0),
+      change: Number(change),
+    };
+    const seen = best.get(address);
+    if (!seen || liquidity > seen.liquidity) best.set(address, row);
+  }
+  const ranked = Array.from(best.values()).sort(function (a, b) {
+    return b.change - a.change;
+  });
+  const picks = [];
+  const refused = [];
+  for (let i = 0; i < ranked.length && picks.length < CANDLE_MAX_POOLS; i = i + 1) {
+    const row = ranked[i];
+    if (row.volume < HUNTER_MIN_VOLUME) {
+      refused.push(row.symbol + ":thin_volume");
+      continue;
+    }
+    let data;
+    try {
+      data = await httpJson(meter, HUNTER_POOLS + row.token + "/pools");
+    } catch (error) {
+      refused.push(row.symbol + ":source_unavailable");
+      continue;
+    }
+    const rows = [];
+    const items = Array.isArray(data.data) ? data.data : [];
+    for (let j = 0; j < items.length; j = j + 1) {
+      const item = items[j] || {};
+      const attrs = item.attributes || {};
+      if (!attrs.address) continue;
+      const baseId = String(((((item.relationships || {}).base_token || {}).data) || {}).id || "");
+      const base = baseId.split("_").pop().toLowerCase();
+      if (base !== row.token) continue;
+      rows.push({
+        address: String(attrs.address).toLowerCase(),
+        reserve: Number(attrs.reserve_in_usd || 0),
+        name: String(attrs.name || ""),
+      });
+    }
+    if (!rows.length) {
+      refused.push(row.symbol + ":wrong_base_token");
+      continue;
+    }
+    rows.sort(function (a, b) {
+      return b.reserve - a.reserve;
+    });
+    const deepest = rows[0];
+    if (deepest.address !== row.pair) {
+      refused.push(row.symbol + ":not_deepest_pool");
+      continue;
+    }
+    if (deepest.reserve < HUNTER_MIN_LIQUIDITY) {
+      refused.push(row.symbol + ":thin_liquidity");
+      continue;
+    }
+    picks.push({ address: deepest.address, token: row.token, symbol: row.symbol, pair: row.pair });
+  }
+  return { picks: picks, refused: refused };
+}
+
+// token0, token1, decimals and fee, read once per pool and kept for 90 days. A pool
+// that does not answer is not a concentrated pool, and no row is written for it.
+async function poolMeta(env, meter, pool) {
+  const key = POOL_META_PREFIX + pool.address;
+  try {
+    const raw = await env.RELAY.get(key);
+    if (raw) {
+      try {
+        return JSON.parse(raw);
+      } catch (error) {
+        /* a damaged record is read again */
+      }
+    }
+  } catch (error) {
+    /* a KV fault is not a reason to skip the pool */
+  }
+  const t0 = String((await ethCall(meter, pool.address, SELECTOR_TOKEN0)) || "");
+  const t1 = String((await ethCall(meter, pool.address, SELECTOR_TOKEN1)) || "");
+  if (!t0 || !t1) throw new Error("the pool did not answer token0 and token1; not a concentrated pool");
+  const token0 = "0x" + t0.slice(-40).toLowerCase();
+  const token1 = "0x" + t1.slice(-40).toLowerCase();
+  const in0 = token0 === USDC_BASE;
+  const in1 = token1 === USDC_BASE;
+  if (!in0 && !in1) throw new Error("USDC is not in the pool");
+  const base = in0 ? token1 : token0;
+  if (base !== pool.token) throw new Error("the pool base is " + base + ", not " + pool.token);
+  const d0 = Number(BigInt(await ethCall(meter, token0, SELECTOR_DECIMALS)));
+  const d1 = Number(BigInt(await ethCall(meter, token1, SELECTOR_DECIMALS)));
+  let fee = null;
+  try {
+    fee = Number(BigInt(await ethCall(meter, pool.address, SELECTOR_FEE)));
+  } catch (error) {
+    fee = null; // a pool with no fee() still gives a candle, with the fee left out
+  }
+  const meta = {
+    token0: token0,
+    token1: token1,
+    decimals0: d0,
+    decimals1: d1,
+    quoteIsToken0: in0,
+    baseDecimals: in0 ? d1 : d0,
+    quoteDecimals: in0 ? d0 : d1,
+    fee: fee,
+  };
+  await env.RELAY.put(key, JSON.stringify(meta), { expirationTtl: POOL_META_TTL });
+  return meta;
+}
+
 // One pool, one hour: open, high, low, close, volume and swap count.
 // A failed chunk throws, so no half candle is ever stored.
 async function poolCandle(meter, pool, fromBlock, toBlock) {
@@ -662,6 +811,8 @@ async function poolCandle(meter, pool, fromBlock, toBlock) {
 function candleNote(candle) {
   return (
     "candle " +
+    candle.pair +
+    " " +
     candle.pool +
     " " +
     candle.hour +
@@ -715,34 +866,72 @@ async function candleRun(env) {
   }
   const hour = isoHour(hourSec);
 
-  for (let i = 0; i < POOLS.length; i = i + 1) {
-    const pool = POOLS[i];
-    const key = CANDLE_PREFIX + hour + ":" + pool.id;
+    // The clock comes first. Without the head block there is no hour to name.
+  if (!head) {
+    const text = "candle pick " + hour + " rpc_failed: " + why;
+    await addNote(env, "buffy", text, "warn", "worker");
+    return text;
+  }
+
+  // The pick comes next. If the hunter's sources fail, one line says so and no
+  // row is written: a fixed list would go stale, a guessed list would be wrong.
+  let picks = [];
+  let refused = [];
+  let pickWhy = "";
+  try {
+    const found = await hunterPicks(meter);
+    picks = found.picks;
+    refused = found.refused;
+  } catch (error) {
+    pickWhy = error && error.message ? error.message : String(error);
+  }
+  if (pickWhy) {
+    const text = "candle pick " + hour + " rpc_failed: " + pickWhy;
+    await addNote(env, "buffy", text, "warn", "worker");
+    return text;
+  }
+  if (!picks.length) {
+    const text =
+      "candle pick " +
+      hour +
+      " none: " +
+      (refused.length ? refused.join(", ") : "no candidate passed the hunter rules");
+    await addNote(env, "buffy", text, "warn", "worker");
+    return text;
+  }
+
+  for (let i = 0; i < picks.length; i = i + 1) {
+    const pick = picks[i];
+    const label = pick.symbol + "/USDC " + pick.address;
+    const key = CANDLE_PREFIX + hour + ":" + pick.address;
 
     // Read first. A key that is there is a fact already written for this hour.
     let seen = "";
     try {
       seen = (await env.RELAY.get(key)) || "";
     } catch (error) {
-      const text = "candle " + pool.id + " " + hour + " store_failed: " + (error && error.message ? error.message : error);
+      const text = "candle " + label + " " + hour + " store_failed: " + (error && error.message ? error.message : error);
       await addNote(env, "buffy", text, "warn", "worker");
       out.push(text);
       continue;
     }
     if (seen) {
-      out.push("candle " + pool.id + " " + hour + " already stored");
-      continue;
-    }
-
-    if (!head) {
-      const text = "candle " + pool.id + " " + hour + " rpc_failed: " + why;
-      await addNote(env, "buffy", text, "warn", "worker");
-      out.push(text);
+      out.push("candle " + label + " " + hour + " already stored");
       continue;
     }
 
     try {
+      const meta = await poolMeta(env, meter, pick);
+      const pool = Object.assign({ id: pick.address, address: pick.address, base: pick.symbol }, meta);
       const built = await poolCandle(meter, pool, fromBlock, toBlock);
+      if (built.swaps === 0) {
+        // No Swap log means the pool is not a concentrated pool, or it was quiet.
+        // The hunter refuses such a pool; here it gets a line and no row.
+        const text = "candle " + label + " " + hour + " no swaps: no Swap log in the hour";
+        await addNote(env, "buffy", text, "warn", "worker");
+        out.push(text);
+        continue;
+      }
       const candle = built.candle;
       candle.hour = hour;
       candle.ts = Date.now();
@@ -752,11 +941,12 @@ async function candleRun(env) {
       out.push(text);
     } catch (error) {
       const text =
-        "candle " + pool.id + " " + hour + " rpc_failed: " + (error && error.message ? error.message : String(error));
+        "candle " + label + " " + hour + " rpc_failed: " + (error && error.message ? error.message : String(error));
       await addNote(env, "buffy", text, "warn", "worker");
       out.push(text);
     }
   }
+
   return out.join(" | ");
 }
 

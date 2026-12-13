@@ -45,7 +45,10 @@ console.log('CANDLE KEYS AFTER RUN 2: ' + [...kv.map.keys()].filter((k) => k.sta
 const notes = [...kv.map.keys()].filter((k) => k.startsWith('msg:')).sort();
 for (const key of notes) console.log('NOTE ' + kv.map.get(key));
 
-for (const query of ['/candles', '/candles?pool=aero-slipstream-cbzec-usdc']) {
+const firstPool = keys.length ? keys[0].slice('candle:'.length + 20 + 1) : '';
+const queries = ['/candles'];
+if (firstPool) queries.push('/candles?pool=' + firstPool);
+for (const query of queries) {
   const res = await worker.fetch(new Request(origin + query + (query.includes('?') ? '&' : '?') + 'token=' + TOKEN), env);
   console.log('GET ' + query + ' -> ' + res.status + ' ' + (await res.text()));
 }

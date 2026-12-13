@@ -26,7 +26,8 @@ the rules and the checks that hold them.
   record has the block, the keeper log count, both balances, the nonce, the gas
   price, the liquidation count of this operator, and how many scan chunks failed.
 - `GET /candles?pool=&from=&to=` - the hourly swap candles, oldest first. `pool` is
-  a pool id such as `aero-slipstream-cbzec-usdc` or a pool address. `from` and `to` are
+  the pool address, in any case, such as `0xe7030be388b8e247abe0c9fa876673e83fbcbd3c`.
+  `from` and `to` are
   hours such as `2026-12-12T07:00:00Z`. A bad token is `401`. A bad `from` or `to`
   is `400` with the shape to send.
 - `GET /?token=...` - the phone page, title "Honeycomb relay". It has a note box, an
@@ -74,16 +75,25 @@ operator's `LiquidationCall` events on the Aave V3 Pool
 names the call.
 
 The 7 minute run (minute 7 of every hour) writes one swap candle per pool for the
-last full hour, from the `Swap` events of the two Base pools the hunter uses. The
-hunter (`honeycomb/hunt.py`) takes the top USDC pairs from Dexscreener, keeps the
-deepest GeckoTerminal pool where its token is the base, and needs 24 filled hours.
-At 2026-12-13T00:26Z it accepted these two Aerodrome Slipstream pools:
-`0xe7030be388b8e247abe0c9fa876673e83fbcbd3c` (cbZEC/USDC) and
-`0xd80f5c0c76818cc52f0056d51713facc12311bc2` (cbHYPE/USDC). Both were read back on
-chain: token0 is USDC (6 decimals) and token1 is the token (8 and 18 decimals), so
-the quote is token0 and the price is turned over. Aerodrome Slipstream emits the
-same `Swap` event as Uniswap V3. The hunter picks its pool at run time, so a new
-pick needs a change to `POOLS` in `src/index.js` and a line here.
+last full hour. The pool list is not fixed: the Worker makes the same pick the
+hunter (`honeycomb/hunt.py`) makes, from the same two public sources, in the same
+order. Dexscreener search `USDC base` gives the Base pairs; the Worker keeps a pair
+with liquidity at or over 100000 and a 24 hour price change, keeps the deepest pair
+per token, and ranks by the change. GeckoTerminal gives the token's pools; the
+Worker keeps the pools where the token is the base and takes the deepest one. It
+refuses that pool when it is not the pair Dexscreener showed, or its reserve is
+under 100000, or its 24 hour volume is under 250000. The top 3 picks are candled,
+so one run stays under 50 subrequests on the free plan.
+
+The hunter also needs 24 filled candle hours. The Worker cannot pay that many calls,
+so its copy of the rule stops at the pool pick. It reads the last hour and writes
+no row when the pool wrote no `Swap` log; the line then says `no swaps`. A pool that
+does not answer `token0` is skipped the same way.
+
+token0, token1, decimals and fee are read once per pool and kept 90 days under
+`poolmeta:<address>`, so a later run costs 3 chunk calls per pool. The quote is the
+USDC side, whichever side that is, and the price is turned over when USDC is token0.
+Aerodrome Slipstream emits the same `Swap` event as Uniswap V3.
 
 The block range comes from the time window: the chain timestamp gives the hour, and
 a 2 second block step gives the block near each edge. Each row holds open, high,

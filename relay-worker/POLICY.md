@@ -44,9 +44,8 @@ undocumented route. A word with two meanings gets a row in `GLOSSARY.md`. (X.10.
 
 R9. Money is not guessed. The ledger counts liquidations and debt assets. It prints
 no USD value, because a value needs token decimals and an oracle. The hourly candle
-prints a price computed from the pool's own `sqrtPriceX96` and the two known decimals
-on each pool (USDC 6, the hunted token 8 or 18). It is a pool ratio, not an oracle
-quote. (I.1.3, V.5.3)
+prints a price computed from the pool's own `sqrtPriceX96` and the decimals its two
+tokens report on chain. It is a pool ratio, not an oracle quote. (I.1.3, V.5.3)
 
 R10. The relay fails open for the mailbox and closed for the money. If Supabase is
 down, KV keeps working. If the token is wrong, nothing is written. (VII.7.3)

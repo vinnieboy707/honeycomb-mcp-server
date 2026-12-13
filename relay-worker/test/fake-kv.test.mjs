@@ -21,8 +21,14 @@ const AAVE_POOL = '0xA238Dd80C259a72e81d7e4664a9801593F98d1c5';
 const LIQ_TOPIC = '0xe413a321e8681d831f4dbccbca790d2952b56f977908e45be37335533e005286';
 const POOL_CBZEC = '0xe7030be388b8e247abe0c9fa876673e83fbcbd3c';
 const POOL_CBHYPE = '0xd80f5c0c76818cc52f0056d51713facc12311bc2';
-const CANDLE_ZEC = 'aero-slipstream-cbzec-usdc';
-const CANDLE_HYPE = 'aero-slipstream-cbhype-usdc';
+const POOL_FAR = '0x00000000000000000000000000000000000000c2';
+const TOKEN_ZEC = '0xb2000000000000000000008501b13360000cb2ec';
+const TOKEN_HYPE = '0xb200000000000000000000451d033a5000cb479e';
+const TOKEN_FAR = '0x00000000000000000000000000000000000000a2';
+const TOKEN_THIN = '0x00000000000000000000000000000000000000a1';
+const USDC = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
+const ZEC_LABEL = 'cbZEC/USDC ' + POOL_CBZEC;
+const HYPE_LABEL = 'cbHYPE/USDC ' + POOL_CBHYPE;
 const SWAP_TOPIC = '0xc42079f94a6350d7e6235f29174924f928cc2ac818eb64fed8004e115fbcca67';
 const HEAD_BLOCK = 4096;
 const HEAD_TS = 1765500000; // seconds, close to the frozen clock below
@@ -417,6 +423,36 @@ const swapLog = (logIndex, amount0, amount1, sqrtPriceX96, poolAddress) => ({
   data: '0x' + wordOf(amount0) + wordOf(amount1) + wordOf(sqrtPriceX96) + wordOf(0n) + wordOf(0n),
 });
 
+// The Dexscreener answer the hunter reads. Ranked by the 24 hour change: FAR is
+// first and fails the deepest-pool rule, THIN is second and fails the liquidity
+// floor, and the two real pools pass. The ethereum pair on the same token address
+// must be dropped by the chain filter.
+const SEARCH_PAIRS = [
+  { chainId: 'base', dexId: 'uniswap', pairAddress: POOL_FAR, baseToken: { address: TOKEN_FAR, symbol: 'FAR' }, priceUsd: '1', liquidity: { usd: 500000 }, volume: { h24: 900000 }, priceChange: { h24: 60 } },
+  { chainId: 'base', dexId: 'uniswap', pairAddress: '0x00000000000000000000000000000000000000c3', baseToken: { address: TOKEN_THIN, symbol: 'THIN' }, priceUsd: '1', liquidity: { usd: 40000 }, volume: { h24: 900000 }, priceChange: { h24: 50 } },
+  { chainId: 'base', dexId: 'aerodrome-slipstream', pairAddress: POOL_CBZEC, baseToken: { address: TOKEN_ZEC, symbol: 'cbZEC' }, priceUsd: '720', liquidity: { usd: 687743.9 }, volume: { h24: 752484.73 }, priceChange: { h24: 20 } },
+  { chainId: 'base', dexId: 'aerodrome-slipstream', pairAddress: POOL_CBHYPE, baseToken: { address: TOKEN_HYPE, symbol: 'cbHYPE' }, priceUsd: '59', liquidity: { usd: 1215661.13 }, volume: { h24: 744748.3 }, priceChange: { h24: 10 } },
+  { chainId: 'ethereum', dexId: 'uniswap', pairAddress: '0x00000000000000000000000000000000000000c4', baseToken: { address: TOKEN_ZEC, symbol: 'cbZEC' }, priceUsd: '720', liquidity: { usd: 9000000 }, volume: { h24: 9000000 }, priceChange: { h24: 99 } },
+];
+
+// GeckoTerminal pools: FAR's deepest pool is not the pair Dexscreener showed.
+const GECKO_POOLS = {
+  [TOKEN_ZEC]: [{ attributes: { address: POOL_CBZEC, reserve_in_usd: '687743.9', name: 'cbZEC / USDC' }, relationships: { base_token: { data: { id: 'base_' + TOKEN_ZEC } } } }],
+  [TOKEN_HYPE]: [{ attributes: { address: POOL_CBHYPE, reserve_in_usd: '1215661.13', name: 'cbHYPE / USDC' }, relationships: { base_token: { data: { id: 'base_' + TOKEN_HYPE } } } }],
+  [TOKEN_FAR]: [{ attributes: { address: '0x00000000000000000000000000000000000000c1', reserve_in_usd: '600000', name: 'FAR / USDC' }, relationships: { base_token: { data: { id: 'base_' + TOKEN_FAR } } } }],
+};
+
+// What the two picked pools answer on chain: token0 is USDC, token1 is the token.
+const POOL_META = {
+  [POOL_CBZEC]: { token0: USDC, token1: TOKEN_ZEC, fee: 2000 },
+  [POOL_CBHYPE]: { token0: USDC, token1: TOKEN_HYPE, fee: 2000 },
+};
+const TOKEN_META = {
+  [USDC]: { decimals: 6 },
+  [TOKEN_ZEC]: { decimals: 8 },
+  [TOKEN_HYPE]: { decimals: 18 },
+};
+
 let rpcMode = 'ok';
 const rpcCalls = [];
 let ntfyMode = 'ok';
@@ -427,6 +463,14 @@ globalThis.fetch = async function (url, init) {
     ntfyCalls.push({ url: String(url), title: (init.headers && init.headers.title) || '', priority: (init.headers && init.headers.priority) || '', body: String(init.body || '') });
     if (ntfyMode === 'fail') return new Response('no', { status: 500 });
     return new Response('ok', { status: 200 });
+  }
+  if (host === 'api.dexscreener.com') {
+    if (rpcMode === 'pick-fail') return new Response('no', { status: 500 });
+    return new Response(JSON.stringify({ pairs: SEARCH_PAIRS }), { status: 200, headers: { 'content-type': 'application/json' } });
+  }
+  if (host === 'api.geckoterminal.com') {
+    const token = String(url).split('/tokens/')[1].split('/')[0].toLowerCase();
+    return new Response(JSON.stringify({ data: GECKO_POOLS[token] || [] }), { status: 200, headers: { 'content-type': 'application/json' } });
   }
   const body = JSON.parse(init.body);
   rpcCalls.push({ method: body.method, params: body.params, host });
@@ -459,6 +503,7 @@ globalThis.fetch = async function (url, init) {
       const from = Number(BigInt(filter.fromBlock));
       const to = Number(BigInt(filter.toBlock));
       if (SWAP_BLOCK < from || SWAP_BLOCK > to) return ok([]);
+      if (rpcMode === 'quiet' && addr === POOL_CBHYPE.toLowerCase()) return ok([]);
       const zec = addr === POOL_CBZEC.toLowerCase();
       const [a, b] = zec ? [SQRT_ZEC_A, SQRT_ZEC_B] : [SQRT_HYPE_A, SQRT_HYPE_B];
       const [x, y] = zec ? [1000000000n, 2000000000n] : [750000000n, 750000000n];
@@ -470,6 +515,17 @@ globalThis.fetch = async function (url, init) {
     if (addr !== AAVE_POOL.toLowerCase()) return fail('unknown address ' + filter.address);
     if (filter.fromBlock !== '0x0') return ok([]);
     return ok([liqLog(OPERATOR), liqLog('0x00000000000000000000000000000000000000ff')]);
+  }
+  if (body.method === 'eth_call') {
+    const to = String(body.params[0].to).toLowerCase();
+    const sel = String(body.params[0].data);
+    const meta = POOL_META[to];
+    const token = TOKEN_META[to];
+    if (sel === '0x0dfe1681' && meta) return ok('0x' + addrWord(meta.token0));
+    if (sel === '0xd21220a7' && meta) return ok('0x' + addrWord(meta.token1));
+    if (sel === '0xddca3f43' && meta) return ok('0x' + meta.fee.toString(16).padStart(64, '0'));
+    if (sel === '0x313ce567' && token) return ok('0x' + token.decimals.toString(16).padStart(64, '0'));
+    return fail('no code at ' + to + ' for ' + sel);
   }
   if (body.method === 'eth_gasPrice') return ok('0x2faf080');
   if (body.method === 'eth_getBalance') {
@@ -660,17 +716,32 @@ check('the log line holds no token', !JSON.stringify(parsed).includes(TOKEN), JS
 /* ---------------------------------------------------------- candle cron */
 
 const candleKeys = () => [...kv.map.keys()].filter((k) => k.startsWith('candle:'));
+const msgKeys = () => [...kv.map.keys()].filter((k) => k.startsWith('msg:')).length;
 const HOUR = new Date((Math.floor(HEAD_TS / 3600) * 3600 - 3600) * 1000).toISOString().slice(0, 19) + 'Z';
 
 // 31. the hourly run does not touch the keeper or the watchdog work
 rpcMode = 'ok';
 check('no candle is written by the daily or the watchdog cron', candleKeys().length === 0, JSON.stringify(candleKeys()));
 
+// 31b. a failed pick source writes one line and no candle
+rpcMode = 'pick-fail';
+const pickBefore = countKeys();
+const pickRun = await runCron('7 * * * *');
+const pickNotes = (await call('/latest?token=' + TOKEN)).body.messages.filter((m) => m.text.startsWith('candle pick '));
+check(
+  'a failed pick source writes one rpc_failed line',
+  pickNotes.length === 1 && pickNotes[0].text.includes('rpc_failed') && pickNotes[0].text.includes(HOUR),
+  JSON.stringify(pickNotes.map((m) => m.text))
+);
+check('a failed pick source writes no candle', candleKeys().length === 0, JSON.stringify(candleKeys()));
+check('a failed pick source adds one note', countKeys() === pickBefore + 1, 'keys ' + pickBefore + ' -> ' + countKeys());
+check('the pick failure names the source and hides the token', String(pickRun).includes('HTTP 500') && !String(pickRun).includes(TOKEN), String(pickRun));
+
 // 32. a failed pool read writes rpc_failed and no candle
 rpcMode = 'pool-fail';
-const failBefore = countKeys();
+const failMsgsBefore = msgKeys();
 const failRun = await runCron('7 * * * *');
-const failNotes = (await call('/latest?token=' + TOKEN)).body.messages.filter((m) => m.text.startsWith('candle '));
+const failNotes = (await call('/latest?token=' + TOKEN)).body.messages.filter((m) => m.text.startsWith('candle ') && !m.text.startsWith('candle pick '));
 check(
   'a failed pool read writes one rpc_failed note per pool',
   failNotes.length === 2 && failNotes.every((m) => m.text.includes('rpc_failed') && m.text.includes(HOUR)),
@@ -679,19 +750,19 @@ check(
 check('a failed pool read writes no candle', candleKeys().length === 0, JSON.stringify(candleKeys()));
 check('a failed pool read still answers with both lines', typeof failRun === 'string' && failRun.split(' | ').length === 2, String(failRun));
 check('the failure notes are warn, not info', failNotes.every((m) => m.level === 'warn'), JSON.stringify(failNotes.map((m) => m.level)));
-check('a failed pool read adds two notes', countKeys() === failBefore + 2, 'keys ' + failBefore + ' -> ' + countKeys());
+check('a failed pool read adds two notes', msgKeys() === failMsgsBefore + 2, 'messages ' + failMsgsBefore + ' -> ' + msgKeys());
 
 // 33. the good run writes two candles and the matching notes
 rpcMode = 'ok';
-const goodBefore = countKeys();
-await runCron('7 * * * *');
+const goodMsgsBefore = msgKeys();
+const goodRun = await runCron('7 * * * *');
 const keys = candleKeys().sort();
 check(
   'the hourly run writes one candle per pool',
-  keys.length === 2 && keys[0] === 'candle:' + HOUR + ':' + CANDLE_HYPE && keys[1] === 'candle:' + HOUR + ':' + CANDLE_ZEC,
-  JSON.stringify(keys)
+  keys.length === 2 && keys[0] === 'candle:' + HOUR + ':' + POOL_CBHYPE && keys[1] === 'candle:' + HOUR + ':' + POOL_CBZEC,
+  JSON.stringify(keys) + ' run: ' + goodRun
 );
-const candle = JSON.parse(kv.map.get('candle:' + HOUR + ':' + CANDLE_ZEC));
+const candle = JSON.parse(kv.map.get('candle:' + HOUR + ':' + POOL_CBZEC));
 check(
   'the candle holds open, high, low, close, volume and swaps',
   candle.open !== null && candle.high !== null && candle.low !== null && candle.close !== null && typeof candle.volume === 'number' && candle.swaps === 2,
@@ -710,25 +781,25 @@ check(
 check('the volume is the USDC side summed', candle.volume === 3000, String(candle.volume));
 check(
   'the candle keeps its pool, hour, fee and block range',
-  candle.pool === CANDLE_ZEC && candle.hour === HOUR && candle.fee === 2000 && candle.fromBlock <= SWAP_BLOCK && candle.toBlock >= SWAP_BLOCK && candle.cut === false,
+  candle.pool === POOL_CBZEC && candle.pair === 'cbZEC/USDC' && candle.hour === HOUR && candle.fee === 2000 && candle.fromBlock <= SWAP_BLOCK && candle.toBlock >= SWAP_BLOCK && candle.cut === false,
   JSON.stringify(candle)
 );
 const candleNotes = (await call('/latest?token=' + TOKEN)).body.messages.filter((m) => m.text.startsWith('candle ') && m.text.includes(HOUR) && !m.text.includes('rpc_failed'));
 check('the hourly run writes one summary note per pool', candleNotes.length === 2, JSON.stringify(candleNotes.map((m) => m.text)));
 check(
   'the note is one line with pool, hour, close, volume, swaps and calls',
-  candleNotes.some((m) => m.text === 'candle ' + CANDLE_ZEC + ' ' + HOUR + ' close ' + candle.close.toFixed(6) + ' volume 3000.000000 swaps 2 calls ' + candle.calls) &&
+  candleNotes.some((m) => m.text === 'candle ' + ZEC_LABEL + ' ' + HOUR + ' close ' + candle.close.toFixed(6) + ' volume 3000.000000 swaps 2 calls ' + candle.calls) &&
     candleNotes.every((m) => m.text.indexOf('\n') < 0),
   JSON.stringify(candleNotes.map((m) => m.text))
 );
 check('the hour is the last full hour', /^\d{4}-\d{2}-\d{2}T\d{2}:00:00Z$/.test(HOUR), HOUR);
-check('the good run adds two candles and two notes', countKeys() === goodBefore + 2 && candleKeys().length === 2, 'notes ' + goodBefore + ' -> ' + countKeys());
+check('the good run adds two candles and two notes', msgKeys() === goodMsgsBefore + 2 && candleKeys().length === 2, 'messages ' + goodMsgsBefore + ' -> ' + msgKeys());
 
 // 34. a rerun for the same hour writes nothing
 const rerunBefore = countKeys();
 await runCron('7 * * * *');
 check('a rerun for the same hour adds no key and no note', countKeys() === rerunBefore, 'keys ' + rerunBefore + ' -> ' + countKeys());
-check('a rerun keeps the same candle value', JSON.parse(kv.map.get('candle:' + HOUR + ':' + CANDLE_ZEC)).close === candle.close, 'close changed');
+check('a rerun keeps the same candle value', JSON.parse(kv.map.get('candle:' + HOUR + ':' + POOL_CBZEC)).close === candle.close, 'close changed');
 
 // 35. /candles reads what the cron wrote
 const noTokenCandles = await call('/candles');
@@ -741,10 +812,10 @@ check(
   allCandles.status === 200 && allCandles.body.count === 2 && allCandles.body.candles[0].hour === HOUR && allCandles.body.candles[1].hour === HOUR,
   JSON.stringify(allCandles.body).slice(0, 200)
 );
-const onePool = await call('/candles?pool=' + CANDLE_HYPE + '&token=' + TOKEN);
-check('GET /candles filters by pool', onePool.body.count === 1 && onePool.body.candles[0].pool === CANDLE_HYPE, JSON.stringify(onePool.body).slice(0, 200));
-const byAddress = await call('/candles?pool=' + POOL_CBZEC + '&token=' + TOKEN);
-check('GET /candles filters by pool address', byAddress.body.count === 1 && byAddress.body.candles[0].pool === CANDLE_ZEC, JSON.stringify(byAddress.body).slice(0, 200));
+const onePool = await call('/candles?pool=' + POOL_CBHYPE + '&token=' + TOKEN);
+check('GET /candles filters by pool', onePool.body.count === 1 && onePool.body.candles[0].pool === POOL_CBHYPE, JSON.stringify(onePool.body).slice(0, 200));
+const byAddress = await call('/candles?pool=' + POOL_CBZEC.toUpperCase() + '&token=' + TOKEN);
+check('GET /candles filters by pool address, in any case', byAddress.body.count === 1 && byAddress.body.candles[0].pool === POOL_CBZEC, JSON.stringify(byAddress.body).slice(0, 200));
 const inRange = await call('/candles?from=' + HOUR + '&to=' + HOUR + '&token=' + TOKEN);
 check('GET /candles filters by hour range', inRange.body.count === 2, String(inRange.body.count));
 const outOfRange = await call('/candles?from=2030-01-01T00:00:00Z&token=' + TOKEN);
@@ -756,6 +827,22 @@ check(
   JSON.stringify(badFromCandle.body)
 );
 check('GET /candles hides the token in every answer', !JSON.stringify([allCandles.body, onePool.body, badFromCandle.body]).includes(TOKEN), 'token leaked');
+
+// 36. a picked pool with no Swap log gets a line and no row
+for (const name of candleKeys()) kv.map.delete(name);
+rpcMode = 'quiet';
+await runCron('7 * * * *');
+const quietNotes = (await call('/latest?token=' + TOKEN)).body.messages.filter((m) => m.text.includes('no swaps'));
+check(
+  'a pool with no Swap log writes one line and no row',
+  quietNotes.length === 1 && quietNotes[0].text.includes(HYPE_LABEL) && quietNotes[0].text.includes(HOUR),
+  JSON.stringify(quietNotes.map((m) => m.text))
+);
+check(
+  'the pool with a Swap log still writes its row',
+  candleKeys().length === 1 && candleKeys()[0] === 'candle:' + HOUR + ':' + POOL_CBZEC,
+  JSON.stringify(candleKeys())
+);
 
 console.log('');
 if (failures) {
