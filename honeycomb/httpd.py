@@ -20,6 +20,7 @@ from typing import Any, Callable, Dict, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
 
 from . import AGENT_SIGIL, SERVER_NAME, VERSION
+from .drpc import presence as drpc_presence
 from .ui import render_ui
 
 MAX_BODY_BYTES = 2 * 1024 * 1024
@@ -172,6 +173,10 @@ class HoneycombHandler(BaseHTTPRequestHandler):
                 "vault": {"path": vault["path"], "journal_mode": vault["journal_mode"],
                           "chat_rows": vault["chat_rows"]},
                 "rate_limiter": app.limiter.stats(),
+                "credentials": {
+                    "env_file": getattr(app, "env_report", None),
+                    "drpc": drpc_presence(),
+                },
                 "transports": ["stdio", "POST /mcp", "GET /sse", "POST /chat", "GET /ui"],
             })
             return
