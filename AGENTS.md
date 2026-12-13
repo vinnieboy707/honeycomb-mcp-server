@@ -54,3 +54,10 @@ The dRPC API tokens are read-only and come from the environment:
 
 `python3 scripts/check_agent_rules.py` fails when a rule id, a pointer or a fact
 in these files disagrees with the tree. Run it before you commit.
+
+## Cloud resources (free tier)
+
+The workspace, the chain reads, the database and the relay are shared by all six repos.
+Each resource, what it is for and its limit, is in `docs/skills/CLOUD-RESOURCES.md`.
+Read that limit before you plan work around a service. Never write a token, a key or a
+secret URL into a file, a commit or a report; say where it lives.
