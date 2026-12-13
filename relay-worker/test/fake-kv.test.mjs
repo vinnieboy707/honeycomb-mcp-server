@@ -736,6 +736,7 @@ check(
 check('a failed pick source writes no candle', candleKeys().length === 0, JSON.stringify(candleKeys()));
 check('a failed pick source adds one note', countKeys() === pickBefore + 1, 'keys ' + pickBefore + ' -> ' + countKeys());
 check('the pick failure names the source and hides the token', String(pickRun).includes('HTTP 500') && !String(pickRun).includes(TOKEN), String(pickRun));
+check('the pick failure says there is nothing to reuse', String(pickRun).includes('no stored pick to reuse') && !kv.map.has('pick:last'), String(pickRun));
 
 // 32. a failed pool read writes rpc_failed and no candle
 rpcMode = 'pool-fail';
@@ -794,6 +795,12 @@ check(
 );
 check('the hour is the last full hour', /^\d{4}-\d{2}-\d{2}T\d{2}:00:00Z$/.test(HOUR), HOUR);
 check('the good run adds two candles and two notes', msgKeys() === goodMsgsBefore + 2 && candleKeys().length === 2, 'messages ' + goodMsgsBefore + ' -> ' + msgKeys());
+const storedPick = kv.map.has('pick:last') ? JSON.parse(kv.map.get('pick:last')) : null;
+check(
+  'the good run keeps its pick for a later outage',
+  storedPick && storedPick.picks.length === 2 && typeof storedPick.at === 'string',
+  JSON.stringify(storedPick)
+);
 
 // 34. a rerun for the same hour writes nothing
 const rerunBefore = countKeys();
@@ -842,6 +849,35 @@ check(
   'the pool with a Swap log still writes its row',
   candleKeys().length === 1 && candleKeys()[0] === 'candle:' + HOUR + ':' + POOL_CBZEC,
   JSON.stringify(candleKeys())
+);
+
+// 37. a failed pick reuses the last good pick, so the hour is not a hole
+for (const name of candleKeys()) kv.map.delete(name);
+const pickBeforeReuse = JSON.parse(kv.map.get('pick:last'));
+rpcMode = 'pick-fail';
+const reuseMsgsBefore = msgKeys();
+const reuseRun = await runCron('7 * * * *');
+const reusePick = (await call('/latest?token=' + TOKEN)).body.messages.filter((m) => m.text.includes('reused the pick'));
+check(
+  'a failed pick reuses the stored pick and says so',
+  reusePick.length === 1 && reusePick[0].text.includes(pickBeforeReuse.at) && reusePick[0].text.includes('HTTP 500'),
+  JSON.stringify(reusePick.map((m) => m.text)) + ' run: ' + reuseRun
+);
+check('the reused pick writes both candles', candleKeys().length === 2, JSON.stringify(candleKeys()));
+const reuseRows = candleKeys().map((name) => JSON.parse(kv.map.get(name)));
+check(
+  'the reused rows say the pick was reused, with its time',
+  reuseRows.length === 2 && reuseRows.every((r) => r.pick === 'reused' && r.pickStoredAt === pickBeforeReuse.at),
+  JSON.stringify(reuseRows.map((r) => ({ pick: r.pick, at: r.pickStoredAt })))
+);
+const reuseNotes = (await call('/latest?token=' + TOKEN)).body.messages.filter(
+  (m) => m.text.startsWith('candle ') && !m.text.startsWith('candle pick ') && m.text.includes('reused pick')
+);
+check('the per pool line says it reused the pick', reuseNotes.length === 2, JSON.stringify(reuseNotes.map((m) => m.text)));
+check(
+  'the reuse adds one pick line and two pool lines',
+  msgKeys() === reuseMsgsBefore + 3,
+  'messages ' + reuseMsgsBefore + ' -> ' + msgKeys()
 );
 
 console.log('');

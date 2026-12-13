@@ -58,6 +58,8 @@ const HUNTER_MIN_VOLUME = 250000;
 const CANDLE_MAX_POOLS = 3; // three pools keep one run under 50 subrequests on the free plan
 const POOL_META_PREFIX = "poolmeta:";
 const POOL_META_TTL = 7776000; // 90 days, the same life as a candle
+const PICK_KEY = "pick:last";
+const PICK_TTL = 7776000; // 90 days, so a failed source cannot resurrect a dead pool
 const SELECTOR_TOKEN0 = "0x0dfe1681";
 const SELECTOR_TOKEN1 = "0xd21220a7";
 const SELECTOR_DECIMALS = "0x313ce567";
@@ -720,6 +722,20 @@ async function poolMeta(env, meter, pool) {
   return meta;
 }
 
+// The last good pick, kept so an outage does not leave a hole in the series.
+// It is read only when a source fails, and its time goes into the line.
+async function lastPick(env) {
+  try {
+    const raw = await env.RELAY.get(PICK_KEY);
+    if (!raw) return null;
+    const box = JSON.parse(raw);
+    if (!box || !Array.isArray(box.picks) || !box.picks.length) return null;
+    return box;
+  } catch (error) {
+    return null;
+  }
+}
+
 // One pool, one hour: open, high, low, close, volume and swap count.
 // A failed chunk throws, so no half candle is ever stored.
 async function poolCandle(meter, pool, fromBlock, toBlock) {
@@ -824,7 +840,8 @@ function candleNote(candle) {
     candle.swaps +
     " calls " +
     candle.calls +
-    (candle.cut ? " range cut" : "")
+    (candle.cut ? " range cut" : "") +
+    (candle.pick === "reused" ? " reused pick" : "")
   );
 }
 
@@ -873,11 +890,12 @@ async function candleRun(env) {
     return text;
   }
 
-  // The pick comes next. If the hunter's sources fail, one line says so and no
-  // row is written: a fixed list would go stale, a guessed list would be wrong.
+  // The pick comes next. A live pick is kept. When a source fails, the last good
+  // pick is used and the line says so: an outage must not leave a hole.
   let picks = [];
   let refused = [];
   let pickWhy = "";
+  let reusedAt = null;
   try {
     const found = await hunterPicks(meter);
     picks = found.picks;
@@ -886,9 +904,25 @@ async function candleRun(env) {
     pickWhy = error && error.message ? error.message : String(error);
   }
   if (pickWhy) {
-    const text = "candle pick " + hour + " rpc_failed: " + pickWhy;
+    const box = await lastPick(env);
+    if (!box) {
+      const text = "candle pick " + hour + " rpc_failed: " + pickWhy + " (no stored pick to reuse)";
+      await addNote(env, "buffy", text, "warn", "worker");
+      return text;
+    }
+    picks = box.picks;
+    reusedAt = String(box.at || "unknown");
+    const text = "candle pick " + hour + " reused the pick stored at " + reusedAt + ": " + pickWhy;
     await addNote(env, "buffy", text, "warn", "worker");
-    return text;
+    out.push(text);
+  } else if (picks.length) {
+    try {
+      await env.RELAY.put(PICK_KEY, JSON.stringify({ at: new Date().toISOString(), picks: picks }), {
+        expirationTtl: PICK_TTL,
+      });
+    } catch (error) {
+      /* a KV fault must not stop the candles */
+    }
   }
   if (!picks.length) {
     const text =
@@ -935,6 +969,8 @@ async function candleRun(env) {
       const candle = built.candle;
       candle.hour = hour;
       candle.ts = Date.now();
+      candle.pick = reusedAt === null ? "live" : "reused";
+      if (reusedAt !== null) candle.pickStoredAt = reusedAt;
       await env.RELAY.put(key, JSON.stringify(candle), { expirationTtl: CANDLE_TTL });
       const text = candleNote(candle);
       await addNote(env, "buffy", text, "info", "worker");

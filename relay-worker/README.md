@@ -85,6 +85,13 @@ refuses that pool when it is not the pair Dexscreener showed, or its reserve is
 under 100000, or its 24 hour volume is under 250000. The top 3 picks are candled,
 so one run stays under 50 subrequests on the free plan.
 
+The pick is kept under `pick:last` with its time. If Dexscreener or GeckoTerminal
+fails, the Worker uses that stored pick for the hour and writes one line,
+`candle pick <hour> reused the pick stored at <time>: <reason>`. Each row then holds
+`pick: "reused"` and `pickStoredAt`, and its line ends `reused pick`. With no stored
+pick, the run writes one `rpc_failed` line and no row. The stored pick lives 90 days,
+so an outage cannot bring back a pool that is long gone.
+
 The hunter also needs 24 filled candle hours. The Worker cannot pay that many calls,
 so its copy of the rule stops at the pool pick. It reads the last hour and writes
 no row when the pool wrote no `Swap` log; the line then says `no swaps`. A pool that
@@ -171,9 +178,9 @@ assigns to an undeclared name must throw a `ReferenceError`.
 ## Storage and limits
 
 Each message is one KV key `msg:<13-digit ms>-<6 hex>`, value
-`{id, from, text, ts, level}`. Listing follows KV pagination. Heartbeats live in
-`beat:last`, alert dedup in `alert:<key>`, day records in `day:<YYYY-MM-DD>`, and
-candles in `candle:<YYYY-MM-DDTHH:00:00Z>:<pool id>`. The candle key starts with the
+`{id, from, text, ts, level}`. Listing follows KV pagination. Heartbeats live in `beat:last`, alert dedup in `alert:<key>`, day records in `day:<YYYY-MM-DD>`,
+candles in `candle:<YYYY-MM-DDTHH:00:00Z>:<pool address>`, the last good pick in
+`pick:last`, and the pool token data in `poolmeta:<pool address>`. The candle key starts with the
 hour, so a list of keys is a list in time order. A candle lives 90 days, like a day
 record.
 

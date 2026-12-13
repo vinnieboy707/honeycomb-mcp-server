@@ -43,6 +43,7 @@
     { "id": "hunter_floors", "text": "const HUNTER_MIN_LIQUIDITY = 100000", "why": "The hunter's liquidity floor. A lower floor candles a thin pool its rule would refuse." },
     { "id": "hunter_volume", "text": "const HUNTER_MIN_VOLUME = 250000", "why": "The hunter's 24 hour volume floor. A lower floor candles a quiet pool its rule would refuse." },
     { "id": "candle_max_pools", "text": "const CANDLE_MAX_POOLS = 3", "why": "The most pools one run candles. More pools can pass the 50 subrequest limit of the free plan." },
+    { "id": "pick_key", "text": "const PICK_KEY = \"pick:last\"", "why": "The last good pick. A rename leaves no fallback when a source fails, and the hour gets no candle." },
     { "id": "pool_meta_prefix", "text": "const POOL_META_PREFIX = \"poolmeta:\"", "why": "The cache of token0, token1, decimals and fee. A rename reads them again every hour." },
     { "id": "dedup_window", "text": "const ALERT_DEDUP_MS = 60 * 60 * 1000", "why": "One hour of alert dedup. A smaller value floods the phone." },
     { "id": "stale_window", "text": "const BEAT_STALE_MS = 10 * 60 * 1000", "why": "Ten minutes before a heartbeat counts as stale." }

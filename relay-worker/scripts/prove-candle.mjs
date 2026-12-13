@@ -32,6 +32,7 @@ console.log = function () {};
 const first = await worker.scheduled({ cron: '7 * * * *' }, env, { waitUntil: (p) => p });
 console.log = realLog;
 console.log('RUN 1: ' + first);
+const pickAfterRun1 = kv.map.get('pick:last');
 
 const keys = [...kv.map.keys()].filter((k) => k.startsWith('candle:')).sort();
 for (const key of keys) console.log('KEY ' + key + '\nROW ' + kv.map.get(key));
@@ -54,3 +55,32 @@ for (const query of queries) {
 }
 const noToken = await worker.fetch(new Request(origin + '/candles'), env);
 console.log('GET /candles without a token -> ' + noToken.status + ' ' + (await noToken.text()));
+
+// The reuse path: a second KV holds only the pick the live run just stored, and
+// both pick sources are cut. The hour must still get its two rows.
+const kv2 = new MapKV();
+const storedPick = pickAfterRun1;
+if (!storedPick) console.log('REUSE RUN skipped: the live run stored no pick');
+if (storedPick) await kv2.put('pick:last', storedPick);
+const realFetch = globalThis.fetch;
+globalThis.fetch = async function (url, init) {
+  const host = new URL(String(url)).host;
+  if (host === 'api.dexscreener.com' || host === 'api.geckoterminal.com') throw new Error('simulated outage');
+  return realFetch(url, init);
+};
+if (storedPick) {
+  console.log = function () {};
+  const reuse = await worker.scheduled({ cron: '7 * * * *' }, { RELAY: kv2, RELAY_TOKEN: TOKEN }, { waitUntil: (p) => p });
+  console.log = realLog;
+  globalThis.fetch = realFetch;
+  console.log('REUSE PICK: ' + storedPick);
+  console.log('REUSE RUN: ' + reuse);
+  for (const key of [...kv2.map.keys()].filter((k) => k.startsWith('candle:')).sort()) {
+    console.log('REUSE ROW ' + kv2.map.get(key));
+  }
+  for (const key of [...kv2.map.keys()].filter((k) => k.startsWith('msg:')).sort()) {
+    console.log('REUSE NOTE ' + kv2.map.get(key));
+  }
+} else {
+  globalThis.fetch = realFetch;
+}
