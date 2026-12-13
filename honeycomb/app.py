@@ -50,6 +50,17 @@ class HoneycombApp:
         self.manifest_path = os.path.join(self.root, "config", "honeycomb_mcp_manifest.json")
         self.router = Router(self)
         self.mcp = McpServer(self)
+        # Filled by the entry point after it reads the env file. Names only —
+        # honeycomb.envfile never returns a value.
+        self.env_report = {
+            "loaded": None,
+            "path": None,
+            "candidates": [],
+            "keys_set": [],
+            "keys_kept": [],
+            "warnings": [],
+            "errors": [],
+        }
 
     # -- logging -------------------------------------------------------------
     @staticmethod
