@@ -18,6 +18,8 @@ from .drpc import (
     StatisticsClient,
     DrpcError,
     configuration as drpc_configuration,
+    overview as drpc_overview_sections,
+    presence as drpc_presence,
 )
 from .geodesic import GeodesicError, geodesic_calculator
 from .scanner import ScanError, scan_directory
@@ -159,6 +161,24 @@ TOOLS: List[Dict[str, Any]] = [
                        "description": "keys (default) or owner"},
             "owner_id": {"type": "string", "description": "Owner id; defaults to DRPC_NODECORE_OWNER_ID"},
         }),
+    },
+    {
+        "name": "drpc_overview",
+        "description": "All three dRPC APIs in one call: statistics, keys and NodeCore keys. A section with no credential is reported, not attempted. Three requests at most.",
+        "inputSchema": _schema({
+            "range": {"type": "string", "enum": ["hour", "day", "week", "month"],
+                      "description": "Statistics range (default day)"},
+        }),
+    },
+    {
+        "name": "drpc_prometheus",
+        "description": "Statistics API in Prometheus text form: line count and the drpc_client_ samples for the last 24 hours.",
+        "inputSchema": _schema({}),
+    },
+    {
+        "name": "honeycomb_env",
+        "description": "Which env file was loaded, its key names and its file mode, plus which dRPC credentials are present. Never returns a value.",
+        "inputSchema": _schema({}),
     },
 ]
 
@@ -338,6 +358,18 @@ class McpServer:
                 if action == "owner":
                     return self._text(client.owner(owner))
                 return self._text(client.keys(owner))
+            if name == "drpc_overview":
+                return self._text(drpc_overview_sections(args.get("range", "day")))
+            if name == "drpc_prometheus":
+                return self._text(StatisticsClient().prometheus())
+            if name == "honeycomb_env":
+                return self._text({
+                    "env_file": getattr(self.app, "env_report", None),
+                    "env_file_var": "HONEYCOMB_ENV_FILE",
+                    "drpc": drpc_configuration(),
+                    "present": drpc_presence(),
+                    "note": "variable names and booleans only; no value is returned",
+                })
             raise McpError(-32602, "unknown tool: {}".format(name))
         except McpError:
             raise
