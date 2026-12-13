@@ -15,6 +15,7 @@
     { "id": "notes", "path": "/notes", "why": "buffy reads new messages here, one page at a time." },
     { "id": "latest", "path": "/latest", "why": "The page reloads from here." },
     { "id": "stats", "path": "/stats", "why": "The daily ledger. It is the only day history." },
+    { "id": "candles", "path": "/candles", "why": "The hourly swap candles the 7 minute cron wrote. A reader needs no KV key." },
     { "id": "ai", "path": "/ai", "why": "The Ask AI box on the page." },
     { "id": "ai_models", "path": "/ai/models", "why": "The list a new client reads to pick a model id." },
     { "id": "embed", "path": "/embed", "why": "Vectors for search. The ingest path of Chronos expects this shape." }
@@ -33,6 +34,11 @@
     { "id": "pushed_field", "text": "pushed: r.pushed", "why": "The /alert answer says whether the phone push left. A silent change hides a lost alert." },
     { "id": "beat_key", "text": "beat:last", "why": "The watchdog reads this key. A rename makes every heartbeat invisible." },
     { "id": "day_prefix", "text": "day:", "why": "The ledger keys. A rename makes /stats empty." },
+    { "id": "candle_cron", "text": "const CANDLE_CRON = \"7 * * * *\"", "why": "The hourly candle trigger. A rename makes the handler treat the run as the watchdog." },
+    { "id": "candle_prefix", "text": "candle:", "why": "The candle keys. A rename makes /candles empty and the rerun write a second row." },
+    { "id": "swap_topic", "text": "0xc42079f94a6350d7e6235f29174924f928cc2ac818eb64fed8004e115fbcca67", "why": "topic0 of the Uniswap V3 Swap event, which Aerodrome Slipstream also emits. A wrong topic counts no swap." },
+    { "id": "pool_cbzec", "text": "0xe7030be388b8e247abe0c9fa876673e83fbcbd3c", "why": "The cbZEC/USDC Aerodrome Slipstream pool the hunter accepted on 2026-12-13. A wrong address candles the wrong pool." },
+    { "id": "pool_cbhype", "text": "0xd80f5c0c76818cc52f0056d51713facc12311bc2", "why": "The cbHYPE/USDC Aerodrome Slipstream pool the hunter accepted on 2026-12-13. A wrong address candles the wrong pool." },
     { "id": "dedup_window", "text": "const ALERT_DEDUP_MS = 60 * 60 * 1000", "why": "One hour of alert dedup. A smaller value floods the phone." },
     { "id": "stale_window", "text": "const BEAT_STALE_MS = 10 * 60 * 1000", "why": "Ten minutes before a heartbeat counts as stale." }
   ],
@@ -56,7 +62,7 @@
     "doc": "https://github.com/vinnieboy707/honeycomb-mcp-server/blob/main/relay-worker/wrangler.toml",
     "kv_binding": "RELAY",
     "ai_binding": "AI",
-    "crons": ["17 15 * * *", "*/5 * * * *"],
+    "crons": ["17 15 * * *", "*/5 * * * *", "7 * * * *"],
     "secret_name": "RELAY_TOKEN"
   }
 }

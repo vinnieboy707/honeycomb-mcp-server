@@ -16,8 +16,10 @@ binding = "AI"
 
 # 15:17 UTC every day: the read-only keeper check writes one message and one
 # day record. Every 5 minutes: the watchdog checks the keeper heartbeat.
+# Minute 7 of every hour: the swap candle of the last full hour, one row per pool.
+# The scheduled handler reads event.cron, so the three never run each other's work.
 [triggers]
-crons = ["17 15 * * *", "*/5 * * * *"]
+crons = ["17 15 * * *", "*/5 * * * *", "7 * * * *"]
 
 # The shared secret is not here. Set it with:
 #   npx wrangler secret put RELAY_TOKEN

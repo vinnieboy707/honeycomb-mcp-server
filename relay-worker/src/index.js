@@ -1,7 +1,9 @@
 // Honeycomb relay: a small message mailbox on Cloudflare Workers.
 // Two readers (Chenzo on the phone page, buffy from the cloud) share one KV namespace.
 // It also has Workers AI helpers (/ai, /embed), an alert channel (/alert, /heartbeat),
-// a 5 minute keeper watchdog and a daily read-only keeper check with a small ledger.
+// a 5 minute keeper watchdog, a daily read-only keeper check with a small ledger, and
+// an hourly swap candle for the two Base pools the hunter uses, so the clock runs
+// with no machine on.
 // It never reaches vdizzle, never signs anything, never reads a private key and
 // never sends a transaction.
 
@@ -29,6 +31,41 @@ const BEAT_STALE_MS = 10 * 60 * 1000;
 const ALERT_KEY_PREFIX = "alert:";
 const ALERT_DEDUP_MS = 60 * 60 * 1000;
 const DAY_KEY_PREFIX = "day:";
+
+// The hourly candle run. The two Base pools the hunter (honeycomb/hunt.py) accepted
+// on 2026-12-13T00:26Z: the deepest GeckoTerminal pool of each of its top movers,
+// where the token is the pool base. Both were read back on chain: token0 is USDC
+// (6 decimals) and token1 is the token (8 and 18 decimals), so the quote is token0
+// and the price is turned over. Aerodrome Slipstream pools emit the Uniswap V3 Swap
+// event, so one decode path fits both.
+const CANDLE_CRON = "7 * * * *";
+const CANDLE_PREFIX = "candle:";
+const SWAP_TOPIC = "0xc42079f94a6350d7e6235f29174924f928cc2ac818eb64fed8004e115fbcca67";
+const POOLS = [
+  {
+    id: "aero-slipstream-cbzec-usdc",
+    address: "0xe7030be388b8e247abe0c9fa876673e83fbcbd3c",
+    fee: 2000,
+    base: "cbZEC",
+    baseDecimals: 8,
+    quoteDecimals: 6,
+    quoteIsToken0: true,
+  },
+  {
+    id: "aero-slipstream-cbhype-usdc",
+    address: "0xd80f5c0c76818cc52f0056d51713facc12311bc2",
+    fee: 2000,
+    base: "cbHYPE",
+    baseDecimals: 18,
+    quoteDecimals: 6,
+    quoteIsToken0: true,
+  },
+];
+const HOUR_SECONDS = 3600;
+const BLOCK_SECONDS = 2; // the first guess only; the real rate is read from the chain
+const CANDLE_CHUNK_BLOCKS = 6000;
+const CANDLE_MAX_CHUNKS = 6; // 36000 blocks, about two hours. A wider window is cut, and the note says so.
+const CANDLE_TTL = 7776000; // 90 days, the same life as a day record
 
 // Balance guards, in wei. 200000000000000 = 0.0002 ETH.
 const OPERATOR_MIN_WEI = BigInt("200000000000000");
@@ -457,6 +494,272 @@ async function watchdog(env) {
   return "ok";
 }
 
+/* --------------------------------------------------------------- candles */
+
+// The candle run reads only. It asks for a block, then for the Swap events of the
+// last full hour. Every number below is computed from the log data, none is made up.
+
+function wordAt(data, index) {
+  const text = String(data || "");
+  const start = 2 + index * 64;
+  if (text.length < start + 64) return "";
+  return text.slice(start, start + 64);
+}
+
+// A 32 byte word as a signed number. amount0 and amount1 are int256.
+function signedWord(word) {
+  let v = BigInt("0x" + word);
+  if (v >= 1n << 255n) v = v - (1n << 256n);
+  return v < 0n ? -v : v;
+}
+
+// The quote per base with 6 decimals, from the pool price after a swap.
+// token1 per token0 (raw) = (sqrtPriceX96 / 2^96)^2, and the human price adds
+// 10^(decimals0 - decimals1). When the quote is token0 the human price is turned
+// over, so the square root moves to the other side of the division.
+function priceScaled(sqrtWord, pool) {
+  const s = BigInt("0x" + sqrtWord);
+  const scale = 10n ** BigInt(pool.baseDecimals + 6 - pool.quoteDecimals);
+  if (pool.quoteIsToken0) return ((1n << 192n) * scale) / (s * s);
+  return (s * s * scale) / (1n << 192n);
+}
+
+function round6(value) {
+  return Math.round(value * 1000000) / 1000000;
+}
+
+function isoHour(seconds) {
+  return new Date(seconds * 1000).toISOString().slice(0, 19) + "Z";
+}
+
+// Count one RPC call, so the note can say how many it took.
+async function rpcCounted(meter, method, params) {
+  meter.calls = meter.calls + 1;
+  return rpc(method, params);
+}
+
+// The block number near a time. The chain gives the block rate: Base is faster
+// than the first guess, so every fetched block corrects the step. If no block
+// lands within 2 seconds after four tries, it throws: a candle must never carry
+// the wrong hour.
+async function blockNear(targetTs, headNumber, headTs, meter) {
+  let guess = headNumber;
+  let rate = BLOCK_SECONDS;
+  let best = guess;
+  let bestDiff = Infinity;
+  for (let i = 0; i < 4; i = i + 1) {
+    const block = await rpcCounted(meter, "eth_getBlockByNumber", ["0x" + guess.toString(16), false]);
+    const ts = Number(BigInt(block.timestamp));
+    const diff = ts - targetTs;
+    if (Math.abs(diff) < bestDiff) {
+      best = guess;
+      bestDiff = Math.abs(diff);
+    }
+    if (bestDiff <= 2) return best;
+    if (guess !== headNumber) {
+      const span = Math.abs(headTs - ts);
+      const count = Math.abs(headNumber - guess);
+      if (span > 0 && count > 0) rate = span / count;
+    }
+    const step = Math.round(diff / rate);
+    if (step === 0) break;
+    const next = Math.max(0, Math.min(headNumber, guess - step));
+    if (next === guess) break;
+    guess = next;
+  }
+  if (bestDiff <= 2) return best;
+  throw new Error("no block within 2 seconds of " + isoHour(targetTs) + " (last guess " + best + ", " + bestDiff + " seconds off)");
+}
+
+// One pool, one hour: open, high, low, close, volume and swap count.
+// A failed chunk throws, so no half candle is ever stored.
+async function poolCandle(meter, pool, fromBlock, toBlock) {
+  let start = fromBlock;
+  let cut = false;
+  const chunks = Math.ceil((toBlock - fromBlock + 1) / CANDLE_CHUNK_BLOCKS);
+  if (chunks > CANDLE_MAX_CHUNKS) {
+    cut = true;
+    start = toBlock - CANDLE_MAX_CHUNKS * CANDLE_CHUNK_BLOCKS + 1;
+  }
+  const logs = [];
+  let calls = 0;
+  for (let s = Math.max(0, start); s <= toBlock; s = s + CANDLE_CHUNK_BLOCKS) {
+    const e = Math.min(s + CANDLE_CHUNK_BLOCKS - 1, toBlock);
+    const list = await rpcCounted(meter, "eth_getLogs", [
+      {
+        address: pool.address,
+        fromBlock: "0x" + s.toString(16),
+        toBlock: "0x" + e.toString(16),
+        topics: [SWAP_TOPIC],
+      },
+    ]);
+    calls = calls + 1;
+    const rows = Array.isArray(list) ? list : [];
+    for (let i = 0; i < rows.length; i = i + 1) logs.push(rows[i]);
+  }
+  logs.sort(function (a, b) {
+    const x = Number(BigInt((a && a.blockNumber) || "0x0"));
+    const y = Number(BigInt((b && b.blockNumber) || "0x0"));
+    if (x !== y) return x - y;
+    return Number(BigInt((a && a.logIndex) || "0x0")) - Number(BigInt((b && b.logIndex) || "0x0"));
+  });
+
+  let open = null;
+  let high = null;
+  let low = null;
+  let close = null;
+  let volume = 0n;
+  let swaps = 0;
+  let skipped = 0;
+  for (let i = 0; i < logs.length; i = i + 1) {
+    const data = String((logs[i] && logs[i].data) || "");
+    const w0 = wordAt(data, 0);
+    const w1 = wordAt(data, 1);
+    const w2 = wordAt(data, 2);
+    if (!w0 || !w1 || !w2) {
+      skipped = skipped + 1;
+      continue;
+    }
+    const price = Number(priceScaled(w2, pool)) / 1000000;
+    if (!Number.isFinite(price) || price <= 0) {
+      skipped = skipped + 1;
+      continue;
+    }
+    swaps = swaps + 1;
+    volume = volume + signedWord(pool.quoteIsToken0 ? w0 : w1);
+    if (open === null) open = price;
+    close = price;
+    if (high === null || price > high) high = price;
+    if (low === null || price < low) low = price;
+  }
+
+  return {
+    calls: calls,
+    cut: cut,
+    swaps: swaps,
+    skipped: skipped,
+    candle: {
+      pool: pool.id,
+      poolAddress: pool.address,
+      pair: pool.base + "/USDC",
+      fee: pool.fee,
+      unit: "USDC per " + pool.base,
+      fromBlock: Math.max(0, start),
+      toBlock: toBlock,
+      open: open === null ? null : round6(open),
+      high: high === null ? null : round6(high),
+      low: low === null ? null : round6(low),
+      close: close === null ? null : round6(close),
+      volume: round6(Number(volume) / 10 ** pool.quoteDecimals),
+      swaps: swaps,
+      skipped: skipped,
+      calls: calls,
+      cut: cut,
+    },
+  };
+}
+
+function candleNote(candle) {
+  return (
+    "candle " +
+    candle.pool +
+    " " +
+    candle.hour +
+    " close " +
+    (candle.close === null ? "none" : candle.close.toFixed(6)) +
+    " volume " +
+    candle.volume.toFixed(6) +
+    " swaps " +
+    candle.swaps +
+    " calls " +
+    candle.calls +
+    (candle.cut ? " range cut" : "")
+  );
+}
+
+// Runs at minute 7. One row per hour and per pool, one line per pool.
+// A key that is already there is not written again, so a rerun adds nothing.
+async function candleRun(env) {
+  const meter = { calls: 0 };
+  const out = [];
+
+  // The chain is the clock. The candle is the last full hour.
+  let head = null;
+  let why = "";
+  try {
+    head = await rpcCounted(meter, "eth_getBlockByNumber", ["latest", false]);
+  } catch (error) {
+    why = error && error.message ? error.message : String(error);
+  }
+
+  let hourSec;
+  let fromBlock = 0;
+  let toBlock = 0;
+  if (head) {
+    const headNumber = Number(BigInt(head.number));
+    const headTs = Number(BigInt(head.timestamp));
+    const end = Math.floor(headTs / HOUR_SECONDS) * HOUR_SECONDS;
+    hourSec = end - HOUR_SECONDS;
+    try {
+      toBlock = await blockNear(end - 1, headNumber, headTs, meter);
+      fromBlock = await blockNear(hourSec, headNumber, headTs, meter);
+      if (toBlock < fromBlock) throw new Error("the hour gave an empty block range");
+    } catch (error) {
+      why = error && error.message ? error.message : String(error);
+      head = null;
+    }
+  }
+  if (!head) {
+    const nowSec = Math.floor(Date.now() / 1000);
+    hourSec = Math.floor(nowSec / HOUR_SECONDS) * HOUR_SECONDS - HOUR_SECONDS;
+  }
+  const hour = isoHour(hourSec);
+
+  for (let i = 0; i < POOLS.length; i = i + 1) {
+    const pool = POOLS[i];
+    const key = CANDLE_PREFIX + hour + ":" + pool.id;
+
+    // Read first. A key that is there is a fact already written for this hour.
+    let seen = "";
+    try {
+      seen = (await env.RELAY.get(key)) || "";
+    } catch (error) {
+      const text = "candle " + pool.id + " " + hour + " store_failed: " + (error && error.message ? error.message : error);
+      await addNote(env, "buffy", text, "warn", "worker");
+      out.push(text);
+      continue;
+    }
+    if (seen) {
+      out.push("candle " + pool.id + " " + hour + " already stored");
+      continue;
+    }
+
+    if (!head) {
+      const text = "candle " + pool.id + " " + hour + " rpc_failed: " + why;
+      await addNote(env, "buffy", text, "warn", "worker");
+      out.push(text);
+      continue;
+    }
+
+    try {
+      const built = await poolCandle(meter, pool, fromBlock, toBlock);
+      const candle = built.candle;
+      candle.hour = hour;
+      candle.ts = Date.now();
+      await env.RELAY.put(key, JSON.stringify(candle), { expirationTtl: CANDLE_TTL });
+      const text = candleNote(candle);
+      await addNote(env, "buffy", text, "info", "worker");
+      out.push(text);
+    } catch (error) {
+      const text =
+        "candle " + pool.id + " " + hour + " rpc_failed: " + (error && error.message ? error.message : String(error));
+      await addNote(env, "buffy", text, "warn", "worker");
+      out.push(text);
+    }
+  }
+  return out.join(" | ");
+}
+
 /* ----------------------------------------------------------------- page */
 
 function page(token) {
@@ -658,6 +961,41 @@ async function route(req, env) {
       return json({ ok: true, days: records.length, records: records });
     }
 
+    // The hourly candles. A read of what the 7 minute cron wrote, no KV access needed.
+    if (path === "/candles" && req.method === "GET") {
+      if (await tokenOk(req, env, true) !== true) return json({ ok: false, error: "bad or missing token" }, 401);
+      const pool = (url.searchParams.get("pool") || "").trim();
+      const from = (url.searchParams.get("from") || "").trim();
+      const to = (url.searchParams.get("to") || "").trim();
+      const hourOk = function (s) {
+        return /^\d{4}-\d{2}-\d{2}(T\d{2}(:\d{2}(:\d{2})?)?Z?)?$/.test(s);
+      };
+      if (from && !hourOk(from)) return json({ ok: false, error: "from must be an hour like 2026-12-12T07:00:00Z" }, 400);
+      if (to && !hourOk(to)) return json({ ok: false, error: "to must be an hour like 2026-12-12T08:00:00Z" }, 400);
+      const names = await listKeys(env, CANDLE_PREFIX);
+      const rows = [];
+      for (let i = 0; i < names.length; i = i + 1) {
+        const hour = names[i].slice(CANDLE_PREFIX.length, CANDLE_PREFIX.length + 20);
+        if (from && hour < from) continue;
+        if (to && hour > to) continue;
+        const raw = await env.RELAY.get(names[i]);
+        if (!raw) continue;
+        let rec;
+        try {
+          rec = JSON.parse(raw);
+        } catch (e) {
+          continue; /* skip a damaged row */
+        }
+        if (pool) {
+          const want = pool.toLowerCase();
+          const hit = String(rec.pool || "").toLowerCase() === want || String(rec.poolAddress || "").toLowerCase() === want;
+          if (!hit) continue;
+        }
+        rows.push(rec);
+      }
+      return json({ ok: true, count: rows.length, candles: rows });
+    }
+
     if (path === "/ai/models" && req.method === "GET") {
       if (await tokenOk(req, env, true) !== true) return json({ ok: false, error: "bad or missing token" }, 401);
       return json({
@@ -714,7 +1052,7 @@ async function route(req, env) {
       }
     }
 
-    const known = ["/", "/note", "/reply", "/alert", "/heartbeat", "/notes", "/latest", "/stats", "/health", "/ai", "/ai/models", "/embed"];
+    const known = ["/", "/note", "/reply", "/alert", "/heartbeat", "/notes", "/latest", "/stats", "/candles", "/health", "/ai", "/ai/models", "/embed"];
     if (known.indexOf(path) >= 0) return json({ ok: false, error: "method not allowed" }, 405);
     return json({ ok: false, error: "not found" }, 404);
 }
@@ -748,11 +1086,15 @@ export default {
     return res;
   },
 
-  // Two crons share this handler. The daily one reads the chain; the other watches
-  // the heartbeat. Both only read and write KV. Nothing here signs or sends.
+  // Three crons share this handler, told apart by event.cron. The daily one reads the
+  // chain and the balances, the hourly one writes the swap candles, the 5 minute one
+  // watches the heartbeat. All three only read and write KV. Nothing here signs or sends.
   async scheduled(event, env, ctx) {
     const cron = event && event.cron ? String(event.cron) : WATCH_CRON;
-    const work = cron === DAILY_CRON ? keeperCheck(env) : watchdog(env);
+    let work;
+    if (cron === DAILY_CRON) work = keeperCheck(env);
+    else if (cron === CANDLE_CRON) work = candleRun(env);
+    else work = watchdog(env);
     if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(work);
     await work;
     return work;

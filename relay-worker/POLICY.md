@@ -43,7 +43,10 @@ R8. Documentation is part of the product. A route with no README line is an
 undocumented route. A word with two meanings gets a row in `GLOSSARY.md`. (X.10.1)
 
 R9. Money is not guessed. The ledger counts liquidations and debt assets. It prints
-no USD number, because a price needs token decimals and an oracle. (I.1.3, V.5.3)
+no USD value, because a value needs token decimals and an oracle. The hourly candle
+prints a price computed from the pool's own `sqrtPriceX96` and the two known decimals
+on each pool (USDC 6, the hunted token 8 or 18). It is a pool ratio, not an oracle
+quote. (I.1.3, V.5.3)
 
 R10. The relay fails open for the mailbox and closed for the money. If Supabase is
 down, KV keeps working. If the token is wrong, nothing is written. (VII.7.3)
@@ -66,7 +69,7 @@ small. (X.10.1, VIII.8.1)
 | R6 | this file and the commit rule | a frozen fact changes with no reason |
 | R7 | the three test scripts, run before `npx wrangler deploy` | a check is red |
 | R8 | `test/regression.test.mjs`, check `docs:*` | the README lost a route |
-| R9 | review of `src/index.js` | a USD number is invented |
+| R9 | review of `src/index.js`, plus the known-price check in `test/fake-kv.test.mjs` | a USD number is invented, or the candle price stops matching the square root it reads |
 | R10 | `src/index.js` (`env.AI` and RPC guards), review | a missing binding or RPC stops the mailbox |
 | R11 | `test/regression.test.mjs`, checks `rule:*` | a rule in this file has no row in `relay_policy_rules`, or a row has no rule here |
 

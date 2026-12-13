@@ -25,6 +25,10 @@ the rules and the checks that hold them.
   is 1 to 30, default 7. Each
   record has the block, the keeper log count, both balances, the nonce, the gas
   price, the liquidation count of this operator, and how many scan chunks failed.
+- `GET /candles?pool=&from=&to=` - the hourly swap candles, oldest first. `pool` is
+  a pool id such as `aero-slipstream-cbzec-usdc` or a pool address. `from` and `to` are
+  hours such as `2026-12-12T07:00:00Z`. A bad token is `401`. A bad `from` or `to`
+  is `400` with the shape to send.
 - `GET /?token=...` - the phone page, title "Honeycomb relay". It has a note box, an
   "Ask AI" box, red alerts and a title that changes to `(!)` when an alert is there.
 - `POST /ai` body `{prompt, model?, system?}` - asks a Workers AI model. Default
@@ -57,7 +61,8 @@ message as `device`, and on the heartbeat. A name with a space or a symbol becom
 
 ## Cron jobs
 
-`[triggers] crons = ["17 15 * * *", "*/5 * * * *"]`.
+`[triggers] crons = ["17 15 * * *", "*/5 * * * *", "7 * * * *"]`. The scheduled
+handler reads `event.cron`, so each run does only its own work.
 
 The 15:17 UTC run reads Base through `https://base-rpc.publicnode.com` and, if that
 fails, `https://mainnet.base.org`: the block number, the logs on
@@ -67,6 +72,35 @@ operator's `LiquidationCall` events on the Aave V3 Pool
 `0xA238Dd80C259a72e81d7e4664a9801593F98d1c5` over about one day. It writes one
 `buffy` message and one `day:` record. If a core call fails, it writes a message that
 names the call.
+
+The 7 minute run (minute 7 of every hour) writes one swap candle per pool for the
+last full hour, from the `Swap` events of the two Base pools the hunter uses. The
+hunter (`honeycomb/hunt.py`) takes the top USDC pairs from Dexscreener, keeps the
+deepest GeckoTerminal pool where its token is the base, and needs 24 filled hours.
+At 2026-12-13T00:26Z it accepted these two Aerodrome Slipstream pools:
+`0xe7030be388b8e247abe0c9fa876673e83fbcbd3c` (cbZEC/USDC) and
+`0xd80f5c0c76818cc52f0056d51713facc12311bc2` (cbHYPE/USDC). Both were read back on
+chain: token0 is USDC (6 decimals) and token1 is the token (8 and 18 decimals), so
+the quote is token0 and the price is turned over. Aerodrome Slipstream emits the
+same `Swap` event as Uniswap V3. The hunter picks its pool at run time, so a new
+pick needs a change to `POOLS` in `src/index.js` and a line here.
+
+The block range comes from the time window: the chain timestamp gives the hour, and
+a 2 second block step gives the block near each edge. Each row holds open, high,
+low, close in USDC per token, the summed USDC volume, the swap count and the number
+of calls it took. The price is computed from the pool's own `sqrtPriceX96` and the
+two known decimals. It is a pool ratio, not an oracle quote. One line per pool goes
+to the mailbox. A failed read writes `candle <pool> <hour> rpc_failed: <reason>` and
+stores no row, so there is never a half candle. A run for an hour that already has
+a row writes nothing, so a rerun cannot add a second row with other numbers.
+
+Chunks are 6000 blocks, at most 6 per run, so 36000 blocks are read. A wider window
+is cut to the newest 6 chunks and the note says `range cut`. The block rate is read
+from the chain, not assumed: Base makes about five blocks a second today, so an hour
+is about 18000 blocks, three chunks per pool. A run normally costs about 15 calls:
+one head block, up to eight block lookups, then the chunks. If no block lands within
+2 seconds of an hour edge after four tries, the run writes `rpc_failed` and stores
+no row, so a candle never carries the wrong hour.
 
 The 5 minute run reads `beat:last`. If the last heartbeat is older than 10 minutes, or
 missing, it writes an `alert` message. It does not repeat the same alert inside an
@@ -128,7 +162,10 @@ assigns to an undeclared name must throw a `ReferenceError`.
 
 Each message is one KV key `msg:<13-digit ms>-<6 hex>`, value
 `{id, from, text, ts, level}`. Listing follows KV pagination. Heartbeats live in
-`beat:last`, alert dedup in `alert:<key>`, day records in `day:<YYYY-MM-DD>`.
+`beat:last`, alert dedup in `alert:<key>`, day records in `day:<YYYY-MM-DD>`, and
+candles in `candle:<YYYY-MM-DDTHH:00:00Z>:<pool id>`. The candle key starts with the
+hour, so a list of keys is a list in time order. A candle lives 90 days, like a day
+record.
 
 The free plan gives 100,000 KV reads and 1,000 writes per day. The watchdog adds 288
 reads per day. The daily scan reads about 22 block ranges and writes one record. A

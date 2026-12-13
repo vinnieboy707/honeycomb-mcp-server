@@ -19,6 +19,15 @@ const OPERATOR = '0x7e0E77002DDb8482707086F9e3d97c8F9cd1350f';
 const KEEPER_LOGS = '0xb157626af1afc4438222895540fad665d97c807d';
 const AAVE_POOL = '0xA238Dd80C259a72e81d7e4664a9801593F98d1c5';
 const LIQ_TOPIC = '0xe413a321e8681d831f4dbccbca790d2952b56f977908e45be37335533e005286';
+const POOL_CBZEC = '0xe7030be388b8e247abe0c9fa876673e83fbcbd3c';
+const POOL_CBHYPE = '0xd80f5c0c76818cc52f0056d51713facc12311bc2';
+const CANDLE_ZEC = 'aero-slipstream-cbzec-usdc';
+const CANDLE_HYPE = 'aero-slipstream-cbhype-usdc';
+const SWAP_TOPIC = '0xc42079f94a6350d7e6235f29174924f928cc2ac818eb64fed8004e115fbcca67';
+const HEAD_BLOCK = 4096;
+const HEAD_TS = 1765500000; // seconds, close to the frozen clock below
+const SWAP_BLOCK = 2000; // inside the hour window the fake gives
+const blockTs = (n) => HEAD_TS + (n - HEAD_BLOCK) * 2;
 
 class FakeKV {
   constructor(pageSize = 3) {
@@ -379,6 +388,35 @@ const liqLog = (liquidator) => ({
   data: '0x' + word('1') + word('2') + addrWord(liquidator) + word('1'),
 });
 
+// Two known swap prices per pool, so the candle can be checked against a real number.
+// The quote is token0, so USDC per token = 2^192 * 10^(base - quote + 6) / sqrtPriceX96^2.
+const isqrt = (n) => {
+  if (n < 2n) return n;
+  let x = n;
+  let y = (x + 1n) / 2n;
+  while (y < x) {
+    x = y;
+    y = (x + n / x) / 2n;
+  }
+  return x;
+};
+const sqrtInverted = (price6, baseDecimals, quoteDecimals) =>
+  isqrt(((1n << 192n) * 10n ** BigInt(baseDecimals + 6 - quoteDecimals)) / price6);
+const SQRT_ZEC_A = sqrtInverted(700n * 1000000n, 8, 6); // 700.000000 USDC per cbZEC
+const SQRT_ZEC_B = sqrtInverted(710n * 1000000n, 8, 6); // 710.000000
+const SQRT_HYPE_A = sqrtInverted(60n * 1000000n, 18, 6); // 60.000000 USDC per cbHYPE
+const SQRT_HYPE_B = sqrtInverted(61n * 1000000n, 18, 6); // 61.000000
+const wordOf = (v) => {
+  const x = v < 0n ? v + (1n << 256n) : v;
+  return x.toString(16).padStart(64, '0');
+};
+const swapLog = (logIndex, amount0, amount1, sqrtPriceX96, poolAddress) => ({
+  blockNumber: '0x' + SWAP_BLOCK.toString(16),
+  logIndex: '0x' + logIndex.toString(16),
+  topics: [SWAP_TOPIC, addrWord(poolAddress), addrWord(poolAddress)],
+  data: '0x' + wordOf(amount0) + wordOf(amount1) + wordOf(sqrtPriceX96) + wordOf(0n) + wordOf(0n),
+});
+
 let rpcMode = 'ok';
 const rpcCalls = [];
 let ntfyMode = 'ok';
@@ -403,13 +441,33 @@ globalThis.fetch = async function (url, init) {
       headers: { 'content-type': 'application/json' },
     });
   if (body.method === 'eth_blockNumber') return ok('0x1000');
+  if (body.method === 'eth_getBlockByNumber') {
+    const tag = String(body.params[0]);
+    const num = tag === 'latest' ? HEAD_BLOCK : Number(BigInt(tag));
+    if (rpcMode === 'block-fail') return fail('block read failed');
+    return ok({ number: '0x' + num.toString(16), timestamp: '0x' + blockTs(num).toString(16) });
+  }
   if (body.method === 'eth_getLogs') {
     const filter = body.params[0];
     if (String(filter.address).toLowerCase() === KEEPER_LOGS) {
       if (rpcMode === 'logs-fail') return fail('query timeout');
       return ok([{ blockNumber: '0xfff' }, { blockNumber: '0xffe' }]);
     }
-    if (String(filter.address).toLowerCase() !== AAVE_POOL.toLowerCase()) return fail('unknown address ' + filter.address);
+    const addr = String(filter.address).toLowerCase();
+    if (addr === POOL_CBZEC.toLowerCase() || addr === POOL_CBHYPE.toLowerCase()) {
+      if (rpcMode === 'pool-fail') return fail('pool query failed');
+      const from = Number(BigInt(filter.fromBlock));
+      const to = Number(BigInt(filter.toBlock));
+      if (SWAP_BLOCK < from || SWAP_BLOCK > to) return ok([]);
+      const zec = addr === POOL_CBZEC.toLowerCase();
+      const [a, b] = zec ? [SQRT_ZEC_A, SQRT_ZEC_B] : [SQRT_HYPE_A, SQRT_HYPE_B];
+      const [x, y] = zec ? [1000000000n, 2000000000n] : [750000000n, 750000000n];
+      return ok([
+        { ...swapLog(0, -x, 0n, a, filter.address), address: filter.address },
+        { ...swapLog(1, y, 0n, b, filter.address), address: filter.address },
+      ]);
+    }
+    if (addr !== AAVE_POOL.toLowerCase()) return fail('unknown address ' + filter.address);
     if (filter.fromBlock !== '0x0') return ok([]);
     return ok([liqLog(OPERATOR), liqLog('0x00000000000000000000000000000000000000ff')]);
   }
@@ -598,6 +656,106 @@ console.log = realLog;
 const parsed = logs.map(function (l) { try { return JSON.parse(l); } catch (e) { return null; } }).filter(Boolean);
 check('each request writes one JSON line', parsed.length === 1 && parsed[0].route === '/health' && parsed[0].status === 200 && typeof parsed[0].ms === 'number', JSON.stringify(logs));
 check('the log line holds no token', !JSON.stringify(parsed).includes(TOKEN), JSON.stringify(parsed));
+
+/* ---------------------------------------------------------- candle cron */
+
+const candleKeys = () => [...kv.map.keys()].filter((k) => k.startsWith('candle:'));
+const HOUR = new Date((Math.floor(HEAD_TS / 3600) * 3600 - 3600) * 1000).toISOString().slice(0, 19) + 'Z';
+
+// 31. the hourly run does not touch the keeper or the watchdog work
+rpcMode = 'ok';
+check('no candle is written by the daily or the watchdog cron', candleKeys().length === 0, JSON.stringify(candleKeys()));
+
+// 32. a failed pool read writes rpc_failed and no candle
+rpcMode = 'pool-fail';
+const failBefore = countKeys();
+const failRun = await runCron('7 * * * *');
+const failNotes = (await call('/latest?token=' + TOKEN)).body.messages.filter((m) => m.text.startsWith('candle '));
+check(
+  'a failed pool read writes one rpc_failed note per pool',
+  failNotes.length === 2 && failNotes.every((m) => m.text.includes('rpc_failed') && m.text.includes(HOUR)),
+  JSON.stringify(failNotes.map((m) => m.text))
+);
+check('a failed pool read writes no candle', candleKeys().length === 0, JSON.stringify(candleKeys()));
+check('a failed pool read still answers with both lines', typeof failRun === 'string' && failRun.split(' | ').length === 2, String(failRun));
+check('the failure notes are warn, not info', failNotes.every((m) => m.level === 'warn'), JSON.stringify(failNotes.map((m) => m.level)));
+check('a failed pool read adds two notes', countKeys() === failBefore + 2, 'keys ' + failBefore + ' -> ' + countKeys());
+
+// 33. the good run writes two candles and the matching notes
+rpcMode = 'ok';
+const goodBefore = countKeys();
+await runCron('7 * * * *');
+const keys = candleKeys().sort();
+check(
+  'the hourly run writes one candle per pool',
+  keys.length === 2 && keys[0] === 'candle:' + HOUR + ':' + CANDLE_HYPE && keys[1] === 'candle:' + HOUR + ':' + CANDLE_ZEC,
+  JSON.stringify(keys)
+);
+const candle = JSON.parse(kv.map.get('candle:' + HOUR + ':' + CANDLE_ZEC));
+check(
+  'the candle holds open, high, low, close, volume and swaps',
+  candle.open !== null && candle.high !== null && candle.low !== null && candle.close !== null && typeof candle.volume === 'number' && candle.swaps === 2,
+  JSON.stringify(candle)
+);
+check(
+  'the close is 710 USDC per cbZEC, computed from the square root',
+  Math.abs(candle.close - 710) < 0.05 && Math.abs(candle.open - 700) < 0.05,
+  JSON.stringify({ open: candle.open, close: candle.close })
+);
+check(
+  'the candle is in the right direction and the high and low are right',
+  candle.open > 600 && candle.open < 800 && candle.high === candle.close && candle.low === candle.open,
+  JSON.stringify({ open: candle.open, high: candle.high, low: candle.low })
+);
+check('the volume is the USDC side summed', candle.volume === 3000, String(candle.volume));
+check(
+  'the candle keeps its pool, hour, fee and block range',
+  candle.pool === CANDLE_ZEC && candle.hour === HOUR && candle.fee === 2000 && candle.fromBlock <= SWAP_BLOCK && candle.toBlock >= SWAP_BLOCK && candle.cut === false,
+  JSON.stringify(candle)
+);
+const candleNotes = (await call('/latest?token=' + TOKEN)).body.messages.filter((m) => m.text.startsWith('candle ') && m.text.includes(HOUR) && !m.text.includes('rpc_failed'));
+check('the hourly run writes one summary note per pool', candleNotes.length === 2, JSON.stringify(candleNotes.map((m) => m.text)));
+check(
+  'the note is one line with pool, hour, close, volume, swaps and calls',
+  candleNotes.some((m) => m.text === 'candle ' + CANDLE_ZEC + ' ' + HOUR + ' close ' + candle.close.toFixed(6) + ' volume 3000.000000 swaps 2 calls ' + candle.calls) &&
+    candleNotes.every((m) => m.text.indexOf('\n') < 0),
+  JSON.stringify(candleNotes.map((m) => m.text))
+);
+check('the hour is the last full hour', /^\d{4}-\d{2}-\d{2}T\d{2}:00:00Z$/.test(HOUR), HOUR);
+check('the good run adds two candles and two notes', countKeys() === goodBefore + 2 && candleKeys().length === 2, 'notes ' + goodBefore + ' -> ' + countKeys());
+
+// 34. a rerun for the same hour writes nothing
+const rerunBefore = countKeys();
+await runCron('7 * * * *');
+check('a rerun for the same hour adds no key and no note', countKeys() === rerunBefore, 'keys ' + rerunBefore + ' -> ' + countKeys());
+check('a rerun keeps the same candle value', JSON.parse(kv.map.get('candle:' + HOUR + ':' + CANDLE_ZEC)).close === candle.close, 'close changed');
+
+// 35. /candles reads what the cron wrote
+const noTokenCandles = await call('/candles');
+check('GET /candles without a token is 401', noTokenCandles.status === 401, String(noTokenCandles.status));
+const wrongCandles = await call('/candles?token=nope');
+check('GET /candles with a wrong token is 401', wrongCandles.status === 401, String(wrongCandles.status));
+const allCandles = await call('/candles?token=' + TOKEN);
+check(
+  'GET /candles returns both rows, oldest first',
+  allCandles.status === 200 && allCandles.body.count === 2 && allCandles.body.candles[0].hour === HOUR && allCandles.body.candles[1].hour === HOUR,
+  JSON.stringify(allCandles.body).slice(0, 200)
+);
+const onePool = await call('/candles?pool=' + CANDLE_HYPE + '&token=' + TOKEN);
+check('GET /candles filters by pool', onePool.body.count === 1 && onePool.body.candles[0].pool === CANDLE_HYPE, JSON.stringify(onePool.body).slice(0, 200));
+const byAddress = await call('/candles?pool=' + POOL_CBZEC + '&token=' + TOKEN);
+check('GET /candles filters by pool address', byAddress.body.count === 1 && byAddress.body.candles[0].pool === CANDLE_ZEC, JSON.stringify(byAddress.body).slice(0, 200));
+const inRange = await call('/candles?from=' + HOUR + '&to=' + HOUR + '&token=' + TOKEN);
+check('GET /candles filters by hour range', inRange.body.count === 2, String(inRange.body.count));
+const outOfRange = await call('/candles?from=2030-01-01T00:00:00Z&token=' + TOKEN);
+check('GET /candles returns nothing outside the range', outOfRange.body.count === 0, String(outOfRange.body.count));
+const badFromCandle = await call('/candles?from=yesterday&token=' + TOKEN);
+check(
+  'GET /candles rejects a bad from',
+  badFromCandle.status === 400 && String(badFromCandle.body.error).includes('from must be an hour'),
+  JSON.stringify(badFromCandle.body)
+);
+check('GET /candles hides the token in every answer', !JSON.stringify([allCandles.body, onePool.body, badFromCandle.body]).includes(TOKEN), 'token leaked');
 
 console.log('');
 if (failures) {
