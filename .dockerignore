@@ -1,0 +1,13 @@
+# Keep credentials and local state out of the image.
+.env
+honeycomb.env
+*.env
+vault_store.db
+vault_store.db-wal
+vault_store.db-shm
+data/
+.git/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
