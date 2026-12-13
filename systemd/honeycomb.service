@@ -14,6 +14,12 @@
 ;
 ; Lingering must be enabled so it starts at boot without a login shell:
 ;   sudo loginctl enable-linger jeffrey
+;
+; Credentials: the four dRPC tokens live in ~/.config/honeycomb/honeycomb.env
+; (mode 0600, created by install.sh, read by this unit and also by the server's
+; own env-file loader). The leading "-" means the unit still starts when the
+; file is missing; the server then reports the tokens as missing instead of
+; failing. Put no secret in this unit file: it is world-readable.
 
 [Unit]
 Description=Honeycomb Cloud MCP Cluster Server v22.0.0-real-execution
@@ -26,6 +32,9 @@ StartLimitBurst=5
 [Service]
 Type=simple
 WorkingDirectory=%h/honeycomb_mcp_server
+# tokens first, so the plain Environment= lines below still win for their names
+EnvironmentFile=-%h/.config/honeycomb/honeycomb.env
+Environment=HONEYCOMB_ENV_FILE=%h/.config/honeycomb/honeycomb.env
 Environment=PYTHONUNBUFFERED=1
 Environment=PYTHONIOENCODING=utf-8
 Environment=HONEYCOMB_VAULT=%h/honeycomb_mcp_server/vault_store.db
