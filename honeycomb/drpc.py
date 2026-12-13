@@ -359,6 +359,67 @@ def clients() -> Dict[str, Any]:
     }
 
 
+def presence() -> Dict[str, bool]:
+    """Which credentials exist right now. Booleans only, never values."""
+    return {
+        "statistics": bool(token_from_env(ENV_STATISTICS)),
+        "keys": bool(token_from_env(ENV_KEYS)),
+        "nodecore": bool(token_from_env(ENV_NODECORE)),
+        "owner_id": bool(token_from_env(ENV_OWNER)),
+    }
+
+
+def overview(
+    range_: str = "day",
+    statistics: Optional[StatisticsClient] = None,
+    keys: Optional[KeysClient] = None,
+    nodecore: Optional[NodeCoreClient] = None,
+) -> Dict[str, Any]:
+    """All three APIs in one call. Each section fails alone, never the whole.
+
+    Three requests at most, inside the 10 requests per minute budget. A client
+    with no credential is reported, not attempted.
+    """
+    stats = statistics or StatisticsClient()
+    keys_client = keys or KeysClient()
+    node_client = nodecore or NodeCoreClient()
+    sections: Dict[str, Any] = {}
+    errors: Dict[str, Any] = {}
+    attempted = 0
+
+    plan = (
+        ("statistics", stats, lambda: stats.summary(range_)),
+        ("keys", keys_client, keys_client.list_keys),
+        ("nodecore", node_client, node_client.keys),
+    )
+    for name, client, call in plan:
+        if not client.configured:
+            errors[name] = {"error": "NOT CONFIGURED: {} is not set".format(client.token_env),
+                            "error_type": "DrpcConfigError"}
+            continue
+        attempted += 1
+        try:
+            sections[name] = call()
+        except DrpcError as exc:
+            errors[name] = {"error": str(exc), "error_type": type(exc).__name__}
+
+    owners = len(sections) + len(errors)
+    return {
+        "api": "overview",
+        "range": (range_ or "day").strip().lower(),
+        "ok": not errors,
+        "sections": sections,
+        "errors": errors,
+        "requests_attempted": attempted,
+        "sections_ok": len(sections),
+        "sections_total": owners,
+        "rate_limit_per_minute": RATE_LIMIT_PER_MINUTE,
+        "credentials": presence(),
+        "mode": "read-only: no key creation, no spend, no stats upload",
+        "fetched_at": _iso_now(),
+    }
+
+
 def configuration() -> Dict[str, Any]:
     """Which clients have what they need. Reports presence, never values."""
     stats, keys, nodecore = StatisticsClient(), KeysClient(), NodeCoreClient()
@@ -370,6 +431,7 @@ def configuration() -> Dict[str, Any]:
         "nodecore": {"token_env": ENV_NODECORE, "token_set": nodecore.configured,
                      "owner_id_env": ENV_OWNER, "owner_id_set": bool(nodecore.owner_id),
                      "endpoint": NODECORE_BASE_URL + NODECORE_KEYS_PATH.format("<owner_id>")},
+        "configured": presence(),
         "rate_limit_per_minute": RATE_LIMIT_PER_MINUTE,
         "mode": "read-only: no key creation, no spend, no stats upload",
     }
