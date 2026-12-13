@@ -896,6 +896,8 @@ async function candleRun(env) {
   let refused = [];
   let pickWhy = "";
   let reusedAt = null;
+  // Pools the live pick missed, taken from the stored pick. They still get a row.
+  const extra = [];
   try {
     const found = await hunterPicks(meter);
     picks = found.picks;
@@ -935,6 +937,19 @@ async function candleRun(env) {
         " pools)";
       await addNote(env, "buffy", text, "warn", "worker");
       out.push(text);
+      // The live pick missed a pool the stored pick has. That pool gets its row for
+      // this hour from the stored pick, so the series has no hole for its token.
+      const have = new Set(
+        picks.map(function (p) {
+          return String((p && p.address) || "").toLowerCase();
+        })
+      );
+      for (let i = 0; i < box.picks.length; i = i + 1) {
+        const old = box.picks[i];
+        const key = String((old && old.address) || "").toLowerCase();
+        if (!key || have.has(key)) continue;
+        extra.push({ pick: old, storedAt: keptAt });
+      }
     } else {
       try {
         await env.RELAY.put(PICK_KEY, JSON.stringify({ at: new Date().toISOString(), picks: picks }), {
@@ -955,8 +970,13 @@ async function candleRun(env) {
     return text;
   }
 
-  for (let i = 0; i < picks.length; i = i + 1) {
-    const pick = picks[i];
+  // Live picks come first, then the stored pools the live pick missed.
+  const jobs = [];
+  for (let i = 0; i < picks.length; i = i + 1) jobs.push({ pick: picks[i], storedAt: reusedAt });
+  for (let i = 0; i < extra.length; i = i + 1) jobs.push(extra[i]);
+  for (let i = 0; i < jobs.length; i = i + 1) {
+    const pick = jobs[i].pick;
+    const storedAt = jobs[i].storedAt;
     const label = pick.symbol + "/USDC " + pick.address;
     const key = CANDLE_PREFIX + hour + ":" + pick.address;
 
@@ -990,8 +1010,8 @@ async function candleRun(env) {
       const candle = built.candle;
       candle.hour = hour;
       candle.ts = Date.now();
-      candle.pick = reusedAt === null ? "live" : "reused";
-      if (reusedAt !== null) candle.pickStoredAt = reusedAt;
+      candle.pick = storedAt === null ? "live" : "reused";
+      if (storedAt !== null) candle.pickStoredAt = storedAt;
       await env.RELAY.put(key, JSON.stringify(candle), { expirationTtl: CANDLE_TTL });
       const text = candleNote(candle);
       await addNote(env, "buffy", text, "info", "worker");

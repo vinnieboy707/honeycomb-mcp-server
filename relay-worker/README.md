@@ -95,8 +95,10 @@ so an outage cannot bring back a pool that is long gone.
 A live pick can come back shorter, when one token's lookup fails while the other one
 answers. The stored pick is then not replaced: the fuller one stays, and the run
 writes one line, `candle pick <hour> live pick has 1 pool, kept the fuller pick
-stored at <time> (2 pools)`. That hour still candles only the pools the live run
-picked, so the failed token gets no row for that hour.
+stored at <time> (2 pools)`. The pool the live pick missed still gets its row for
+that hour, taken from the stored pick: the row holds `pick: "reused"` and
+`pickStoredAt`, and its line ends `reused pick`. So the hour has a row for both
+tokens and the series has no hole.
 
 The hunter also needs 24 filled candle hours. The Worker cannot pay that many calls,
 so its copy of the rule stops at the pool pick. It reads the last hour and writes

@@ -901,16 +901,31 @@ check(
   String(partialRun).includes('live pick has 1 pool, kept the fuller pick stored at ' + fullerPick.at + ' (2 pools)'),
   String(partialRun)
 );
+const partialRows = candleKeys().map((name) => JSON.parse(kv.map.get(name)));
 check(
   'the short run still candles the pool it did pick, and says it was live',
-  candleKeys().length === 1 &&
-    candleKeys()[0] === 'candle:' + HOUR + ':' + POOL_CBZEC &&
-    JSON.parse(kv.map.get(candleKeys()[0])).pick === 'live',
+  partialRows.length === 2 &&
+    partialRows.some((r) => r.pool === POOL_CBZEC && r.pick === 'live' && r.pickStoredAt === undefined),
+  JSON.stringify(partialRows.map((r) => ({ pool: r.pool, pick: r.pick, at: r.pickStoredAt })))
+);
+check(
+  'the short run also candles the stored pool for the failed token, as reused',
+  partialRows.some((r) => r.pool === POOL_CBHYPE && r.pick === 'reused' && r.pickStoredAt === fullerPick.at),
+  JSON.stringify(partialRows.map((r) => ({ pool: r.pool, pick: r.pick, at: r.pickStoredAt })))
+);
+check(
+  'the hour has a row for both pools, so the series has no hole',
+  candleKeys().sort().join() === ['candle:' + HOUR + ':' + POOL_CBZEC, 'candle:' + HOUR + ':' + POOL_CBHYPE].sort().join(),
   JSON.stringify(candleKeys())
 );
 check(
-  'the short run adds one pick line and one pool line',
-  msgKeys() === partialMsgsBefore + 2,
+  'the stored pool line says it reused the pick',
+  String(partialRun).includes('candle ' + HYPE_LABEL + ' ' + HOUR + ' ') && String(partialRun).includes('reused pick'),
+  String(partialRun)
+);
+check(
+  'the short run adds one pick line and two pool lines',
+  msgKeys() === partialMsgsBefore + 3,
   'messages ' + partialMsgsBefore + ' -> ' + msgKeys()
 );
 
