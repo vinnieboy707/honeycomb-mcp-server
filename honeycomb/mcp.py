@@ -12,6 +12,13 @@ from typing import Any, Dict, List, Optional
 
 from . import SERVER_NAME, VERSION
 from .audit import AuditError, audit_code
+from .drpc import (
+    KeysClient,
+    NodeCoreClient,
+    StatisticsClient,
+    DrpcError,
+    configuration as drpc_configuration,
+)
 from .geodesic import GeodesicError, geodesic_calculator
 from .scanner import ScanError, scan_directory
 from .updater import perform_system_update
@@ -125,6 +132,33 @@ TOOLS: List[Dict[str, Any]] = [
         "name": "chat_history",
         "description": "Recent executions recorded in the vault.",
         "inputSchema": _schema({"limit": {"type": "integer"}}),
+    },
+    {
+        "name": "drpc_status",
+        "description": "Which of the three dRPC / NodeCloud clients (Statistics, Keys, NodeCore) have a token set. Reports presence only, never the token value.",
+        "inputSchema": _schema({}),
+    },
+    {
+        "name": "drpc_statistics",
+        "description": "Statistics API: real balance and usage rows (requests, compute units, by network, by key, by method) for hour, day, week or month.",
+        "inputSchema": _schema({
+            "range": {"type": "string", "enum": ["hour", "day", "week", "month"],
+                      "description": "Time range (default day)"},
+        }),
+    },
+    {
+        "name": "drpc_keys",
+        "description": "Keys API: the dRPC keys on the account with their limits and status. Key values are masked.",
+        "inputSchema": _schema({}),
+    },
+    {
+        "name": "drpc_nodecore",
+        "description": "NodeCore API: check the owner record, or list the NodeCore-managed keys for that owner. Key values are masked.",
+        "inputSchema": _schema({
+            "action": {"type": "string", "enum": ["keys", "owner"],
+                       "description": "keys (default) or owner"},
+            "owner_id": {"type": "string", "description": "Owner id; defaults to DRPC_NODECORE_OWNER_ID"},
+        }),
     },
 ]
 
@@ -291,10 +325,23 @@ class McpServer:
                 limit = int(args.get("limit", 20))
                 return self._text({"rows": self.app.vault.recent_chat(limit),
                                    "total": self.app.vault.chat_count()})
+            if name == "drpc_status":
+                return self._text(drpc_configuration())
+            if name == "drpc_statistics":
+                return self._text(StatisticsClient().summary(args.get("range", "day")))
+            if name == "drpc_keys":
+                return self._text(KeysClient().list_keys())
+            if name == "drpc_nodecore":
+                client = NodeCoreClient()
+                owner = args.get("owner_id") or None
+                action = (args.get("action") or "keys").strip().lower()
+                if action == "owner":
+                    return self._text(client.owner(owner))
+                return self._text(client.keys(owner))
             raise McpError(-32602, "unknown tool: {}".format(name))
         except McpError:
             raise
         except KeyError as exc:
             return self._text({"error": "missing required argument: {}".format(exc)}, True)
-        except (ScanError, AuditError, GeodesicError, ValueError, OSError) as exc:
+        except (ScanError, AuditError, GeodesicError, DrpcError, ValueError, OSError) as exc:
             return self._text({"error": str(exc), "error_type": type(exc).__name__}, True)
