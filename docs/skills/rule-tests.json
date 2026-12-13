@@ -129,15 +129,15 @@
   "untested": [
     {
       "rule": "R2",
-      "part": "sent with no fee row reports \"money moved: no\"; only a new intent, an intent leaving proposed, or a new fee row counts as news",
-      "reason": "This repo holds the SQL and the vote gate, not a ledger reader. The code that answers \"money moved\" lives in vinnieboy707/honeycomb (honeycomb/fees.py). Testing it here would test a copy, not the thing that runs.",
-      "would_make_it_testable": "A read-only ledger summary function in this repo, or the mcp tool that reports it, with a fake Supabase reader. Then the three-news rule and the fee-row rule have a target."
+      "part": "sent with no fee row reports money moved: no; only a new intent, an intent leaving proposed, or a new fee row counts as news",
+      "reason": "This repo holds the SQL and the vote gate, not a ledger reader. The code that answers money moved lives in vinnieboy707/honeycomb.",
+      "would_make_it_testable": "A read-only ledger summary function here, or the mcp tool that reports it, with a fake Supabase reader."
     },
     {
       "rule": "R2",
       "part": "a code change below 75% of all bots is refused, at the vote-count level this repo uses",
-      "reason": "Covered at the threshold level (votes_needed) and at the close level (blocked). The VP-weighted 75% of all bots is computed in honeycomb/vp.py in the honeycomb repo, not here.",
-      "would_make_it_testable": "Move or mirror the VP-weighted tally into this repo's council, or point the test at the honeycomb module."
+      "reason": "Covered at the threshold level and at the close level. The VP-weighted tally is computed in honeycomb/vp.py, not here.",
+      "would_make_it_testable": "Move or mirror the VP-weighted tally into this repo's council."
     }
   ]
 }
