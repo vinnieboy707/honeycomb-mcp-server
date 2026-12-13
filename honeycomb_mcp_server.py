@@ -44,6 +44,14 @@ from honeycomb import (  # noqa: E402
     VERSION,
 )
 from honeycomb.app import HoneycombApp  # noqa: E402
+from honeycomb.drpc import configuration as drpc_configuration  # noqa: E402
+from honeycomb.drpc import presence as drpc_presence  # noqa: E402
+from honeycomb.envfile import (  # noqa: E402
+    ENV_FILE_VAR,
+    describe as describe_env,
+    ensure_env_file,
+    load_env_file,
+)
 from honeycomb.httpd import bind_http_server  # noqa: E402
 
 RULE = "=" * 74
@@ -83,6 +91,7 @@ def lan_addresses() -> list:
 def print_banner(app: HoneycombApp, bound_port: int, requested_port: int,
                  failover_from, stdio_active: bool, host: str) -> None:
     vault = app.vault.stats()
+    present = drpc_presence()
     out = sys.stderr
     out.write("\n{}\n".format(RULE))
     out.write(" HONEYCOMB CLOUD MCP CLUSTER SERVER   v{}\n".format(VERSION))
@@ -109,6 +118,12 @@ def print_banner(app: HoneycombApp, bound_port: int, requested_port: int,
         "not active (stdin is a tty; pass --stdio to force)"))
     out.write(" RUNTIME   python {}  ·  stdlib only  ·  pid {}\n".format(
         sys.version.split()[0], os.getpid()))
+    out.write(" ENV FILE  {}\n".format(describe_env(getattr(app, "env_report", None))))
+    out.write(" dRPC      statistics {} · keys {} · nodecore {} · owner {}\n".format(
+        "set" if present["statistics"] else "missing",
+        "set" if present["keys"] else "missing",
+        "set" if present["nodecore"] else "missing",
+        "set" if present["owner_id"] else "missing"))
     out.write(" SIGIL     {}  ·  prompt {}\n".format(AGENT_SIGIL, PROMPT_USER_HOST))
     out.write("{}\n".format(RULE))
     out.write(" Ctrl+C to stop.  Unattended: systemd/honeycomb.service (install.sh)\n\n")
@@ -149,7 +164,9 @@ def build_parser() -> argparse.ArgumentParser:
         epilog="Examples:\n"
                "  python3 honeycomb_mcp_server.py --hybrid 8080\n"
                "  python3 honeycomb_mcp_server.py --stdio\n"
-               "  python3 honeycomb_mcp_server.py --manifest\n",
+               "  python3 honeycomb_mcp_server.py --manifest\n"
+               "  python3 honeycomb_mcp_server.py --write-env-file ~/.config/honeycomb/honeycomb.env\n"
+               "  python3 honeycomb_mcp_server.py --check-env\n",
     )
     parser.add_argument("--hybrid", nargs="?", const=DEFAULT_PORT, type=int,
                         default=None, metavar="PORT",
@@ -162,6 +179,13 @@ def build_parser() -> argparse.ArgumentParser:
                         help="alias for the --hybrid port")
     parser.add_argument("--vault", default=None,
                         help="SQLite vault path (default <repo>/vault_store.db)")
+    parser.add_argument("--env-file", default=None, metavar="PATH",
+                        help="env file to read at startup (default: $HONEYCOMB_ENV_FILE, "
+                             "then <repo>/.env, then ~/.config/honeycomb/honeycomb.env)")
+    parser.add_argument("--write-env-file", default=None, metavar="PATH",
+                        help="create an env file template (0600) if it is missing, then exit")
+    parser.add_argument("--check-env", action="store_true",
+                        help="print the env-file report and dRPC credential presence, then exit")
     parser.add_argument("--rate-limit", type=int,
                         default=int(os.environ.get("HONEYCOMB_RATE_LIMIT", "120")),
                         help="requests per window per client (default 120)")
@@ -184,6 +208,36 @@ def main(argv=None) -> int:
         print(ARCHITECT)
         return 0
 
+    if args.write_env_file:
+        try:
+            result = ensure_env_file(args.write_env_file)
+        except Exception as exc:
+            sys.stderr.write("cannot write env file: {}\n".format(exc))
+            return 1
+        print(json.dumps(result, indent=2))
+        return 0
+
+    # Env file first: honeycomb.drpc reads its tokens from os.environ at call
+    # time, and the vault path below honours HONEYCOMB_VAULT. Only names are
+    # reported, never a value.
+    env_report = load_env_file(path=args.env_file, root=ROOT)
+    for warning in env_report["warnings"]:
+        sys.stderr.write("env file warning: {}\n".format(warning))
+    for error in env_report["errors"]:
+        sys.stderr.write("env file: {}\n".format(error))
+
+    if args.check_env:
+        present = drpc_presence()
+        print(json.dumps({
+            "env_file": env_report,
+            "present": present,
+            "drpc": drpc_configuration(),
+            "env_file_var": ENV_FILE_VAR,
+            "complete": all(present.values()),
+            "note": "names and booleans only; no token value is printed",
+        }, indent=2))
+        return 0 if all(present.values()) else 1
+
     app = HoneycombApp(
         root=ROOT,
         vault_path=args.vault,
@@ -192,6 +246,7 @@ def main(argv=None) -> int:
         rate_limit=args.rate_limit,
         rate_window=args.rate_window,
     )
+    app.env_report = env_report
 
     if args.manifest:
         manifest = app.load_manifest()
