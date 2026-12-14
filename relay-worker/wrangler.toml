@@ -23,3 +23,6 @@ crons = ["17 15 * * *", "*/5 * * * *", "7 * * * *"]
 
 # The shared secret is not here. Set it with:
 #   npx wrangler secret put RELAY_TOKEN
+# The daily report mail is off until both of these are set:
+#   npx wrangler secret put RESEND_API_KEY
+#   npx wrangler secret put REPORT_TO

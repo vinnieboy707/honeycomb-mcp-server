@@ -34,7 +34,7 @@ section X.10.1, the production readiness matrix. Each row is one line of that ma
 | Observability | A keeper note and a day record | GREEN | `/stats` test; a failure names the step | none |
 | Observability | One log line per request, no token | GREEN | `{route,status,ms,device}` in JSON. 1 check | none |
 | Observability | A red alert reaches a phone | AMBER | posts to ntfy when `NTFY_TOPIC` is set. 5 checks. No topic gives `pushed:"off"` | `npx wrangler secret put NTFY_TOPIC` |
-| Reporting | A report with a fix and a link per problem | AMBER | `scripts/report.mjs`, tested three ways | a sender. It only prints |
+| Reporting | A report with a fix and a link per problem | AMBER | the 15:17 run mails it through Resend; `POST /report` sends it now. 32 behaviour checks with a fake Resend | set `RESEND_API_KEY` and `REPORT_TO`, deploy, then one `POST /report` |
 | Writes | The Supabase path is narrow | AMBER | `relay-agent` deployed, version 4, `verify_jwt` off. No real write yet | `sh scripts/write-test.sh`, below |
 | Writes | The policy and device tables exist | AMBER | two SQL files, safe to run twice | paste both in the SQL editor |
 | Identity | A note says which device wrote it | GREEN | `X-Relay-Device` is kept on note and heartbeat. 14 checks | none |

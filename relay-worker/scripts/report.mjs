@@ -23,6 +23,7 @@ const LINKS = {
 };
 
 const MIN_WEI = 200000000000000n; // 0.0002 ETH
+const MIN_ETH = 0.0002;
 const LOW_GAS_GWEI = 0.01;
 
 function read() {
@@ -59,7 +60,15 @@ try {
   process.exit(2);
 }
 
-const days = Array.isArray(data) ? data : Array.isArray(data.days) ? data.days : [data];
+// GET /stats answers {ok, days: <count>, records: [...]}. Read records first: an
+// older version read data.days, which is a number, and so reported an empty day.
+const days = Array.isArray(data)
+  ? data
+  : Array.isArray(data.records)
+  ? data.records
+  : Array.isArray(data.days)
+  ? data.days
+  : [data];
 if (days.length === 0) {
   console.error("input holds no day record.");
   process.exit(2);
@@ -68,10 +77,15 @@ if (days.length === 0) {
 const d = days[0];
 const problems = [];
 
-const op = ethFromWei(d.operatorWei);
-const own = ethFromWei(d.ownerWei);
+// The Worker stores ETH as text with 6 decimals (operatorEth, ownerEth) and gas as
+// text (gasGwei). An older record shape held wei; both are read.
+const op = typeof d.operatorEth === "string" ? d.operatorEth : ethFromWei(d.operatorWei);
+const own = typeof d.ownerEth === "string" ? d.ownerEth : ethFromWei(d.ownerWei);
+const opLow = typeof d.operatorEth === "string" ? Number(d.operatorEth) < MIN_ETH : Boolean(d.operatorWei) && BigInt(d.operatorWei) < MIN_WEI;
+const ownLow = typeof d.ownerEth === "string" ? Number(d.ownerEth) < MIN_ETH : Boolean(d.ownerWei) && BigInt(d.ownerWei) < MIN_WEI;
+const gasNum = d.gasGwei === null || d.gasGwei === undefined || d.gasGwei === "" ? NaN : Number(d.gasGwei);
 
-if (d.operatorWei && BigInt(d.operatorWei) < MIN_WEI) {
+if (opLow) {
   problems.push({
     what: "The operator holds " + op + " ETH, under the 0.0002 ETH guard.",
     why: "With no gas the keeper cannot repay a borrower. A liquidation window can pass.",
@@ -81,7 +95,7 @@ if (d.operatorWei && BigInt(d.operatorWei) < MIN_WEI) {
   });
 }
 
-if (d.ownerWei && BigInt(d.ownerWei) < MIN_WEI) {
+if (ownLow) {
   problems.push({
     what: "The owner holds " + own + " ETH, under the guard.",
     why: "The owner is the refill path for the operator. Both low means one step from empty.",
@@ -91,7 +105,7 @@ if (d.ownerWei && BigInt(d.ownerWei) < MIN_WEI) {
   });
 }
 
-if (typeof d.gasGwei === "number" && d.gasGwei <= LOW_GAS_GWEI) {
+if (Number.isFinite(gasNum) && gasNum <= LOW_GAS_GWEI) {
   problems.push({
     what: "Gas is " + d.gasGwei + " gwei.",
     why: "This is a cheap window. Repaying a borrower now costs the least.",

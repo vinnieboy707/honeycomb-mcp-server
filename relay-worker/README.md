@@ -32,6 +32,11 @@ the test harness. Read the one that matches the area before you edit it.
   is 1 to 30, default 7. Each
   record has the block, the keeper log count, both balances, the nonce, the gas
   price, the liquidation count of this operator, and how many scan chunks failed.
+- `POST /report` - send the daily report of the newest `day:` record now, through
+  Resend, to `REPORT_TO`. Bearer token in the header only. `200 {ok:true,sent:"sent",day}`;
+  `502` with `sent` and Resend's reason when the send is refused; `503 sent:"off"`
+  when `RESEND_API_KEY` or `REPORT_TO` is not set; `404` before the first daily run.
+  It writes nothing to KV.
 - `GET /candles?pool=&from=&to=` - the hourly swap candles, oldest first. `pool` is
   the pool address, in any case, such as `0xe7030be388b8e247abe0c9fa876673e83fbcbd3c`.
   `from` and `to` are
@@ -80,6 +85,14 @@ operator's `LiquidationCall` events on the Aave V3 Pool
 `0xA238Dd80C259a72e81d7e4664a9801593F98d1c5` over about one day. It writes one
 `buffy` message and one `day:` record. If a core call fails, it writes a message that
 names the call.
+
+When `RESEND_API_KEY` and `REPORT_TO` are Worker secrets, the same run mails the daily
+report through Resend before it writes the note, and the note ends with
+`, report sent`, `, report duplicate`, `, report http <code>` or `, report error`. A
+failed check still mails a report that says it failed. The send carries
+`Idempotency-Key: relay-report/<day>/<block>` (`failed` in place of the block when the
+check failed), so the same run twice is one mail, a later good run on the same day is
+a new mail, and no KV write is spent. With either secret missing, nothing is sent and the note is unchanged.
 
 The 7 minute run (minute 7 of every hour) writes one swap candle per pool for the
 last full hour. The pool list is not fixed: the Worker makes the same pick the
@@ -195,7 +208,19 @@ Then deploy:
 npx wrangler deploy
 ```
 
-The KV id and the `RELAY_TOKEN` secret are already set, so a deploy keeps them. The
+The KV id and the `RELAY_TOKEN` secret are already set, so a deploy keeps them.
+
+The daily mail needs two more secrets, set once (`REPORT_FROM` is optional and only
+for a verified Resend domain):
+
+```
+npx wrangler secret put RESEND_API_KEY
+npx wrangler secret put REPORT_TO
+```
+
+With no verified domain, Resend delivers only to the address of the Resend account,
+so `REPORT_TO` must be that address. Prove the live send after the deploy with
+`POST /report` and the token in the header. The
 AI binding comes from `wrangler.toml`, so no API key is needed.
 
 The address looks like `https://honeycomb-relay.<subdomain>.workers.dev`. Free plan:

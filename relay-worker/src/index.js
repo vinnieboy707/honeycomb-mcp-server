@@ -2,8 +2,8 @@
 // Two readers (Chenzo on the phone page, buffy from the cloud) share one KV namespace.
 // It also has Workers AI helpers (/ai, /embed), an alert channel (/alert, /heartbeat),
 // a 5 minute keeper watchdog, a daily read-only keeper check with a small ledger, and
-// an hourly swap candle for the two Base pools the hunter uses, so the clock runs
-// with no machine on.
+// an hourly swap candle for the two Base pools the hunter uses, and an optional
+// daily report mail through Resend, so the clock runs with no machine on.
 // It never reaches vdizzle, never signs anything, never reads a private key and
 // never sends a transaction.
 
@@ -250,6 +250,125 @@ async function notify(env, text, level) {
   }
 }
 
+/* --------------------------------------------------------------- report */
+
+// The daily report by mail, through Resend. It runs only when RESEND_API_KEY and
+// REPORT_TO are both Worker secrets. Like the push, a send never blocks the keeper
+// note and never turns into a caller error: every failure comes back as a short word.
+// No KV write: the daily send carries an Idempotency-Key, so a rerun of the same day
+// is answered by Resend, not sent twice.
+const RESEND_URL = "https://api.resend.com/emails";
+const REPORT_FROM_DEFAULT = "Honeycomb relay <onboarding@resend.dev>";
+const REPORT_MIN_ETH = 0.0002;
+const REPORT_DOCS = "https://github.com/vinnieboy707/honeycomb-mcp-server/blob/main/relay-worker";
+const EMAIL_RE = /^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/;
+
+function reportTo(env) {
+  const t = env && typeof env.REPORT_TO === "string" ? env.REPORT_TO.trim() : "";
+  return t.length <= 254 && EMAIL_RE.test(t) ? t : "";
+}
+
+function reportFrom(env) {
+  const f = env && typeof env.REPORT_FROM === "string" ? env.REPORT_FROM.trim() : "";
+  if (f.length === 0 || f.length > 120) return REPORT_FROM_DEFAULT;
+  const m = /^[^<>"\x00-\x1f\x7f\u2028\u2029,;@]*<([^<>\s]+)>$/.exec(f);
+  if (m && EMAIL_RE.test(m[1])) return f;
+  return EMAIL_RE.test(f) ? f : REPORT_FROM_DEFAULT;
+}
+
+// Build the report from the day record the keeper check writes. With no record, the
+// report says the check failed and quotes the failure line. Plain text, no token.
+function buildReport(rec, failure) {
+  const lines = [];
+  const day = rec && typeof rec.day === "string" ? rec.day : new Date().toISOString().slice(0, 10);
+  lines.push("HONEYCOMB RELAY - DAILY REPORT");
+  lines.push("");
+  if (!rec) {
+    lines.push("Day: " + day);
+    lines.push("");
+    lines.push("RESULT: the daily check failed, so there is no day record.");
+    lines.push("");
+    lines.push("   What: " + String(failure || "unknown failure").slice(0, 600));
+    lines.push("   Why:  with no record, today's balances and liquidations are unknown.");
+    lines.push("   Do:   check the RPC hosts, then wait for the next run at 15:17 UTC.");
+    lines.push("");
+  } else {
+    const has = function (v) {
+      return v !== undefined && v !== null && v !== "";
+    };
+    lines.push("Day: " + day + "   Block: " + (has(rec.block) ? rec.block : "?"));
+    lines.push("Operator: " + (has(rec.operatorEth) ? rec.operatorEth : "?") + " ETH   Owner: " + (has(rec.ownerEth) ? rec.ownerEth : "?") + " ETH");
+    lines.push("Nonce: " + (has(rec.nonce) ? rec.nonce : "?") + "   Gas: " + (has(rec.gasGwei) ? rec.gasGwei : "?") + " gwei");
+    lines.push("Liquidations: " + (has(rec.liquidations) ? rec.liquidations : "?") + "   Failed ranges: " + (has(rec.chunksFailed) ? rec.chunksFailed : "?"));
+    lines.push("");
+    const problems = [];
+    const op = Number(rec.operatorEth);
+    const own = Number(rec.ownerEth);
+    const gas = Number(rec.gasGwei);
+    if (has(rec.operatorEth) && Number.isFinite(op) && op < REPORT_MIN_ETH) {
+      problems.push(["The operator holds " + rec.operatorEth + " ETH, under the 0.0002 ETH guard.", "With no gas the keeper cannot repay a borrower.", "Top up the operator wallet."]);
+    }
+    if (has(rec.ownerEth) && Number.isFinite(own) && own < REPORT_MIN_ETH) {
+      problems.push(["The owner holds " + rec.ownerEth + " ETH, under the 0.0002 ETH guard.", "The owner is the refill path for the operator.", "Top up the owner wallet."]);
+    }
+    if (has(rec.gasGwei) && Number.isFinite(gas) && gas <= GAS_LOW_GWEI) {
+      problems.push(["Gas is " + rec.gasGwei + " gwei.", "This is a cheap window for a repay.", "Run the keeper sweep while gas is low."]);
+    }
+    if (typeof rec.chunksFailed === "number" && rec.chunksFailed > 0) {
+      problems.push([rec.chunksFailed + " block ranges of the daily scan failed.", "The liquidation count is then too low.", "Check the RPC hosts before you trust the count."]);
+    }
+    if (typeof rec.liquidations === "number" && rec.liquidations > 0) {
+      problems.push([rec.liquidations + " liquidation call(s) from the operator in the last day.", "An event count, not a profit. Only a fill counts.", "Read the debt assets in the day record."]);
+    }
+    if (problems.length === 0) {
+      lines.push("RESULT: nothing needs you today.");
+    } else {
+      lines.push("RESULT: " + problems.length + " item(s) need a look.");
+      lines.push("");
+      for (let i = 0; i < problems.length; i = i + 1) {
+        lines.push(i + 1 + ". " + problems[i][0]);
+        lines.push("   Why: " + problems[i][1]);
+        lines.push("   Do:  " + problems[i][2]);
+      }
+    }
+    lines.push("");
+  }
+  lines.push("How it runs: " + REPORT_DOCS + "/README.md");
+  lines.push("Readiness:   " + REPORT_DOCS + "/MAINNET.md");
+  lines.push("");
+  lines.push("No key and no balance moved. The relay reads. It never signs.");
+  return { subject: "Honeycomb relay daily report " + day, text: lines.join("\n"), day: day };
+}
+
+// Returns { sent, detail }. sent is "off", "sent", "duplicate", "http <code>" or "error".
+async function sendReport(env, report, idempotencyKey) {
+  const key = env && typeof env.RESEND_API_KEY === "string" ? env.RESEND_API_KEY.trim() : "";
+  const to = reportTo(env);
+  if (key.length === 0 || to.length === 0) return { sent: "off", detail: "" };
+  try {
+    const headers = { authorization: "Bearer " + key, "content-type": "application/json" };
+    if (typeof idempotencyKey === "string" && idempotencyKey.length > 0) headers["idempotency-key"] = idempotencyKey;
+    const res = await fetch(RESEND_URL, {
+      method: "POST",
+      headers: headers,
+      body: JSON.stringify({ from: reportFrom(env), to: [to], subject: report.subject, text: report.text }),
+    });
+    if (res.ok) return { sent: "sent", detail: "" };
+    // 409: this idempotency key was already used today. The mail of that run stands.
+    if (res.status === 409) return { sent: "duplicate", detail: "" };
+    let detail = "";
+    try {
+      const data = await res.json();
+      detail = data && typeof data.message === "string" ? data.message : "";
+    } catch (e) {
+      detail = "";
+    }
+    return { sent: "http " + res.status, detail: hideToken(detail, key).slice(0, 300) };
+  } catch (error) {
+    return { sent: "error", detail: hideToken(error && error.message ? error.message : String(error), key).slice(0, 300) };
+  }
+}
+
 /* ------------------------------------------------------------------ AI */
 
 function hideToken(message, token) {
@@ -364,6 +483,7 @@ async function keeperCheck(env) {
   let step = "eth_blockNumber";
   let block = 0;
   let text;
+  let rec = null;
   try {
     block = Number(BigInt(await rpc("eth_blockNumber", [])));
     step = "eth_getLogs";
@@ -409,7 +529,7 @@ async function keeperCheck(env) {
       (scan.failed ? " (scan incomplete: " + scan.failed + " chunks failed)" : "");
 
     try {
-      const rec = {
+      rec = {
         day: new Date().toISOString().slice(0, 10),
         block: block,
         logs: count,
@@ -455,7 +575,15 @@ async function keeperCheck(env) {
   } catch (error) {
     const why = error && error.message ? error.message : String(error);
     text = "keeper check failed at " + step + (block ? " (block " + block + ")" : "") + ": " + why;
+    rec = null;
   }
+  // The mail goes out before the note, so the note can say whether it went.
+  // With no sender set the note text is exactly what it was before.
+  const report = buildReport(rec, text);
+  // The key holds the day and the block, so a rerun on a new block, or a good run
+  // after a failed one, is a new mail; the same run twice is one mail.
+  const mailed = await sendReport(env, report, "relay-report/" + report.day + "/" + (rec ? rec.block : "failed"));
+  if (mailed.sent !== "off") text = text + ", report " + mailed.sent;
   try {
     const saved = await addNote(env, "buffy", text, "info");
     if (saved.error) console.log("keeper note not saved: " + saved.error);
@@ -1228,6 +1356,27 @@ async function route(req, env) {
       return json({ ok: true, days: records.length, records: records });
     }
 
+    // Send the report of the newest day record now. A send is an outward write, so the
+    // token must be in the header. No KV write; no Idempotency-Key, so it always sends.
+    if (path === "/report" && req.method === "POST") {
+      if (await tokenOk(req, env, false) !== true) return json({ ok: false, error: "bad or missing token" }, 401);
+      const names = (await listKeys(env, DAY_KEY_PREFIX)).sort();
+      if (names.length === 0) return json({ ok: false, error: "no day record yet; the daily check writes one at 15:17 UTC" }, 404);
+      const raw = await env.RELAY.get(names[names.length - 1]);
+      let rec = null;
+      try {
+        rec = raw ? JSON.parse(raw) : null;
+      } catch (e) {
+        rec = null;
+      }
+      if (!rec) return json({ ok: false, error: "the newest day record is empty or damaged" }, 500);
+      const built = buildReport(rec, "");
+      const mailed = await sendReport(env, built, "");
+      if (mailed.sent === "off") return json({ ok: false, sent: "off", error: "report sender is off: set RESEND_API_KEY and REPORT_TO as Worker secrets" }, 503);
+      if (mailed.sent !== "sent") return json({ ok: false, sent: mailed.sent, day: built.day, detail: mailed.detail }, 502);
+      return json({ ok: true, sent: "sent", day: built.day });
+    }
+
     // The hourly candles. A read of what the 7 minute cron wrote, no KV access needed.
     if (path === "/candles" && req.method === "GET") {
       if (await tokenOk(req, env, true) !== true) return json({ ok: false, error: "bad or missing token" }, 401);
@@ -1319,7 +1468,7 @@ async function route(req, env) {
       }
     }
 
-    const known = ["/", "/note", "/reply", "/alert", "/heartbeat", "/notes", "/latest", "/stats", "/candles", "/health", "/ai", "/ai/models", "/embed"];
+    const known = ["/", "/note", "/reply", "/alert", "/heartbeat", "/notes", "/latest", "/stats", "/report", "/candles", "/health", "/ai", "/ai/models", "/embed"];
     if (known.indexOf(path) >= 0) return json({ ok: false, error: "method not allowed" }, 405);
     return json({ ok: false, error: "not found" }, 404);
 }

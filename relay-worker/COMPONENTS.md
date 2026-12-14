@@ -17,6 +17,7 @@ check.
 | Write a reply | src/index.js | `POST /reply` body `{text}`, Bearer token | Same as a note, with `from` forced to `buffy` | The same 401 and 400 answers as a note. |
 | Red alert | src/index.js | `POST /alert` body `{text,level,key}`, Bearer token | `{ok,deduped,id,ts,level,text,device}` | 401 bad token, 400 `text is empty`. A repeat inside one hour answers `{ok:true,deduped:true}` so the phone is not flooded. |
 | Phone push | src/index.js | The `NTFY_TOPIC` secret, and an alert from any route | `pushed` in the `/alert` answer: `sent`, `off`, `http 500` or `error` | The note is saved first, so a failed push never loses an alert. A topic with a space or a symbol is refused, not sent. `off` means no topic is set. |
+| Daily report mail | src/index.js | The 15:17 cron or `POST /report`, the newest `day:` record, the `RESEND_API_KEY` and `REPORT_TO` secrets | One plain text mail through Resend; the keeper note ends with `, report sent` | `, report duplicate`, `, report http <code>` or `, report error` in the note; `POST /report` answers 502 with Resend's reason, 503 `sent:"off"` with the two secret names, 404 before the first daily run. The key is scrubbed from every reason and never stored. |
 | Request log | src/index.js | Every request, through the one guard | One JSON line: `{route, status, ms, device}` | The line holds no token and no message text. If building the line fails, the answer still goes back. |
 | Keeper heartbeat | src/index.js | `POST /heartbeat` body `{note}`, Bearer token, `X-Relay-Device` | `{ok,ts,note,device}`, stored as `beat:last` for 7 days | 401 bad token, or 400 when the heartbeat could not be saved. The watchdog then reports it. |
 | Read the mailbox | src/index.js | `GET /notes?since=`, `GET /latest`, token in the header or the query | `{ok,messages,notes,next}` | 401 bad token, 400 `since must be a number`. |
@@ -38,7 +39,7 @@ check.
 | Contract check | test/regression.test.mjs | contract.json, src/index.js, wrangler.toml, README.md | `N pass, M fail`, exit 0 or 1 | Each failure prints four lines: WHY, FIX, ALT, DOC. |
 | Behaviour check | test/fake-kv.test.mjs | A fake KV, a fake AI and a fake RPC | `PASS` or `FAIL` per check, then the count | A failed check prints its name and the detail, exit 1. |
 | Component check | test/components.test.mjs | This file | 3 counts per row, exit 0 or 1 | A row with a missing file or an empty column fails by name. |
-| Report builder | scripts/report.mjs | One `/stats` record, as a file or on stdin | Plain text: the day, then each problem with a fix and a link | `cannot read input`, `input is not JSON`, `no input`, `input holds no day record`, exit 2. |
+| Report builder | scripts/report.mjs | The `/stats` answer or one day record, as a file or on stdin | Plain text: the day, then each problem with a fix and a link | `cannot read input`, `input is not JSON`, `no input`, `input holds no day record`, exit 2. |
 | Phone setup | scripts/termux-setup.sh | One device name: `phone-a` or `phone-b` | A clone in `~/hb-relay`, `.device` written, both checks run | A wrong name prints the usage line and exits 2. `set -eu` stops on the first error. |
 | GitHub check | .github/workflows/relay.yml | A push, a pull request, or 15:20 UTC | A green or red mark on the commit | A red step names the step that failed: syntax, behaviour, contract, components. |
 | Frozen contract | contract.json | A route, a constant or a forbidden pattern that must not drift | The list that the contract check reads | The check fails by name and prints WHY, FIX, ALT and DOC. |
@@ -56,7 +57,10 @@ Say them plainly:
 
 - The phone push needs one secret, `NTFY_TOPIC`. With no secret the answer is
   `pushed:"off"` and nothing leaves the Worker.
-- No email sender. `scripts/report.mjs` prints. Something must send the text.
+- The mail sender needs two secrets, `RESEND_API_KEY` and `REPORT_TO`. With either
+  missing nothing is sent. With no verified Resend domain it delivers only to the
+  Resend account's own address. The checks use a fake Resend; the live send is proved
+  only by `POST /report` after a deploy.
 - The edge function is deployed and answers 401 to a caller with no token. A real write
   with the token is not tested yet.
 - The live Worker does not run this code until you deploy it.

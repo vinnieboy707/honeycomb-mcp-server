@@ -457,8 +457,21 @@ let rpcMode = 'ok';
 const rpcCalls = [];
 let ntfyMode = 'ok';
 const ntfyCalls = [];
+let resendMode = 'ok';
+const resendCalls = [];
 globalThis.fetch = async function (url, init) {
   const host = new URL(String(url)).host;
+  if (host === 'api.resend.com') {
+    resendCalls.push({ url: String(url), method: init.method, headers: init.headers || {}, body: JSON.parse(String(init.body || '{}')) });
+    if (resendMode === 'throw') throw new Error('network down near the key ' + (init.headers && init.headers.authorization));
+    if (resendMode === 'dup') {
+      return new Response(JSON.stringify({ statusCode: 409, name: 'invalid_idempotent_request', message: 'Same idempotency key used with a different request payload.' }), { status: 409, headers: { 'content-type': 'application/json' } });
+    }
+    if (resendMode === 'own-only') {
+      return new Response(JSON.stringify({ statusCode: 403, name: 'validation_error', message: 'You can only send testing emails to your own email address.' }), { status: 403, headers: { 'content-type': 'application/json' } });
+    }
+    return new Response(JSON.stringify({ id: 'mail-' + resendCalls.length }), { status: 200, headers: { 'content-type': 'application/json' } });
+  }
   if (host === 'ntfy.sh') {
     ntfyCalls.push({ url: String(url), title: (init.headers && init.headers.title) || '', priority: (init.headers && init.headers.priority) || '', body: String(init.body || '') });
     if (ntfyMode === 'fail') return new Response('no', { status: 500 });
@@ -940,6 +953,149 @@ check(
   JSON.stringify(afterShort.map((r) => ({ pair: r.pair, pick: r.pick, at: r.pickStoredAt })))
 );
 rpcMode = 'ok';
+
+// 40. the daily report by mail (Resend). A fake here; the live send is proved after the
+// deploy with POST /report, which is the real counterpart of these checks.
+const RESEND_KEY = 're_test_key_not_real_123';
+const REPORT_ADDR = 'owner@example.com';
+rpcMode = 'ok';
+resendCalls.length = 0;
+const quietRun = await runCron('17 15 * * *');
+const quietReport = await lastNote();
+check(
+  'with no sender set the daily note and the return value are unchanged and no mail is sent',
+  resendCalls.length === 0 &&
+    quietReport.text === 'keeper check: block 4096, logs 2, operator 1.000000 ETH nonce 42, owner 2.000000 ETH, gas 0.05 gwei, liquidations 1' &&
+    quietRun === quietReport.text,
+  quietReport.text + ' / ' + quietRun + ' / calls ' + resendCalls.length
+);
+env.RESEND_API_KEY = RESEND_KEY;
+check('a key alone, with no REPORT_TO, sends nothing', (await runCron('17 15 * * *'), resendCalls.length === 0), 'calls ' + resendCalls.length);
+env.REPORT_TO = REPORT_ADDR;
+resendCalls.length = 0;
+await runCron('17 15 * * *');
+const sentNote = await lastNote();
+const mail = resendCalls[0];
+check('with a key and an address the daily run sends one mail', resendCalls.length === 1 && mail.method === 'POST' && mail.url === 'https://api.resend.com/emails', JSON.stringify(resendCalls.map((c) => c.url)));
+check('the mail goes to REPORT_TO from the Resend test sender', mail && mail.body.to.length === 1 && mail.body.to[0] === REPORT_ADDR && mail.body.from === 'Honeycomb relay <onboarding@resend.dev>', JSON.stringify(mail && mail.body.to) + ' ' + (mail && mail.body.from));
+check('the mail carries the key in the header, never in the body', mail && mail.headers.authorization === 'Bearer ' + RESEND_KEY && !JSON.stringify(mail.body).includes(RESEND_KEY), JSON.stringify(mail && Object.keys(mail.headers)));
+const mailDay = mail ? mail.body.subject.replace('Honeycomb relay daily report ', '') : '';
+const utcDay = new Date().toISOString().slice(0, 10); // the Worker dates the record with new Date(), not the frozen Date.now
+check('the daily send has an idempotency key for its UTC day and block', mail && mailDay === utcDay && mail.headers['idempotency-key'] === 'relay-report/' + utcDay + '/4096', JSON.stringify(mail && mail.headers['idempotency-key']) + ' utc ' + utcDay);
+check(
+  'the mail reads the real day record shape',
+  mail && mail.body.text.includes('Operator: 1.000000 ETH   Owner: 2.000000 ETH') && mail.body.text.includes('Gas: 0.05 gwei') && mail.body.text.includes('Liquidations: 1   Failed ranges: 0'),
+  mail && mail.body.text
+);
+check('one liquidation is flagged as a count, not a profit', mail && mail.body.text.includes('RESULT: 1 item(s) need a look.') && mail.body.text.includes('not a profit'), mail && mail.body.text);
+check('the note says the report went', sentNote.text.endsWith(', report sent') && sentNote.text.startsWith('keeper check: block 4096'), sentNote.text);
+resendMode = 'own-only';
+const before403 = countKeys();
+await runCron('17 15 * * *');
+const note403 = await lastNote();
+check('a refused send is named in the note and loses nothing', note403.text.endsWith(', report http 403') && countKeys() === before403 + 1, note403.text + ' keys ' + before403 + ' -> ' + countKeys());
+resendMode = 'throw';
+await runCron('17 15 * * *');
+const noteThrow = await lastNote();
+check('a network fault on the send says error, and the note still lands', noteThrow.text.endsWith(', report error'), noteThrow.text);
+resendMode = 'dup';
+await runCron('17 15 * * *');
+check('a key Resend already used today reads as duplicate, not as a failure', (await lastNote()).text.endsWith(', report duplicate'), (await lastNote()).text);
+resendMode = 'ok';
+const allValues = [...kv.map.values()].join('\n');
+check('the Resend key is never stored in KV', !allValues.includes(RESEND_KEY), 'found=' + allValues.includes(RESEND_KEY));
+resendMode = 'ok';
+rpcMode = 'low-balance';
+resendCalls.length = 0;
+await runCron('17 15 * * *');
+const lowMail = resendCalls[0];
+check(
+  'a low balance day lists both wallets under the guard',
+  lowMail && lowMail.body.text.includes('The operator holds 0.000000 ETH, under the 0.0002 ETH guard.') && lowMail.body.text.includes('The owner holds 0.000000 ETH'),
+  lowMail && lowMail.body.text
+);
+rpcMode = 'logs-fail';
+resendCalls.length = 0;
+const dailyFailRun = await runCron('17 15 * * *');
+const failMail = resendCalls[0];
+check(
+  'a failed daily check still mails a report that says it failed',
+  failMail && failMail.body.text.includes('RESULT: the daily check failed') && failMail.body.text.includes('eth_getLogs') && String(dailyFailRun).endsWith(', report sent') && failMail.headers['idempotency-key'].endsWith('/failed'),
+  (failMail && failMail.body.text) + ' / ' + dailyFailRun
+);
+rpcMode = 'ok';
+env.REPORT_TO = 'not an address';
+resendCalls.length = 0;
+await runCron('17 15 * * *');
+check('a REPORT_TO that is not one address sends nothing', resendCalls.length === 0 && !(await lastNote()).text.includes('report'), 'calls ' + resendCalls.length);
+env.REPORT_TO = 'a@example.com, b@example.com';
+resendCalls.length = 0;
+await runCron('17 15 * * *');
+check('a REPORT_TO with two addresses is refused, not split', resendCalls.length === 0 && !(await lastNote()).text.includes('report'), 'calls ' + resendCalls.length);
+env.REPORT_TO = REPORT_ADDR;
+env.REPORT_FROM = 'Relay <relay@mydomain.example>';
+resendCalls.length = 0;
+await runCron('17 15 * * *');
+check('a valid REPORT_FROM replaces the test sender', resendCalls[0] && resendCalls[0].body.from === 'Relay <relay@mydomain.example>', JSON.stringify(resendCalls[0] && resendCalls[0].body.from));
+env.REPORT_FROM = 'Relay <relay@mydomain.example>\r\nBcc: x@evil.example';
+resendCalls.length = 0;
+await runCron('17 15 * * *');
+check('a REPORT_FROM with a line break falls back to the test sender', resendCalls[0] && resendCalls[0].body.from === 'Honeycomb relay <onboarding@resend.dev>', JSON.stringify(resendCalls[0] && resendCalls[0].body.from));
+for (const badFrom of ['Bcc: x@e.example\r\nRelay <r@d.example>', 'a@x.example, Relay <r@d.example>', 'Relay\tX\u0000 <r@d.example>']) {
+  env.REPORT_FROM = badFrom;
+  resendCalls.length = 0;
+  await runCron('17 15 * * *');
+  check('a REPORT_FROM with a control character, a comma or a second address falls back: ' + JSON.stringify(badFrom), resendCalls[0] && resendCalls[0].body.from === 'Honeycomb relay <onboarding@resend.dev>', JSON.stringify(resendCalls[0] && resendCalls[0].body.from));
+}
+delete env.REPORT_FROM;
+
+// 41. POST /report, the on-demand send and the live proof of the sender
+const reportNoToken = await call('/report', { method: 'POST' });
+check('POST /report without a token is 401', reportNoToken.status === 401, String(reportNoToken.status));
+const reportQuery = await call('/report?token=' + TOKEN, { method: 'POST' });
+check('POST /report rejects a query token (a send needs the header)', reportQuery.status === 401, String(reportQuery.status));
+const reportGet = await call('/report?token=' + TOKEN);
+check('GET /report is 405, not 404', reportGet.status === 405, String(reportGet.status));
+resendCalls.length = 0;
+const reportNow = await post('/report', {});
+check('POST /report sends the newest day record now', reportNow.status === 200 && reportNow.body.sent === 'sent' && resendCalls.length === 1, JSON.stringify(reportNow.body));
+check('the on-demand send has no idempotency key, so it always sends', resendCalls[0] && resendCalls[0].headers['idempotency-key'] === undefined, JSON.stringify(resendCalls[0] && resendCalls[0].headers));
+const keysAfterReport = countKeys();
+await post('/report', {});
+check('POST /report writes nothing to KV', countKeys() === keysAfterReport, 'keys ' + keysAfterReport + ' -> ' + countKeys());
+resendMode = 'own-only';
+const report403 = await post('/report', {});
+check('a refused send answers 502 with the reason from Resend', report403.status === 502 && report403.body.sent === 'http 403' && String(report403.body.detail).includes('own email address'), JSON.stringify(report403.body));
+resendMode = 'throw';
+const reportThrow = await post('/report', {});
+check('a network fault answers 502 with the key scrubbed', reportThrow.status === 502 && reportThrow.body.sent === 'error' && !JSON.stringify(reportThrow.body).includes(RESEND_KEY), JSON.stringify(reportThrow.body));
+resendMode = 'ok';
+delete env.RESEND_API_KEY;
+const reportOff = await post('/report', {});
+check('POST /report with no sender set says how to turn it on', reportOff.status === 503 && reportOff.body.sent === 'off' && reportOff.body.error.includes('RESEND_API_KEY'), JSON.stringify(reportOff.body));
+delete env.REPORT_TO;
+// 42. scripts/report.mjs reads the answer /stats really gives, not a hand-made record
+const { spawnSync } = await import('node:child_process');
+const statsNow = await call('/stats?days=1&token=' + TOKEN);
+const printed = spawnSync(process.execPath, [new URL('../scripts/report.mjs', import.meta.url).pathname], { input: JSON.stringify(statsNow.body), encoding: 'utf8' });
+const rec0 = statsNow.body.records[0];
+check(
+  'report.mjs reads the day and both balances from the real /stats answer',
+  printed.status === 0 && printed.stdout.includes('Day: ' + rec0.day) && printed.stdout.includes('Operator: ' + rec0.operatorEth + ' ETH'),
+  printed.stdout.slice(0, 200) + printed.stderr
+);
+const lowStats = { ok: true, days: 1, records: [{ ...rec0, operatorEth: '0.000100', gasGwei: '0.01' }] };
+const lowPrinted = spawnSync(process.execPath, [new URL('../scripts/report.mjs', import.meta.url).pathname], { input: JSON.stringify(lowStats), encoding: 'utf8' });
+check(
+  'report.mjs flags a low operator and cheap gas in the real record shape',
+  lowPrinted.stdout.includes('The operator holds 0.000100 ETH, under the 0.0002 ETH guard.') && lowPrinted.stdout.includes('Gas is 0.01 gwei.'),
+  lowPrinted.stdout.slice(0, 400)
+);
+
+const emptyEnv = { RELAY: new FakeKV(3), RELAY_TOKEN: TOKEN, AI: fakeAI, RESEND_API_KEY: RESEND_KEY, REPORT_TO: REPORT_ADDR };
+const noDay = await worker.fetch(new Request(origin + '/report', { method: 'POST', headers: auth }), emptyEnv);
+const noDayBody = await noDay.json();
+check('POST /report with no day record is 404 and names the 15:17 UTC run', noDay.status === 404 && noDayBody.error.includes('15:17 UTC'), JSON.stringify(noDayBody));
 
 console.log('');
 if (failures) {

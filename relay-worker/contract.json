@@ -18,7 +18,8 @@
     { "id": "candles", "path": "/candles", "why": "The hourly swap candles the 7 minute cron wrote. A reader needs no KV key." },
     { "id": "ai", "path": "/ai", "why": "The Ask AI box on the page." },
     { "id": "ai_models", "path": "/ai/models", "why": "The list a new client reads to pick a model id." },
-    { "id": "embed", "path": "/embed", "why": "Vectors for search. The ingest path of Chronos expects this shape." }
+    { "id": "embed", "path": "/embed", "why": "Vectors for search. The ingest path of Chronos expects this shape." },
+    { "id": "report", "path": "/report", "why": "The on-demand daily report send. It is how a deploy proves the mail path with a real Resend call." }
   ],
   "constants": [
     { "id": "kv_prefix", "text": "const PREFIX = \"msg:\"", "why": "Every stored message key starts here. A change hides all old messages." },
@@ -46,7 +47,9 @@
     { "id": "pick_key", "text": "const PICK_KEY = \"pick:last\"", "why": "The last good pick. A rename leaves no fallback when a source fails, and the hour gets no candle." },
     { "id": "pool_meta_prefix", "text": "const POOL_META_PREFIX = \"poolmeta:\"", "why": "The cache of token0, token1, decimals and fee. A rename reads them again every hour." },
     { "id": "dedup_window", "text": "const ALERT_DEDUP_MS = 60 * 60 * 1000", "why": "One hour of alert dedup. A smaller value floods the phone." },
-    { "id": "stale_window", "text": "const BEAT_STALE_MS = 10 * 60 * 1000", "why": "Ten minutes before a heartbeat counts as stale." }
+    { "id": "stale_window", "text": "const BEAT_STALE_MS = 10 * 60 * 1000", "why": "Ten minutes before a heartbeat counts as stale." },
+    { "id": "resend_url", "text": "const RESEND_URL = \"https://api.resend.com/emails\"", "why": "The one mail API the Worker calls. A change sends the report somewhere else." },
+    { "id": "report_from", "text": "const REPORT_FROM_DEFAULT = \"Honeycomb relay <onboarding@resend.dev>\"", "why": "The Resend test sender. With no verified domain it is the only sender that delivers, and only to the account's own address." }
   ],
   "forbidden": [
     { "id": "no_service_role", "text": "service_role", "why": "The Worker must never hold a Supabase key that skips row rules." },
