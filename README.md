@@ -82,7 +82,7 @@ $ python3 -m unittest discover -s tests -v
 test_store_and_recall (test_honeycomb.TestVault.test_store_and_recall) ... ok
 test_wal_and_timeout (test_honeycomb.TestVault.test_wal_and_timeout) ... ok
 ----------------------------------------------------------------------
-Ran 297 tests in 8.7s
+Ran 299 tests in 9.1s
 
 OK
 ```

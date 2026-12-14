@@ -34,6 +34,7 @@ from honeycomb.drpc import (                                # noqa: E402
     StatisticsClient,
     configuration,
     mask_secret,
+    redact_tree,
     overview,
     presence,
 )
@@ -231,6 +232,32 @@ class TestNodeCoreClient(StubServerMixin, unittest.TestCase):
         self.addCleanup(os.environ.pop, ENV_OWNER, None)
         result = NodeCoreClient(token="nodecore-token", base_url=self.base).keys()
         self.assertEqual(result["owner_id"], "owner-1")
+
+
+class TestRedactTree(unittest.TestCase):
+    def test_a_nested_credential_is_masked_and_a_label_is_kept(self):
+        payload = {
+            "name": "honeycomb",
+            "api_key": "ncsecret12345678",
+            "nested": {"token": "tok-abcdefghijkl", "label": "keep me"},
+            "list": [{"secret": "s3cr3t-value-1"}],
+        }
+        out = redact_tree(payload)
+        rendered = json.dumps(out)
+        for value in ("ncsecret12345678", "tok-abcdefghijkl", "s3cr3t-value-1"):
+            self.assertNotIn(value, rendered)
+        self.assertEqual(out["nested"]["label"], "keep me")
+        self.assertEqual(out["name"], "honeycomb")
+        self.assertIn("****5678", out["api_key"])
+
+    def test_a_field_the_code_does_not_model_is_still_masked(self):
+        # The NodeCore owner record is a blob this code does not model. A field
+        # named like a credential must be masked anyway, or a token is printed.
+        out = redact_tree({"owner_id": "owner-1", "auth_token": "abcdef1234567890",
+                           "private_key": "0xdeadbeefcafebabe"})
+        self.assertEqual(out["auth_token"], "****7890")
+        self.assertEqual(out["private_key"], "****babe")
+        self.assertEqual(out["owner_id"], "owner-1")
 
 
 class TestConfiguration(unittest.TestCase):

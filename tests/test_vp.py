@@ -9,6 +9,7 @@ Architect: Vinny (Founder & CTO / vinnieboy707).
 from __future__ import annotations
 
 import os
+import shutil
 import tempfile
 import unittest
 from datetime import datetime, timezone
@@ -34,9 +35,11 @@ class Base(unittest.TestCase):
         self.vp = VP(log=self.log, council=self.council, store=self.backend)
 
     def tearDown(self):
-        for name in os.listdir(self.directory):
-            os.remove(os.path.join(self.directory, name))
-        os.rmdir(self.directory)
+        # SQLite deletes its -wal and -shm files when the last connection closes,
+        # so a name listed here can be gone by the time it is removed. That race
+        # made this file fail at random under the strict gate. The tree belongs to
+        # this test alone, so remove it whole and ignore a file that is already gone.
+        shutil.rmtree(self.directory, ignore_errors=True)
 
     def rows(self):
         return SqliteBackend(self.path).recent(limit=100, failing_only=False)
