@@ -64,7 +64,9 @@ KEYS_BODY = [
      "key": {"api_key": "zzzzzz9999999999", "status": False, "name": "old"}},
 ]
 
-NODECORE_OWNER_BODY = {"owner_id": "owner-1", "name": "honeycomb"}
+NODECORE_OWNER_BODY = {"owner_id": "owner-1", "name": "honeycomb",
+                       "api_key": "ownersecret12345678",
+                       "nested": {"auth_token": "nestedtoken123456"}}
 NODECORE_KEYS_BODY = [
     {"key_id": "nodecore-key-1", "api_key": "ncsecret12345678",
      "ip_whitelist": [], "methods_whitelist": ["eth_call"]},
@@ -219,6 +221,13 @@ class TestNodeCoreClient(StubServerMixin, unittest.TestCase):
         client = NodeCoreClient(token="nodecore-token", owner_id="owner-1", base_url=self.base)
         result = client.owner()
         self.assertEqual(result["owner"]["name"], "honeycomb")
+        # The owner record is a blob this code does not model: a credential-shaped field
+        # must be masked in the answer, or the tool prints the account's key. A surviving
+        # mutant from the 2026-12-13 scan was this masking being dropped from owner().
+        rendered = json.dumps(result)
+        self.assertNotIn("ownersecret12345678", rendered)
+        self.assertNotIn("nestedtoken123456", rendered)
+        self.assertIn("****5678", result["owner"]["api_key"])
 
     def test_missing_owner_id_refuses(self):
         client = NodeCoreClient(token="nodecore-token", owner_id="", base_url=self.base)
