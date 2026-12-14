@@ -82,12 +82,17 @@ CELL <SCOPE>[-<ROLE>]
 - `ROLE` is one of `HUNT`, `SIM`, `EXEC`, `DOCS`, `LOG`. Only chain cells take a role.
 - Letters, digits and one hyphen. Regex: `^CELL [A-Z]{2,10}(-[A-Z]{2,6})?$`.
 
-This fits `CellRegistry.register()` in `honeycomb/cells.py`. It already upper-cases the name and
-adds the `CELL ` prefix. Old names keep working as aliases, so `CELL ALPHA` still resolves.
+This fits `CellRegistry.register()` in `honeycomb/cells.py`. It upper-cases the name and adds the
+`CELL ` prefix, so `register("ALPHA")` stores `CELL ALPHA`. There is no alias table: a lookup
+uses the full key, so `get("ALPHA")` finds nothing and `get("CELL ALPHA")` finds the row. The 21
+canon rows are already stored under their full `CELL <NAME>` keys.
 
 ### 3.2 New registry fields
 
-The `cells` table needs four more columns. The spec asks for them; adding them is a later job.
+The `cells` table does **not** have these four columns today. The registry stores `name`,
+`title`, `status`, `notes`, `registered_at`, `updated_at` and `revisions`, and no code reads a
+tier. The table below is the spec for the next registry change. It is tracked as Q-019 in
+`docs/QUEUE.md` and is not implemented.
 
 | Column | Type | Meaning |
 | --- | --- | --- |

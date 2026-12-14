@@ -37,6 +37,51 @@ def _schema(properties: Dict[str, Any], required: Optional[List[str]] = None) ->
     }
 
 
+# The advertised inputSchema is the contract, so it is enforced here: a type, an
+# enum or a minimum that a tool declares is checked before the handler runs. A
+# bad argument is a reported error (isError true, error_type invalid_arguments),
+# never a traceback and never an empty result.
+PARAM_TYPES = {
+    "string": lambda v: isinstance(v, str),
+    "integer": lambda v: isinstance(v, int) and not isinstance(v, bool),
+    "number": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool),
+    "boolean": lambda v: isinstance(v, bool),
+}
+
+
+def check_arguments(tool: Dict[str, Any], arguments: Dict[str, Any]) -> List[str]:
+    """Every problem with `arguments` for `tool`, as short readable messages."""
+    schema = tool.get("inputSchema") or {}
+    properties = schema.get("properties") or {}
+    problems: List[str] = []
+
+    for key in schema.get("required") or []:
+        value = arguments.get(key)
+        if value is None or (isinstance(value, str) and not value.strip()):
+            problems.append("missing required argument '{}'".format(key))
+
+    for key, value in arguments.items():
+        spec = properties.get(key)
+        if not isinstance(spec, dict) or value is None:
+            continue
+        expected = spec.get("type")
+        checker = PARAM_TYPES.get(expected)
+        if checker is not None and not checker(value):
+            problems.append("argument '{}' must be {}".format(key, expected))
+            continue
+        allowed = spec.get("enum")
+        if allowed and value not in allowed:
+            problems.append("argument '{}' must be one of {}".format(
+                key, ", ".join(str(item) for item in allowed)))
+            continue
+        minimum = spec.get("minimum")
+        if (minimum is not None and isinstance(value, (int, float))
+                and not isinstance(value, bool) and value < minimum):
+            problems.append("argument '{}' must be >= {}".format(key, minimum))
+
+    return problems
+
+
 TOOLS: List[Dict[str, Any]] = [
     {
         "name": "honeycomb_status",
@@ -48,8 +93,10 @@ TOOLS: List[Dict[str, Any]] = [
         "description": "Real os.scandir walk of a directory: file count, directory count, total bytes, extension histogram, largest files and the file list.",
         "inputSchema": _schema({
             "path": {"type": "string", "description": "Directory to scan (default '.')"},
-            "max_files": {"type": "integer", "description": "Cap on listed paths (default 2000)"},
-            "max_depth": {"type": "integer", "description": "Recursion depth (default 6)"},
+            "max_files": {"type": "integer", "minimum": 1,
+                          "description": "Cap on listed paths (default 2000)"},
+            "max_depth": {"type": "integer", "minimum": 0,
+                          "description": "Recursion depth (default 6)"},
             "include_hidden": {"type": "boolean", "description": "Include dotfiles (default false)"},
         }),
     },
@@ -58,7 +105,8 @@ TOOLS: List[Dict[str, Any]] = [
         "description": "Real AST audit of Python sources under a path. Returns rule findings with file:line and a computed risk score.",
         "inputSchema": _schema({
             "path": {"type": "string", "description": "File or directory to audit (default '.')"},
-            "max_files": {"type": "integer", "description": "Cap on files parsed (default 400)"},
+            "max_files": {"type": "integer", "minimum": 1,
+                          "description": "Cap on files parsed (default 400)"},
         }),
     },
     {
@@ -133,7 +181,7 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "chat_history",
         "description": "Recent executions recorded in the vault.",
-        "inputSchema": _schema({"limit": {"type": "integer"}}),
+        "inputSchema": _schema({"limit": {"type": "integer", "minimum": 1}}),
     },
     {
         "name": "drpc_status",
@@ -291,6 +339,18 @@ class McpServer:
         }
 
     def call_tool(self, name: str, args: Dict[str, Any]) -> Dict[str, Any]:
+        tool = self.tools.get(name)
+        if tool is None:
+            raise McpError(-32602, "unknown tool: {}".format(name))
+        if not isinstance(args, dict):
+            raise McpError(-32602, "arguments must be an object")
+        problems = check_arguments(tool, args)
+        if problems:
+            return self._text({
+                "error": "invalid arguments for {}: {}".format(name, "; ".join(problems)),
+                "error_type": "invalid_arguments",
+                "tool": name,
+            }, True)
         try:
             if name == "honeycomb_status":
                 return self._text(self.app.router.route("status")["result"])
@@ -305,22 +365,25 @@ class McpServer:
                 return self._text(audit_code(
                     args.get("path", "."), max_files=int(args.get("max_files", 400))))
             if name == "perform_system_update":
-                return self._text(perform_system_update(
+                updated = perform_system_update(
                     args.get("path") or getattr(self.app, "update_root", os.getcwd()),
                     fetch=bool(args.get("fetch", True)),
-                ))
+                )
+                # A refused update reports ok False in the payload; the call is
+                # an error too, so a client that only reads isError still sees it.
+                return self._text(updated, is_error=not updated.get("ok", False))
             if name == "list_honeycomb_cells":
                 return self._text(self.app.cells.summary())
             if name == "register_honeycomb_cell":
                 return self._text(self.app.cells.register(
-                    name=args["name"], title=args.get("title", ""),
-                    status=args.get("status", "operational"),
-                    notes=args.get("notes", ""),
+                    name=args["name"], title=args.get("title") or "",
+                    status=args.get("status") or "operational",
+                    notes=args.get("notes") or "",
                 ))
             if name == "remove_honeycomb_cell":
                 return self._text(self.app.cells.remove(args["name"]))
             if name == "vault_store":
-                return self._text(self.app.vault.remember(args["key"], args.get("value", "")))
+                return self._text(self.app.vault.remember(args["key"], args["value"]))
             if name == "vault_recall":
                 key = (args.get("key") or "").strip()
                 if not key:
@@ -339,7 +402,7 @@ class McpServer:
                 kwargs = {k: v for k, v in args.items() if k != "mode"}
                 return self._text(geodesic_calculator(mode, **kwargs))
             if name == "execute_prompt":
-                payload = self.app.router.route(args.get("prompt", ""))
+                payload = self.app.router.route(args["prompt"])
                 return self._text(payload, is_error=not payload.get("ok"))
             if name == "chat_history":
                 limit = int(args.get("limit", 20))
@@ -359,7 +422,8 @@ class McpServer:
                     return self._text(client.owner(owner))
                 return self._text(client.keys(owner))
             if name == "drpc_overview":
-                return self._text(drpc_overview_sections(args.get("range", "day")))
+                overview = drpc_overview_sections(args.get("range", "day"))
+                return self._text(overview, is_error=not overview.get("ok", False))
             if name == "drpc_prometheus":
                 return self._text(StatisticsClient().prometheus())
             if name == "honeycomb_env":

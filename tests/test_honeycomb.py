@@ -216,6 +216,27 @@ class TestCellRegistry(TempAppMixin, unittest.TestCase):
         self.assertEqual(app.cells.count(), 21)
 
 
+class TestSigil(TempAppMixin, unittest.TestCase):
+    def test_real_output_carries_the_sigil(self):
+        app = self.make_app()
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        with open(os.path.join(tmp.name, "a.py"), "w", encoding="utf-8") as fh:
+            fh.write("x = 1\n")
+        payload = app.router.route("scan " + tmp.name)
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["sigil"], "[pickle-rick-c137]")
+        self.assertEqual(payload["telemetry"]["execution"], "real")
+        self.assertEqual(payload["result"]["files"], 1)
+
+    def test_a_refusal_never_claims_real_execution(self):
+        app = self.make_app()
+        payload = app.router.route("write me a poem about arbitrage")
+        self.assertFalse(payload["ok"])
+        self.assertEqual(payload["telemetry"]["execution"], "refused")
+        self.assertIn("NOT IMPLEMENTED", payload["summary"])
+
+
 class TestRateLimiter(unittest.TestCase):
     def test_sliding_window_and_retry_after(self):
         now = [1000.0]
@@ -421,6 +442,40 @@ class TestHTTPEndToEnd(unittest.TestCase):
         self.assertFalse(payload["result"]["isError"])
         text = payload["result"]["content"][0]["text"]
         self.assertIn("honeycomb-cloud-mcp", text)
+
+    def test_sse_endpoint_and_message_round_trip(self):
+        stream = urllib.request.urlopen(
+            "http://127.0.0.1:{}/sse".format(self.port), timeout=10)
+        self.addCleanup(stream.close)
+        endpoint = None
+        while endpoint is None:
+            line = stream.readline().decode("utf-8")
+            if not line:
+                break
+            if line.startswith("data: /messages"):
+                endpoint = line.split("data:", 1)[1].strip()
+        self.assertIsNotNone(endpoint, "GET /sse did not emit event: endpoint")
+        self.assertIn("sessionId=", endpoint)
+
+        status, _, accepted = self.post(endpoint, {
+            "jsonrpc": "2.0", "id": 77, "method": "ping", "params": {}})
+        self.assertEqual(status, 202)
+        self.assertTrue(accepted["accepted"])
+
+        event, data = None, None
+        deadline = time.time() + 10
+        while data is None and time.time() < deadline:
+            line = stream.readline().decode("utf-8")
+            if not line:
+                break
+            if line.startswith("event: "):
+                event = line.split("event:", 1)[1].strip()
+            elif line.startswith("data: ") and event == "message":
+                data = line.split("data:", 1)[1].strip()
+        self.assertEqual(event, "message")
+        answer = json.loads(data)
+        self.assertEqual(answer["id"], 77)
+        self.assertEqual(answer["result"], {})
 
     def test_chat_rate_limit_returns_retry_after(self):
         self.app.limiter.reset()

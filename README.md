@@ -61,6 +61,7 @@ no third-party package to install: nothing can fail on a clean machine for a mis
 | Entry point | `python3 honeycomb_mcp_server.py --hybrid 8080` binds 8080, serves stdio + HTTP/SSE + `/ui` | live run, banner + `/health` 200 |
 | `POST /chat` | `scan my directories` → real `os.scandir` walk; `audit` → real `ast.parse` audit; `update` → real `git fetch` + fast-forward | 36 files / 7 dirs / 471.8 KB returned from the real tree; 25 files / 4643 lines audited |
 | Refusal | prompts with no implementation get `HTTP 422` + `NOT IMPLEMENTED…` and execute nothing | `mine bitcoin for me` → 422, `ok:false` |
+| Tool contract | every advertised tool answers, every argument is checked against its schema, a failure carries `isError: true` | `tests/test_mcp_tools.py` |
 | CORS | `Access-Control-Allow-Origin: *` on `/chat` and `/mcp` | header verified on both |
 | MCP | JSON-RPC 2.0 `initialize` / `tools/list` / `tools/call`, 20 tools | over `POST /mcp`, over stdio, and `GET /sse` emits `event: endpoint` |
 | `/ui` | single page, prompt `vinny@gcloud-sovereign:~$`, results under `[pickle-rick-c137]` | identity strings verified in served HTML |
@@ -81,7 +82,7 @@ $ python3 -m unittest discover -s tests -v
 test_store_and_recall (test_honeycomb.TestVault.test_store_and_recall) ... ok
 test_wal_and_timeout (test_honeycomb.TestVault.test_wal_and_timeout) ... ok
 ----------------------------------------------------------------------
-Ran 71 tests in 7.209s
+Ran 297 tests in 8.7s
 
 OK
 ```
@@ -90,7 +91,11 @@ Covers, as required: router intent parsing (8 tests), directory scan against a t
 vault store/recall + WAL + plans (4), cell registry add/remove + hot-swap (3), rate limiter with a
 fake clock (1), port failover on a real occupied socket (1) — plus geodesic math, the AST auditor,
 the 37-row manifest, the dRPC clients against a local stub server, the env-file loader (17), and
-end-to-end HTTP (`/health`, `/ui`, `/chat`, `/mcp`, 429).
+end-to-end HTTP (`/health`, `/ui`, `/chat`, `/mcp`, `/messages` SSE round-trip, 429).
+`tests/test_mcp_tools.py` covers the tool contract: all 20 advertised tools are called, every
+declared type/enum/minimum is refused when broken, a refusal is not an empty result, and no tool
+prints a credential. A count written in this README or in `docs/COMPONENTS.md` is checked against
+the code, so a doc cannot promise a number the server does not have.
 
 ### Chaos suite
 
@@ -127,7 +132,7 @@ Nothing is faked. Where a cell could not be implemented for real, it is register
 | XIV PDF canon vault | partial | Markdown canon is in `canon/`; PDF ingestion is not implemented (no PDF library). |
 | XVI 37-server stack | manifest | `config/honeycomb_mcp_manifest.json` is a wiring list to copy. **This program starts none of those servers.** Verify packages with `scripts/troubleshooting/verify_manifest_packages.py`. |
 | `update` | honest failure mode | Works only inside a git checkout with a clean tree and an upstream. Otherwise it refuses and says why — it never claims an update happened. |
-| SSE `POST /messages` | implemented, not load-tested | The endpoint and session plumbing exist and `/sse` emits the endpoint event; no automated test drives a full round-trip through it. |
+| SSE `POST /messages` | implemented and tested | `tests/test_honeycomb.py` drives the round-trip: `GET /sse` emits `event: endpoint`, `POST /messages?sessionId=…` answers 202, and the JSON-RPC answer arrives as `event: message`. |
 
 ---
 
@@ -397,7 +402,8 @@ Still not proven, because this host cannot:
 - Docker/compose, which were not built here (no Docker daemon); the healthcheck command was tested
   as a plain Python one-liner instead;
 - the browser UI on a phone: verified by served HTML and `/chat` payloads, not by tapping it;
-- `POST /messages` (SSE round-trip), which has no automated test;
 - a live call to any dRPC endpoint: the dRPC clients were tested against a local stub server only.
+- a real systemd timer run: `docs/SESSIONS.md` S-08 is the gate, and the loop does not exist yet
+  (`docs/QUEUE.md` Q-014).
 
 Everything in the *What works* table above was executed and observed.

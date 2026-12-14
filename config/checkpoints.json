@@ -56,7 +56,7 @@
     {
       "cell": "CELL REGISTRY",
       "owns": "cells.py hot-swap and the 21 canon rows",
-      "checkpoint": { "kind": "command", "cmd": "python3 -m unittest tests.test_honeycomb.TestCells", "exit": 0 },
+      "checkpoint": { "kind": "command", "cmd": "python3 -m unittest tests.test_honeycomb.TestCellRegistry", "exit": 0 },
       "pass": "the registry tests pass",
       "state": "live"
     },

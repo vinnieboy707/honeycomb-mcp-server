@@ -79,3 +79,45 @@ records a written reason the dependency does not apply.
 1. Each of the four documents gets a hash and a doc id.
 2. Every rule has an id, a version, a quote and a binding.
 3. `rule_gaps` lists every rule with no check, honestly.
+
+### S-08 — The strict loop
+
+1. A systemd user timer runs the strict suite on a fixed period, and the last result is readable with `systemctl --user list-timers`.
+2. A red test makes the loop exit non-zero and writes one `cell_log` row that names the failed cell.
+3. S-08 is marked `complete` only with the first real timer run on record. The loop does not exist yet (Q-014).
+
+### S-09 — The first secret value
+
+1. Chenzo sets one value in `public.cell_secret_cells`; the value appears in no file, log or report.
+2. `cell_secret_get()` returns a value for that one name and `not_active` for every other name.
+3. A test proves the wrong-token refusal, and the row count is unchanged by it.
+
+### S-10 — The Base read and replay
+
+1. One read against Base chain id 8453 returns a real Aave pool value, with the block number on record.
+2. One candidate replay uses recorded block data and states its sample size, window, source and the fees it pays.
+3. The replay writes, signs and sends nothing, and the live contract address is unchanged.
+
+### S-11 — Arbitrum
+
+1. One Arbitrum rule, one hunter and one replay exist, in the same shape as S-10.
+2. The replay states its sample size, window, source and fees, and no number is copied from Base.
+3. The chain id is read from the node answer, not from a constant.
+
+### S-12 — Solana
+
+1. Chenzo names one program; the read uses that program id and no other.
+2. One real account read returns data, with the slot number on record.
+3. The read is read-only: no keypair is loaded and nothing is signed.
+
+### S-13 — Cutover
+
+1. A written order lists each step, its command, its rollback line and its gate.
+2. One timed run of the order is on record with measured times, not estimates.
+3. Chenzo's letter is on record before any mainnet-class step runs.
+
+### S-14 — After cutover
+
+1. A daily report row lands with counts and no secret value.
+2. A weekly component sweep covers every row in `COMPONENTS.md`.
+3. A red case shows the report naming a failed surface, so an empty report is not read as health.

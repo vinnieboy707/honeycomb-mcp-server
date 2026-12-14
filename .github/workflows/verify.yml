@@ -60,30 +60,9 @@ jobs:
       - name: No secret value in the tree
         run: |
           set -eu
-          python3 - <<'PY'
-          import os, re, sys
-          bad = []
-          patterns = [
-              re.compile(r"-----BEGIN[^\n]*PRIVATE KEY-----"),
-              re.compile(r"\bsk-[A-Za-z0-9_-]{16,}"),
-              re.compile(r"\b0x[0-9a-fA-F]{64}\b"),
-              re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
-          ]
-          skip = {".git", "__pycache__", "node_modules"}
-          for root, dirs, files in os.walk("."):
-              dirs[:] = [d for d in dirs if d not in skip]
-              for name in files:
-                  if not name.endswith((".py", ".md", ".json", ".sql", ".yml", ".toml", ".sh")):
-                      continue
-                  path = os.path.join(root, name)
-                  try:
-                      text = open(path, encoding="utf-8", errors="ignore").read()
-                  except OSError:
-                      continue
-                  for pattern in patterns:
-                      if pattern.search(text):
-                          bad.append("{}: {}".format(path, pattern.pattern))
-          for line in bad:
-              print("FAIL " + line)
-          sys.exit(1 if bad else 0)
-          PY
+          # One scanner, not two. This step used to hold its own inline copy,
+          # which matched its own detector patterns (and the redactor's) and so
+          # could never pass. tests/test_rule_r1.py scans every tracked file,
+          # skips the fixtures that must carry a sample, flags a 64-hex value
+          # only on a line that labels itself a key, and has its own red case.
+          python3 -m unittest -v tests.test_rule_r1.TestSecretScan

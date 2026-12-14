@@ -38,6 +38,7 @@ One log of every piece of work asked for. It answers three questions: what is do
 | Q-016 | Arbitrum, same shape as Base | `CELL ARB-DOCS` | `queued` | Ingest Aave V3 Arbitrum docs first | Nothing exists for Arbitrum |
 | Q-017 | Solana | `CELL SOL-DOCS` | `blocked` | Chenzo names one program and one opportunity type | No Solana work can start without that choice |
 | Q-018 | Who writes a log row for the Base keeper | `CELL BASE-EXEC` | `blocked` | Chenzo decides: directly, or only through `CELL LOGS` | Open question in `config/council.json` |
+| Q-019 | The four registry columns `tier`, `chain`, `votable`, `can_sign` | `CELL REGISTRY` | `queued` | Add the columns with a migration in `honeycomb/vault.py`, then backfill the 21 canon rows from `docs/COUNCIL.md` §4 | `docs/COUNCIL.md` §3.2 is the spec. No column exists and no code reads one today |
 
 ## The rule that keeps this file true
 
@@ -77,3 +78,7 @@ Newest last. One line per move.
   a broken state word, a missing or doubled `next`, a `done` row with no
   evidence, and a `blocked` row that does not name the person. Q-011 moved to
   `next`: it is the top of the queue and the next piece of work.
+- 2026-12-13 — Q-019 opened: `docs/COUNCIL.md` §3.2 promised four registry
+  columns and §3.1 promised name aliases. The alias sentence is corrected to say
+  what the code does. The columns are now a `queued` row with a first action, so
+  the spec is tracked instead of called a later job.

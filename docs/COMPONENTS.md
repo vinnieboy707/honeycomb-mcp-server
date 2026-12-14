@@ -53,8 +53,8 @@ read `partial` as working.
 | ID | Component | Path | Owner cell | Verify | Status |
 | --- | --- | --- | --- | --- | --- |
 | C-014 | The nine routes | `honeycomb/httpd.py` | `CELL GATEWAY` | `/`, `/ui`, `/index.html`, `/health`, `/manifest`, `/sse`, `/mcp`, `/chat`, `/messages` each answer | `partial` — no live call this session |
-| C-015 | MCP tools | `honeycomb/mcp.py` | `CELL GATEWAY` | 13 tools listed and one called | `partial` |
-| C-016 | Chat intents | `honeycomb/router.py` | `CELL GATEWAY` | 15 intents; anything else returns 422 | `partial` |
+| C-015 | MCP tools | `honeycomb/mcp.py` | `CELL GATEWAY` | 20 tools listed, every one called in `tests/test_mcp_tools.py`, every input checked | `partial` |
+| C-016 | Chat intents | `honeycomb/router.py` | `CELL GATEWAY` | 16 intents; anything else returns 422 | `partial` |
 | C-017 | Rate limit | `honeycomb/ratelimit.py` | `CELL GATEWAY` | A flood is refused | `partial` |
 | C-018 | UI | `honeycomb/ui.py` | `CELL GATEWAY` | Page loads and one tool call works | `partial` |
 
@@ -120,7 +120,7 @@ read `partial` as working.
 | C-044 | Honeycomb tests | `tests/test_honeycomb.py` | `CELL MAINT` | The suite runs | `partial` — not run this session |
 | C-045 | Secret tests | `tests/test_secrets.py` | `CELL CORE-SECRETS` | 21 tests pass | `complete` 2026-12-12 |
 | C-046 | Log tests | `tests/test_cell_log.py` | `CELL LOGS` | 35 tests pass | `complete` 2026-12-12 |
-| C-047 | Relay tests | `relay-worker/test/*.mjs` | `CELL GATEWAY` | 3 files pass on node | `partial` |
+| C-047 | Relay tests | `relay-worker/test/*.mjs` | `CELL GATEWAY` | 4 test files plus `skills/check.mjs` pass on node | `partial` |
 | C-048 | Queue check | `scripts/check_queue.py` | `CELL MAINT` | Fails on four broken copies | `complete` 2026-12-12 |
 | C-049 | Governance check | `scripts/check_governance.py` | `CELL COMPLIANCE` | Fails on a banned phrase and a missing gate | `complete` 2026-12-12 |
 

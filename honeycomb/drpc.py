@@ -58,7 +58,7 @@ ENV_KEYS = "DRPC_KEYS_TOKEN"
 ENV_NODECORE = "DRPC_NODECORE_TOKEN"
 ENV_OWNER = "DRPC_NODECORE_OWNER_ID"
 
-STUB_TODO = (
+NOT_CONFIGURED_TOKEN = (
     "NOT CONFIGURED: {} is not set. Create or copy the token in the dRPC "
     "dashboard (Settings -> API Tokens) and export it on the host that runs "
     "this server; nothing was requested."
@@ -85,6 +85,35 @@ def mask_secret(value: Any) -> Any:
     if len(value) <= 8:
         return "****"
     return "****" + value[-4:]
+
+
+# A key whose name says it holds a credential is masked at any depth, so an API
+# answer this code does not model cannot print a secret by accident.
+SECRET_FIELD_NAMES = ("api_key", "client_key", "token", "secret", "password",
+                      "authorization", "private_key")
+
+
+def _is_secret_field(name: Any) -> bool:
+    lowered = str(name).strip().lower()
+    return (lowered in SECRET_FIELD_NAMES
+            or lowered.endswith("_token")
+            or lowered.endswith("_secret")
+            or lowered.endswith("_api_key"))
+
+
+def redact_tree(value: Any) -> Any:
+    """Copy `value`, masking every credential-shaped string in it."""
+    if isinstance(value, dict):
+        out: Dict[str, Any] = {}
+        for key, item in value.items():
+            if isinstance(item, str) and item and _is_secret_field(key):
+                out[key] = mask_secret(item)
+            else:
+                out[key] = redact_tree(item)
+        return out
+    if isinstance(value, list):
+        return [redact_tree(item) for item in value]
+    return value
 
 
 def _number(value: Any) -> float:
@@ -128,7 +157,7 @@ class _JsonClient:
 
     def _require_token(self) -> str:
         if not self._token:
-            raise DrpcConfigError(STUB_TODO.format(self.token_env), self.base_url)
+            raise DrpcConfigError(NOT_CONFIGURED_TOKEN.format(self.token_env), self.base_url)
         return self._token
 
     def get(self, path: str, params: Optional[Dict[str, Any]] = None) -> str:
@@ -323,7 +352,8 @@ class NodeCoreClient(_JsonClient):
             "api": "nodecore",
             "endpoint": self.base_url + NODECORE_OWNER_PATH.format(owner),
             "owner_id": owner,
-            "owner": payload,
+            "owner": redact_tree(payload),
+            "redaction": "credential-shaped fields are masked; no token value is returned",
             "fetched_at": _iso_now(),
         }
 
@@ -335,10 +365,7 @@ class NodeCoreClient(_JsonClient):
         for row in rows:
             if not isinstance(row, dict):
                 continue
-            entry = dict(row)
-            if "api_key" in entry:
-                entry["api_key"] = mask_secret(entry.get("api_key"))
-            redacted.append(entry)
+            redacted.append(redact_tree(row))
         return {
             "api": "nodecore",
             "endpoint": self.base_url + NODECORE_KEYS_PATH.format(owner),
