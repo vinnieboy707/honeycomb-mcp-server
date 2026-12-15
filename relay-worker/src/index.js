@@ -6,6 +6,9 @@
 // daily report mail through Resend, so the clock runs with no machine on.
 // It never reaches vdizzle, never signs anything, never reads a private key and
 // never sends a transaction.
+// When RELAY_AGENT_URL is set, each stored note, reply, alert and heartbeat is also
+// copied to the project loop in Chronos through the relay-agent function, after the
+// answer is built and without ever holding it up.
 
 const PREFIX = "msg:";
 const MAX_TEXT = 4000;
@@ -31,6 +34,22 @@ const BEAT_STALE_MS = 10 * 60 * 1000;
 const ALERT_KEY_PREFIX = "alert:";
 const ALERT_DEDUP_MS = 60 * 60 * 1000;
 const DAY_KEY_PREFIX = "day:";
+
+// The project loop (chronos-console server/migrations/2026-12-14-project-loop.sql).
+// After a message is stored, one copy goes to the relay-agent function, which writes it
+// through loop_event_write as project "relay". It runs only when RELAY_AGENT_URL and
+// RELAY_TOKEN are both set, it never holds up or fails the request, and it spends one
+// KV write only when it fails, on the day's failure counter that /stats shows.
+const PROJECT_DEFAULT = "relay";
+const PROJECT_PATTERN = /^[a-z][a-z0-9_]{1,31}$/;
+const LOOP_TABLE = "project_events";
+const LOOP_KINDS = { note: "owner_note", reply: "owner_reply", alert: "alert", heartbeat: "heartbeat" };
+const LOOP_SEVERITY = { alert: "error", warn: "warn", info: "info" };
+const LOOP_TIMEOUT_MS = 3000;
+const LOOP_FAIL_PREFIX = "loopfail:";
+const LOOP_FAIL_TTL = 2592000; // 30 days, the longest /stats window
+const LOOP_MAX_SUBJECT = 200;
+const LOOP_MAX_PAYLOAD = 7000; // characters of JSON; the function allows 8000
 
 // The hourly candle run. The pool list is not fixed: the Worker makes the same pick
 // the hunter (honeycomb/hunt.py) makes, in the same order, from the same public
@@ -149,7 +168,7 @@ function deviceOf(req) {
   return raw;
 }
 
-async function addNote(env, from, text, level, device) {
+async function addNote(env, from, text, level, device, project) {
   if (typeof text !== "string") return { error: "text must be a string" };
   const body = text.trim();
   if (body.length === 0) return { error: "text is empty" };
@@ -158,9 +177,10 @@ async function addNote(env, from, text, level, device) {
   const ts = Date.now();
   const id = pad(ts, 13) + "-" + randomHex(3);
   const dev = typeof device === "string" && device.length > 0 ? device : "unknown";
-  const rec = { id: id, from: from, text: body.slice(0, MAX_TEXT), ts: ts, level: lvl, device: dev };
+  const proj = typeof project === "string" && PROJECT_PATTERN.test(project) ? project : PROJECT_DEFAULT;
+  const rec = { id: id, from: from, text: body.slice(0, MAX_TEXT), ts: ts, level: lvl, device: dev, project: proj };
   await env.RELAY.put(PREFIX + id, JSON.stringify(rec));
-  return { ok: true, id: rec.id, from: rec.from, text: rec.text, ts: rec.ts, level: rec.level, device: rec.device };
+  return { ok: true, id: rec.id, from: rec.from, text: rec.text, ts: rec.ts, level: rec.level, device: rec.device, project: rec.project };
 }
 
 async function listKeys(env, prefix) {
@@ -197,6 +217,104 @@ async function allNotes(env) {
     return 0;
   });
   return out;
+}
+
+/* -------------------------------------------------------- project loop */
+
+// The function address, or "" when the loop is off. Off unless both values are set,
+// and only an https address counts, so the token never leaves in clear text.
+function loopTarget(env) {
+  const token = env && typeof env.RELAY_TOKEN === "string" ? env.RELAY_TOKEN : "";
+  const raw = env && typeof env.RELAY_AGENT_URL === "string" ? env.RELAY_AGENT_URL.trim() : "";
+  if (token.length === 0 || raw.length === 0) return "";
+  try {
+    const u = new URL(raw);
+    return u.protocol === "https:" ? u.toString() : "";
+  } catch (e) {
+    return "";
+  }
+}
+
+// One loop event from one stored message. The payload keeps the message id, the
+// sender, the device, the project the message is about and the text, cut so the
+// JSON stays under the function's limit.
+function loopRow(kind, severity, subject, key, payload) {
+  const p = Object.assign({}, payload);
+  if (typeof p.text === "string" && JSON.stringify(p).length > LOOP_MAX_PAYLOAD) {
+    p.text = p.text.slice(0, 500);
+    p.text_cut = true;
+  }
+  return {
+    kind: kind,
+    severity: severity,
+    subject: String(subject || kind).slice(0, LOOP_MAX_SUBJECT),
+    payload: p,
+    idempotency_key: String(key).slice(0, 128),
+  };
+}
+
+// Count one failed copy on the day's key. This is the only KV write the loop makes.
+async function countLoopFailure(env, why) {
+  try {
+    const day = new Date().toISOString().slice(0, 10);
+    const store = LOOP_FAIL_PREFIX + day;
+    let rec = null;
+    try {
+      rec = JSON.parse((await env.RELAY.get(store)) || "null");
+    } catch (e) {
+      rec = null;
+    }
+    const count = rec && Number.isFinite(rec.count) ? rec.count + 1 : 1;
+    await env.RELAY.put(store, JSON.stringify({ day: day, count: count, last_why: why, last_at: Date.now() }), {
+      expirationTtl: LOOP_FAIL_TTL,
+    });
+  } catch (e) {
+    /* a counter that cannot be written must never become an error */
+  }
+}
+
+// POST one row to relay-agent with a short timeout. Answers "sent" or the reason it
+// failed. The reason is a short word, never a header, a token or a body.
+async function sendLoop(env, target, row) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(function () { ctrl.abort(); }, LOOP_TIMEOUT_MS);
+  let why = "";
+  try {
+    const res = await fetch(target, {
+      method: "POST",
+      headers: { authorization: "Bearer " + env.RELAY_TOKEN, "content-type": "application/json" },
+      body: JSON.stringify({ table: LOOP_TABLE, rows: [row] }),
+      signal: ctrl.signal,
+    });
+    if (!res.ok) {
+      why = "http " + res.status;
+    } else {
+      const body = await res.json();
+      const first = body && Array.isArray(body.results) ? body.results[0] : null;
+      if (!first || first.ok !== true) {
+        const code = first && typeof first.code === "string" ? first.code.replace(/[^a-z0-9_]/gi, "").slice(0, 40) : "no result";
+        why = "refused " + code;
+      }
+    }
+  } catch (error) {
+    why = error && error.name === "AbortError" ? "timeout" : "error";
+  } finally {
+    clearTimeout(timer);
+  }
+  if (why) await countLoopFailure(env, why);
+  return why || "sent";
+}
+
+// Fire and forget. The request has its answer already; the copy runs under
+// ctx.waitUntil, so a slow or dead function can never hold up or fail the request.
+// Answers "off", "queued" or "skipped" for the request's own answer.
+function toLoop(env, ctx, row) {
+  if (!row) return "skipped";
+  const target = loopTarget(env);
+  if (!target) return "off";
+  const work = sendLoop(env, target, row).catch(function () { return "error"; });
+  if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(work);
+  return "queued";
 }
 
 /* ------------------------------------------------------------- alerts */
@@ -1257,7 +1375,7 @@ setInterval(load, 15000);
 }
 
 // Every route, in one place. fetch() below holds it, so one guard covers them all.
-async function route(req, env) {
+async function route(req, env, ctx) {
     const url = new URL(req.url);
     const path = url.pathname.replace(/\/+$/, "") || "/";
 
@@ -1274,8 +1392,23 @@ async function route(req, env) {
       if (await tokenOk(req, env, false) !== true) return json({ ok: false, error: "bad or missing token" }, 401);
       const body = await readBody(req);
       if (!body) return json({ ok: false, error: "body must be JSON" }, 400);
-      const r = await addNote(env, body.from, body.text, undefined, deviceOf(req));
+      const project = body.project == null ? PROJECT_DEFAULT : body.project;
+      if (typeof project !== "string" || !PROJECT_PATTERN.test(project)) {
+        return json({ ok: false, error: "project must be 2 to 32 of a-z, 0-9 and _, starting with a letter" }, 400);
+      }
+      const key = body.key == null ? "" : body.key;
+      if (typeof key !== "string" || (key.length > 0 && !/^[\x21-\x7e]{1,128}$/.test(key))) {
+        return json({ ok: false, error: "key must be 1 to 128 visible characters" }, 400);
+      }
+      const r = await addNote(env, body.from, body.text, undefined, deviceOf(req), project);
       if (r.error) return json(r, 400);
+      // Only the owner's own note is an owner_note. A note from buffy is not copied.
+      const row = r.from === "chenzo"
+        ? loopRow(LOOP_KINDS.note, "info", r.text, key || "note:" + r.id, {
+            message_id: r.id, from: r.from, device: r.device, about_project: r.project, text: r.text,
+          })
+        : null;
+      r.loop = toLoop(env, ctx, row);
       return json(r);
     }
 
@@ -1285,6 +1418,9 @@ async function route(req, env) {
       if (!body) return json({ ok: false, error: "body must be JSON" }, 400);
       const r = await addNote(env, "buffy", body.text, undefined, deviceOf(req));
       if (r.error) return json(r, 400);
+      r.loop = toLoop(env, ctx, loopRow(LOOP_KINDS.reply, "info", r.text, "reply:" + r.id, {
+        message_id: r.id, from: r.from, device: r.device, about_project: r.project, text: r.text,
+      }));
       return json(r);
     }
 
@@ -1300,7 +1436,10 @@ async function route(req, env) {
       const r = await raiseAlert(env, text, level, key, deviceOf(req));
       if (r.deduped) return json({ ok: true, deduped: true });
       if (r.error) return json({ ok: false, error: r.error }, 400);
-      return json({ ok: true, deduped: false, id: r.note.id, ts: r.note.ts, level: r.note.level, text: r.note.text, device: r.note.device, pushed: r.pushed });
+      const loop = toLoop(env, ctx, loopRow(LOOP_KINDS.alert, LOOP_SEVERITY[r.note.level] || "error", r.note.text, "alert:" + r.note.id, {
+        message_id: r.note.id, level: r.note.level, device: r.note.device, pushed: r.pushed, text: r.note.text,
+      }));
+      return json({ ok: true, deduped: false, id: r.note.id, ts: r.note.ts, level: r.note.level, text: r.note.text, device: r.note.device, pushed: r.pushed, loop: loop });
     }
 
     // The keeper says it is alive. The 5 minute cron checks this.
@@ -1311,7 +1450,10 @@ async function route(req, env) {
       const ts = Date.now();
       const device = deviceOf(req);
       await env.RELAY.put(BEAT_KEY, JSON.stringify({ ts: ts, note: note, device: device }), { expirationTtl: 604800 });
-      return json({ ok: true, ts: ts, note: note, device: device });
+      const loop = toLoop(env, ctx, loopRow(LOOP_KINDS.heartbeat, "info", note || "heartbeat from " + device, "beat:" + device + ":" + ts, {
+        device: device, note: note, ts: ts,
+      }));
+      return json({ ok: true, ts: ts, note: note, device: device, loop: loop });
     }
 
     if (path === "/notes" && req.method === "GET") {
@@ -1353,7 +1495,20 @@ async function route(req, env) {
           /* skip a damaged record */
         }
       }
-      return json({ ok: true, days: records.length, records: records });
+      // The loop's failure counter for the same window, newest first. One key per day
+      // with a failure; a day with none has no key.
+      const failNames = (await listKeys(env, LOOP_FAIL_PREFIX)).sort().slice(-Math.floor(want));
+      const failures = [];
+      for (let i = failNames.length - 1; i >= 0; i = i - 1) {
+        const raw = await env.RELAY.get(failNames[i]);
+        if (!raw) continue;
+        try {
+          failures.push(JSON.parse(raw));
+        } catch (e) {
+          /* skip a damaged record */
+        }
+      }
+      return json({ ok: true, days: records.length, records: records, loop: { on: loopTarget(env) !== "", failures: failures } });
     }
 
     // Send the report of the newest day record now. A send is an outward write, so the
@@ -1476,11 +1631,11 @@ async function route(req, env) {
 export default {
   // One guard for the whole surface. A fault in KV, crypto or a header becomes one
   // JSON line with a 500, never an HTML error page, and the token is scrubbed.
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const started = Date.now();
     let res;
     try {
-      res = await route(req, env);
+      res = await route(req, env, ctx);
     } catch (error) {
       const why = hideToken(error && error.message ? error.message : error, env && env.RELAY_TOKEN);
       res = json({ ok: false, error: "relay error: " + why }, 500);

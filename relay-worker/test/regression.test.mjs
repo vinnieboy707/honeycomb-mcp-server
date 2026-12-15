@@ -259,6 +259,41 @@ need(
   doc
 );
 
+// 11. The project loop: the function still forces the project, the mode and the kinds
+//     the hub gives the relay. test/relay-agent.test.mjs runs the code; this holds the text.
+const loop = contract.loop;
+const fn = loop ? readFileSync(join(root, loop.function), "utf8") : "";
+const loopFacts = loop
+  ? [
+      ["table", 'const LOOP_TABLE = "' + loop.table + '"'],
+      ["project", 'const LOOP_PROJECT = "' + loop.project + '"'],
+      ["mode", 'const LOOP_MODE = "' + loop.mode + '"'],
+      ["kinds", "const LOOP_KINDS = [" + loop.kinds.map((k) => '"' + k + '"').join(", ") + "]"],
+      ["forced-project", "p_project: LOOP_PROJECT,"],
+      ["forced-mode", "p_mode: LOOP_MODE,"],
+    ]
+  : [];
+need(
+  Boolean(loop),
+  "loop:row",
+  "contract.json holds no loop row.",
+  "The project, mode and kinds the relay writes into the hub would exist only in code.",
+  "Put the loop object back in contract.json.",
+  changeAlt,
+  doc
+);
+for (const [id, text] of loopFacts) {
+  need(
+    fn.includes(text),
+    "loop:" + id,
+    loop.function + " no longer holds: " + text,
+    "The function must force this, or a caller with the relay token could write as another project, as a simulation, or with a kind the hub refuses.",
+    "Put this exact text back: " + text,
+    changeAlt,
+    loop.doc
+  );
+}
+
 console.log("");
 console.log(pass + " pass, " + fail + " fail");
 process.exit(fail === 0 ? 0 : 1);

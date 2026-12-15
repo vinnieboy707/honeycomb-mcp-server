@@ -3,7 +3,7 @@
 #
 #   sh scripts/gate.sh
 #
-# Step 1 is the syntax pass. Steps 2 to 6 are the five checks.
+# Step 1 is the syntax pass. Steps 2 to 7 are the six checks.
 # Exit 0 means everything passed. Any other number names the step that failed.
 
 set -eu
@@ -14,7 +14,8 @@ cd "$here"
 n=1
 printf 'gate %s: syntax\n' "$n"
 for f in src/index.js test/fake-kv.test.mjs test/regression.test.mjs \
-  test/components.test.mjs test/trading.test.mjs scripts/report.mjs skills/check.mjs
+  test/components.test.mjs test/trading.test.mjs test/relay-agent.test.mjs \
+  scripts/report.mjs skills/check.mjs
 do
   node --check "$f"
   printf '  ok %s\n' "$f"
@@ -29,7 +30,8 @@ for cmd in \
   "node test/regression.test.mjs" \
   "node test/components.test.mjs" \
   "node test/trading.test.mjs" \
-  "node skills/check.mjs"
+  "node skills/check.mjs" \
+  "node test/relay-agent.test.mjs"
 do
   n=$((n + 1))
   printf 'gate %s: %s\n' "$n" "$cmd"

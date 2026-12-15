@@ -17,21 +17,32 @@ the test harness. Read the one that matches the area before you edit it.
 ## Endpoints
 
 - `GET /health` - `{ok:true}`, no token.
-- `POST /note` body `{from, text}` - `from` is `chenzo` or `buffy`. Text is trimmed
-  and cut to 4000 characters.
-- `POST /reply` body `{text}` - same as `/note`, `from` forced to `buffy`.
+- `POST /note` body `{from, text, project?, key?}` - `from` is `chenzo` or `buffy`.
+  Text is trimmed and cut to 4000 characters. `project` names the project the note is
+  about (2 to 32 of `a-z`, `0-9` and `_`, starting with a letter; default `relay`) and is
+  stored on the message. `key` (1 to 128 visible characters) is the idempotency key of
+  the copy in the project loop; with none it is `note:<message id>`. A bad `project` or
+  `key` is `400` and nothing is stored. The answer adds `project` and `loop` (`queued`,
+  `off`, or `skipped` for a note from buffy, which is not copied). See
+  [Project loop](#project-loop).
+- `POST /reply` body `{text}` - same as `/note`, `from` forced to `buffy`. Copied to the
+  loop as `owner_reply`.
 - `POST /alert` body `{text, level?, key?}` - a red message. `level` is `alert`
   (default), `warn` or `info`. If you send the same `key` again inside one hour, the
   message is dropped and the answer is `{ok:true, deduped:true}`. One `key` per
-  borrower is the way to stop a flood.
+  borrower is the way to stop a flood. A stored alert is copied to the loop as `alert`
+  (severity `error`, `warn` or `info` for level `alert`, `warn` or `info`); a dropped
+  one is not.
 - `POST /heartbeat` body `{note?}` - the keeper says it is alive. The 5 minute cron
-  reads this.
+  reads this. Copied to the loop as `heartbeat`.
 - `GET /notes?since=<ms>` - messages newer than `since`, oldest first.
 - `GET /latest` - the last 50 messages, oldest first.
 - `GET /stats?days=7` - the small ledger, one record per day, newest first. `days`
   is 1 to 30, default 7. Each
   record has the block, the keeper log count, both balances, the nonce, the gas
   price, the liquidation count of this operator, and how many scan chunks failed.
+  `loop` says whether the project loop is `on` and lists its `failures` for the same
+  days, newest first: `{day, count, last_why, last_at}`.
 - `POST /report` - send the daily report of the newest `day:` record now, through
   Resend, to `REPORT_TO`. Bearer token in the header only. `200 {ok:true,sent:"sent",day}`;
   `502` with `sent` and Resend's reason when the send is refused; `503 sent:"off"`
@@ -175,20 +186,94 @@ code that writes to them: the edge function `relay-agent`, in `supabase/`. The W
 holds no Supabase key. The function holds it and writes only a short allowlist of
 columns.
 
-Status: the function and its documentation are ready. The Worker does not call it yet.
-That call is the next step. Until then the Worker works from KV alone, and nothing in
-this folder needs Supabase to run.
+Status: the Worker calls the function for one thing only, the project loop below, and
+only when `RELAY_AGENT_URL` is set. With it unset the Worker works from KV alone, and
+nothing in this folder needs Supabase to run.
+
+## Project loop
+
+The hub of the project loop lives in the Chronos project: `project_events`, written only
+through the function `loop_event_write` (chronos-console
+`server/migrations/2026-12-14-project-loop.sql`). The relay joins it as project `relay`.
+Contract change, 2026-12-15: `contract.json` gained six constants (`loop_*`,
+`project_default`) and a `loop` row for this. No old fact changed.
+
+After the Worker stores a message, it sends one copy to `relay-agent` as
+`{table:"project_events", rows:[row]}`:
+
+| Route | Kind | Severity | Idempotency key |
+| --- | --- | --- | --- |
+| `POST /note` from `chenzo` | `owner_note` | `info` | the `key` sent, or `note:<message id>` |
+| `POST /reply` | `owner_reply` | `info` | `reply:<message id>` |
+| `POST /alert`, not deduped | `alert` | `alert`=`error`, `warn`=`warn`, `info`=`info` | `alert:<message id>` |
+| `POST /heartbeat` | `heartbeat` | `info` | `beat:<device>:<ts>` |
+
+The subject is the text cut to 200 characters. The payload holds the message id, the
+sender, the device, the project the note is about (`about_project`) and the text. A note
+from buffy, an alert the cron raises and the daily records are not copied.
+
+The function writes each row through `loop_event_write` with project `relay` and mode
+`live`, whatever the row says, and only the kinds `heartbeat`, `owner_note`,
+`owner_reply`, `alert` and `status`. The idempotency key is required, so a retry is one
+row. It answers one result per row: `{ok:true,id,duplicate}`, or `{ok:false,code}` with
+`bad_row` (and `why`), `rpc_error`, `rpc_unreachable`, or the door's own code.
+
+The copy is fire and forget: it runs under `ctx.waitUntil` after the answer is built,
+gives up after 3 seconds, and never changes the status of the request. It is off unless
+both `RELAY_AGENT_URL` (an `https://` address) and `RELAY_TOKEN` are set. A good copy
+costs no KV write. A failed one adds one to `loopfail:<day>`, which `/stats` shows under
+`loop.failures`. The counter is a signal, not a ledger: two failures at the same moment
+can count as one.
+
+### Switch it on (run on vdizzle, one line each, inside `relay-worker/`)
+
+1. Deploy the function. `--no-verify-jwt` is needed: the relay token is not a Supabase JWT.
+
+```
+npx supabase functions deploy relay-agent --project-ref cgahfflzotplqsanetbb --no-verify-jwt
+```
+
+2. Make sure the function has the token. Supabase gives it `SUPABASE_URL` and
+   `SUPABASE_SERVICE_ROLE_KEY` itself; a name that starts with `SUPABASE_` cannot be set.
+
+```
+npx supabase secrets set RELAY_TOKEN=<the same value as the Worker secret> --project-ref cgahfflzotplqsanetbb
+```
+
+3. Prove the function and the door from your own shell (one line; the token comes from
+   your shell and is never printed). Run it twice: the second answer says
+   `"duplicate":true`.
+
+```
+curl -sS -X POST https://cgahfflzotplqsanetbb.supabase.co/functions/v1/relay-agent -H "Authorization: Bearer $RELAY_TOKEN" -H "content-type: application/json" --data '{"table":"project_events","rows":[{"kind":"status","subject":"loop proof","idempotency_key":"loop-proof-1"}]}'
+```
+
+4. Give the Worker the address, then deploy it after the gate is clear:
+
+```
+npx wrangler secret put RELAY_AGENT_URL
+```
+
+The value is `https://cgahfflzotplqsanetbb.supabase.co/functions/v1/relay-agent`.
+
+```
+npx wrangler deploy
+```
+
+5. Prove the Worker side: send one note with the token in the header, then read
+   `/stats`. `loop.on` must be `true` and `loop.failures` empty. To switch the loop off,
+   `npx wrangler secret delete RELAY_AGENT_URL`.
 
 ## Deploy (run on vdizzle, one line each, inside `relay-worker/`)
 
-Run all five checks first. A red check means no deploy (see [POLICY.md](POLICY.md)).
+Run all six checks first. A red check means no deploy (see [POLICY.md](POLICY.md)).
 One command runs them in order and stops at the first red:
 
 ```
 sh scripts/gate.sh
 ```
 
-The five by hand:
+The six by hand:
 
 ```
 node test/fake-kv.test.mjs
@@ -196,9 +281,13 @@ node test/regression.test.mjs
 node test/components.test.mjs
 node test/trading.test.mjs
 node skills/check.mjs
+node test/relay-agent.test.mjs
 ```
 
-The same five run in GitHub Actions on every push that touches `relay-worker/`, and
+`test/relay-agent.test.mjs` needs Node 22.13 or newer: it loads the real TypeScript of
+the function with `module.stripTypeScriptTypes`.
+
+The same six run in GitHub Actions on every push that touches `relay-worker/`, and
 once a day at 15:20 UTC (`.github/workflows/relay.yml`). That workflow is a signal, not
 a stop: the Cloudflare deploy is manual, so it never blocks a deploy by itself.
 
@@ -235,7 +324,8 @@ assigns to an undeclared name must throw a `ReferenceError`.
 ## Storage and limits
 
 Each message is one KV key `msg:<13-digit ms>-<6 hex>`, value
-`{id, from, text, ts, level}`. Listing follows KV pagination. Heartbeats live in `beat:last`, alert dedup in `alert:<key>`, day records in `day:<YYYY-MM-DD>`,
+`{id, from, text, ts, level, device, project}`. Listing follows KV pagination. Heartbeats live in `beat:last`, alert dedup in `alert:<key>`, day records in `day:<YYYY-MM-DD>`,
+project loop failures in `loopfail:<YYYY-MM-DD>` (30 days),
 candles in `candle:<YYYY-MM-DDTHH:00:00Z>:<pool address>`, the last good pick in
 `pick:last`, and the pool token data in `poolmeta:<pool address>`. The candle key starts with the
 hour, so a list of keys is a list in time order. A candle lives 90 days, like a day
@@ -243,4 +333,5 @@ record.
 
 The free plan gives 100,000 KV reads and 1,000 writes per day. The watchdog adds 288
 reads per day. The daily scan reads about 22 block ranges and writes one record. A
-busy alert channel can reach the write limit, so keep the dedup keys in use.
+busy alert channel can reach the write limit, so keep the dedup keys in use. The project
+loop writes to KV only when a copy fails: one write per failure, none per message.

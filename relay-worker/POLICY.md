@@ -35,10 +35,10 @@ A new column needs a line in `supabase/README.md` first. (III.3.1)
 R6. A change is disclosed. A change to a frozen fact needs the reason in the commit
 message and a line in `README.md`. A silent change is a regression. (VIII.8.1)
 
-R7. The check runs before the deploy. All five must pass, and `sh scripts/gate.sh` runs
+R7. The check runs before the deploy. All six must pass, and `sh scripts/gate.sh` runs
 them in one command: `node test/fake-kv.test.mjs`, `node test/regression.test.mjs`,
-`node test/components.test.mjs`, `node test/trading.test.mjs` and
-`node skills/check.mjs`. A deploy with a red check is not allowed. (V.5.1, VIII.8.2)
+`node test/components.test.mjs`, `node test/trading.test.mjs`,
+`node skills/check.mjs` and `node test/relay-agent.test.mjs`. A deploy with a red check is not allowed. (V.5.1, VIII.8.2)
 
 R8. Documentation is part of the product. A route with no README line is an
 undocumented route. A word with two meanings gets a row in `GLOSSARY.md`. (X.10.1)
@@ -49,7 +49,8 @@ prints a price computed from the pool's own `sqrtPriceX96` and the decimals its 
 tokens report on chain. It is a pool ratio, not an oracle quote. (I.1.3, V.5.3)
 
 R10. The relay fails open for the mailbox and closed for the money. If Supabase is
-down, KV keeps working. If the token is wrong, nothing is written. (VII.7.3)
+down, KV keeps working. If the token is wrong, nothing is written. A copy to the project
+loop never holds up or fails a request. (VII.7.3)
 
 R11. A claim has a check or a label. Every rule in this file has one name that works in
 `POLICY.md`, in `relay_policy_rules` and in the test output. Every other statement
@@ -70,12 +71,12 @@ built. A part that holds a key is never in this folder. (III.3.1, X.10.1)
 | R2 | `test/regression.test.mjs`, checks `const:*` | a frozen string changed |
 | R3 | `test/regression.test.mjs`, checks `forbid:*` | unsafe text entered the code |
 | R4 | review, plus the `hideToken` scrub in `src/index.js` | a token could reach a log or an error body |
-| R5 | `supabase/functions/relay-agent/index.ts` allowlist | a column outside the list is sent |
+| R5 | `supabase/functions/relay-agent/index.ts` allowlist, and its loop door with project `relay`, mode `live` and the relay kinds forced; `test/relay-agent.test.mjs`, `test/regression.test.mjs` checks `loop:*` | a column outside the list is sent, or a loop row could name another project, mode or kind |
 | R6 | this file and the commit rule | a frozen fact changes with no reason |
-| R7 | `scripts/gate.sh`, the five checks, run before `npx wrangler deploy` | a check is red |
+| R7 | `scripts/gate.sh`, the six checks, run before `npx wrangler deploy` | a check is red |
 | R8 | `test/regression.test.mjs`, check `docs:*` | the README lost a route |
 | R9 | review of `src/index.js`, plus the known-price check in `test/fake-kv.test.mjs` | a USD number is invented, or the candle price stops matching the square root it reads |
-| R10 | `src/index.js` (`env.AI` and RPC guards), review | a missing binding or RPC stops the mailbox |
+| R10 | `src/index.js` (`env.AI` and RPC guards, the loop copy under `ctx.waitUntil`), review, `test/relay-agent.test.mjs` | a missing binding or RPC stops the mailbox, or a slow or failing loop copy changes an answer |
 | R11 | `test/regression.test.mjs`, checks `rule:*` | a rule in this file has no row in `relay_policy_rules`, or a row has no rule here |
 | R12 | `test/trading.test.mjs` and `test/regression.test.mjs`, checks `trading:*` | a cap drifts, trading or signing text enters `src/index.js`, or the plan names a signer that does not exist |
 
@@ -133,7 +134,7 @@ row set first, not the framework.
 Say it plainly:
 
 - The Supabase rows are a record, not a gate. Nothing blocks a deploy on them.
-- The five checks run in GitHub Actions on every push to `relay-worker/` and once a
+- The six checks run in GitHub Actions on every push to `relay-worker/` and once a
   day at 15:20 UTC (`.github/workflows/relay.yml`). They report; they do not stop
   anything. The Cloudflare deploy is a manual command on one laptop, so the gate is a
   signal you must read, not a lock.

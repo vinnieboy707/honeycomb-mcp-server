@@ -34,7 +34,7 @@ jobs:
         working-directory: relay-worker
         run: |
           set -eu
-          for f in src/index.js test/fake-kv.test.mjs test/regression.test.mjs test/components.test.mjs test/trading.test.mjs scripts/report.mjs skills/check.mjs; do
+          for f in src/index.js test/fake-kv.test.mjs test/regression.test.mjs test/components.test.mjs test/trading.test.mjs test/relay-agent.test.mjs scripts/report.mjs skills/check.mjs; do
             node --check "$f"
             echo "ok $f"
           done
@@ -62,3 +62,7 @@ jobs:
       - name: Skills, one owner per area and a live trigger
         working-directory: relay-worker
         run: node skills/check.mjs
+
+      - name: Project loop, the real relay-agent against a fake database door
+        working-directory: relay-worker
+        run: node test/relay-agent.test.mjs

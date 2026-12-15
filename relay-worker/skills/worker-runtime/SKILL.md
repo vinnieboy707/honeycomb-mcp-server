@@ -44,6 +44,7 @@ a day, so a write is a budget and a promise.
 | `candle:<hour>:<pool>` | one candle | 90 days |
 | `pick:last` | the last good pool pick | 90 days |
 | `poolmeta:<pool>` | token0, token1, decimals, fee | 90 days |
+| `loopfail:<YYYY-MM-DD>` | failed project loop copies that day: `{day,count,last_why,last_at}` | 30 days |
 
 Rules for a write:
 
@@ -56,6 +57,15 @@ Rules for a write:
    `put` of `pick:last` is caught and the candles still run.
 5. **Follow the cursor.** `listKeys` pages with a cursor; one page hides records.
 6. **No secret in a value.** The token is never stored, logged or echoed.
+
+## The project loop copy
+
+A stored note from chenzo, a reply, a stored alert and a heartbeat each send one copy to
+relay-agent. The copy runs under `ctx.waitUntil` after the answer is built, so it never
+holds up or changes the answer. It is off unless `RELAY_AGENT_URL` is an https address
+and the relay token is set. A good copy writes nothing to KV; a failed one writes the one
+`loopfail:` key. Never `await` the copy inside a route, and never put its reason, a
+header or a body into the answer.
 
 ## Before you add a write
 

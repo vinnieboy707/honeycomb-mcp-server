@@ -49,7 +49,13 @@
     { "id": "dedup_window", "text": "const ALERT_DEDUP_MS = 60 * 60 * 1000", "why": "One hour of alert dedup. A smaller value floods the phone." },
     { "id": "stale_window", "text": "const BEAT_STALE_MS = 10 * 60 * 1000", "why": "Ten minutes before a heartbeat counts as stale." },
     { "id": "resend_url", "text": "const RESEND_URL = \"https://api.resend.com/emails\"", "why": "The one mail API the Worker calls. A change sends the report somewhere else." },
-    { "id": "report_from", "text": "const REPORT_FROM_DEFAULT = \"Honeycomb relay <onboarding@resend.dev>\"", "why": "The Resend test sender. With no verified domain it is the only sender that delivers, and only to the account's own address." }
+    { "id": "report_from", "text": "const REPORT_FROM_DEFAULT = \"Honeycomb relay <onboarding@resend.dev>\"", "why": "The Resend test sender. With no verified domain it is the only sender that delivers, and only to the account's own address." },
+    { "id": "loop_env", "text": "env.RELAY_AGENT_URL", "why": "The one switch of the project loop. With it unset, or not https, nothing is copied and the relay works from KV alone." },
+    { "id": "loop_kinds", "text": "const LOOP_KINDS = { note: \"owner_note\", reply: \"owner_reply\", alert: \"alert\", heartbeat: \"heartbeat\" }", "why": "The route to kind map. Each kind must be in the hub's list for project relay, or the door refuses every copy." },
+    { "id": "loop_severity", "text": "const LOOP_SEVERITY = { alert: \"error\", warn: \"warn\", info: \"info\" }", "why": "An alert counts as an error in loop_health. A softer map hides a red alert from the portal." },
+    { "id": "loop_timeout", "text": "const LOOP_TIMEOUT_MS = 3000", "why": "The copy gives up after 3 seconds. A longer wait keeps a dead function's request open under waitUntil." },
+    { "id": "loop_fail_prefix", "text": "const LOOP_FAIL_PREFIX = \"loopfail:\"", "why": "The day's failure counter that /stats reads. A rename makes every failed copy invisible." },
+    { "id": "project_default", "text": "const PROJECT_DEFAULT = \"relay\"", "why": "The project a note is about when it names none. It is a label on the message, never the project the hub row is written as." }
   ],
   "forbidden": [
     { "id": "no_service_role", "text": "service_role", "why": "The Worker must never hold a Supabase key that skips row rules." },
@@ -90,6 +96,17 @@
     "claim_words": ["guaranteed", "risk-free", "always profitable"],
     "check": "test/trading.test.mjs"
   },
+  "loop": {
+    "frozen_at": "2026-12-15",
+    "doc": "https://github.com/vinnieboy707/honeycomb-mcp-server/blob/main/relay-worker/README.md#project-loop",
+    "hub": "chronos-console server/migrations/2026-12-14-project-loop.sql, function loop_event_write",
+    "function": "supabase/functions/relay-agent/index.ts",
+    "table": "project_events",
+    "project": "relay",
+    "mode": "live",
+    "kinds": ["heartbeat", "owner_note", "owner_reply", "alert", "status"],
+    "why": "The relay writes into the hub as project relay, mode live, with only the kinds the hub allows it. The function forces all three, so a caller can never write as another project or call a live event a simulation."
+  },
   "checks": {
     "doc": "https://github.com/vinnieboy707/honeycomb-mcp-server/blob/main/relay-worker/README.md",
     "commands": [
@@ -97,7 +114,8 @@
       "test/regression.test.mjs",
       "test/components.test.mjs",
       "test/trading.test.mjs",
-      "skills/check.mjs"
+      "skills/check.mjs",
+      "test/relay-agent.test.mjs"
     ],
     "named_in": ["README.md", "POLICY.md"],
     "why": "The deploy note and the rule must name every check. A check that no document names is a check nobody runs."

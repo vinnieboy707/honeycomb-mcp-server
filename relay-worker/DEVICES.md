@@ -36,7 +36,13 @@ message is stored with `device: "unknown"`. A message with no device is never co
 as proof that a device is alive.
 
 The same name goes into `agent_events.agent` when the edge function writes a record,
-so a row in Supabase also says where it came from.
+and into `payload.device` of the `project_events` row when the project loop is on, so a
+row in Supabase also says where it came from.
+
+A note can also say which project it is about: `{"from":"chenzo","text":"...","project":"keeper"}`.
+That name is stored on the message and goes into `payload.about_project` of the loop row.
+It is a label, not a sender: the hub row is always written as project `relay`. A phone that
+may send the same note twice adds `"key":"phone-a-<n>"`, and the hub keeps one row.
 
 ## Termux setup (each phone, once)
 

@@ -13,7 +13,7 @@ A red check means no deploy (POLICY R7). The order is fixed.
 sh scripts/gate.sh
 ```
 
-It runs the five checks in order and stops on the first red. The same five by hand:
+It runs the six checks in order and stops on the first red. The same six by hand:
 
 ```
 node test/fake-kv.test.mjs
@@ -21,6 +21,7 @@ node test/regression.test.mjs
 node test/components.test.mjs
 node test/trading.test.mjs
 node skills/check.mjs
+node test/relay-agent.test.mjs
 ```
 
 Read the exit code, not the last line. A failure prints WHY, FIX, ALT and DOC. Do not
