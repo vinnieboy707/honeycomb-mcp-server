@@ -79,7 +79,7 @@ read `partial` as working.
 | ID | Component | Path | Owner cell | Verify | Status |
 | --- | --- | --- | --- | --- | --- |
 | C-025 | Relay checks | `.github/workflows/relay.yml` | `CELL GITHUB` | One run on a real push, conclusion on record | `partial` — no run checked this session |
-| C-026 | Python checks | `.github/workflows/verify.yml` | `CELL GITHUB` | One run, and it fails on a broken test | `partial` — added in S-05 |
+| C-026 | Python checks | `.github/workflows/verify.yml` | `CELL GITHUB` | One run, and it fails on a broken test | `absent` — added in S-05 |
 | C-027 | Deploy workflow | none | `CELL DEPLOY` | A tagged release deploys and is checked | `absent` — S-13 |
 | C-028 | Branch protection | repo settings | `CELL GITHUB` | A direct push without CI is refused | `absent` — S-03 |
 
