@@ -23,9 +23,11 @@ from .drpc import (
 )
 from .geodesic import GeodesicError, geodesic_calculator
 from .memory import (
+    MemoryConflictError,
     MemoryDuplicate,
     MemorySearchError,
     MemoryWriteError,
+    list_memory_conflicts,
     search_memory,
     write_memory,
 )
@@ -252,6 +254,11 @@ TOOLS: List[Dict[str, Any]] = [
                       "description": "Maximum rows to return (default 10, RPC caps at 50)"},
         }, ["query"]),
     },
+    {
+        "name": "memory_conflicts",
+        "description": "List conflict rows in Supabase public.memory_records through the memory_conflicts RPC as plain text.",
+        "inputSchema": _schema({}),
+    },
 ]
 
 
@@ -473,11 +480,13 @@ class McpServer:
             if name == "memory_search":
                 return self._text(search_memory(
                     args["query"], int(args.get("limit", 10))))
+            if name == "memory_conflicts":
+                return self._text(list_memory_conflicts())
             raise McpError(-32602, "unknown tool: {}".format(name))
         except McpError:
             raise
         except KeyError as exc:
             return self._text({"error": "missing required argument: {}".format(exc)}, True)
         except (ScanError, AuditError, GeodesicError, DrpcError, MemoryWriteError,
-                MemorySearchError, ValueError, OSError) as exc:
+                MemorySearchError, MemoryConflictError, ValueError, OSError) as exc:
             return self._text({"error": str(exc), "error_type": type(exc).__name__}, True)
