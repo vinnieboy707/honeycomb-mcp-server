@@ -34,7 +34,7 @@ jobs:
         working-directory: relay-worker
         run: |
           set -eu
-          for f in src/index.js test/fake-kv.test.mjs test/keeper.test.mjs test/regression.test.mjs test/components.test.mjs test/trading.test.mjs scripts/report.mjs skills/check.mjs; do
+          for f in src/index.js test/fake-kv.test.mjs test/keeper.test.mjs test/relay-agent.test.mjs test/regression.test.mjs test/components.test.mjs test/trading.test.mjs scripts/report.mjs skills/check.mjs; do
             node --check "$f"
             echo "ok $f"
           done
@@ -50,6 +50,10 @@ jobs:
       - name: Keeper token test
         working-directory: relay-worker
         run: node test/keeper.test.mjs
+
+      - name: Relay-agent token test
+        working-directory: relay-worker
+        run: node test/relay-agent.test.mjs
 
       - name: Contract test, no regression
         working-directory: relay-worker
