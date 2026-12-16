@@ -94,6 +94,7 @@ class McpToolTestCase(unittest.TestCase):
             "drpc_prometheus": {},
             "honeycomb_env": {},
             "memory_write": {"fact": "contract test fact", "source": "contract test"},
+            "memory_search": {"query": "contract test", "limit": 5},
         }
 
 
