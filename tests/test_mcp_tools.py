@@ -29,6 +29,7 @@ from honeycomb.router import SUPPORTED                 # noqa: E402
 
 DRPC_ENV = ("DRPC_STATISTICS_TOKEN", "DRPC_KEYS_TOKEN",
             "DRPC_NODECORE_TOKEN", "DRPC_NODECORE_OWNER_ID")
+SUPABASE_ENV = ("SUPABASE_URL", "SUPABASE_ANON_KEY")
 
 SENTINEL = "sentinel-token-value-0123456789"
 
@@ -37,7 +38,7 @@ class McpToolTestCase(unittest.TestCase):
     def setUp(self) -> None:
         # A missing credential must not reach the network in a test, and the
         # result must not depend on the machine that runs the suite.
-        for name in DRPC_ENV:
+        for name in DRPC_ENV + SUPABASE_ENV:
             if name in os.environ:
                 self.addCleanup(os.environ.__setitem__, name, os.environ[name])
                 del os.environ[name]
@@ -92,6 +93,7 @@ class McpToolTestCase(unittest.TestCase):
             "drpc_overview": {"range": "day"},
             "drpc_prometheus": {},
             "honeycomb_env": {},
+            "memory_write": {"fact": "contract test fact", "source": "contract test"},
         }
 
 

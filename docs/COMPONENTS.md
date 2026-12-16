@@ -53,7 +53,7 @@ read `partial` as working.
 | ID | Component | Path | Owner cell | Verify | Status |
 | --- | --- | --- | --- | --- | --- |
 | C-014 | The nine routes | `honeycomb/httpd.py` | `CELL GATEWAY` | `/`, `/ui`, `/index.html`, `/health`, `/manifest`, `/sse`, `/mcp`, `/chat`, `/messages` each answer | `partial` — no live call this session |
-| C-015 | MCP tools | `honeycomb/mcp.py` | `CELL GATEWAY` | 20 tools listed, every one called in `tests/test_mcp_tools.py`, every input checked | `partial` |
+| C-015 | MCP tools | `honeycomb/mcp.py` | `CELL GATEWAY` | 21 tools listed, every one called in `tests/test_mcp_tools.py`, every input checked | `partial` |
 | C-016 | Chat intents | `honeycomb/router.py` | `CELL GATEWAY` | 16 intents; anything else returns 422 | `partial` |
 | C-017 | Rate limit | `honeycomb/ratelimit.py` | `CELL GATEWAY` | A flood is refused | `partial` |
 | C-018 | UI | `honeycomb/ui.py` | `CELL GATEWAY` | Page loads and one tool call works | `partial` |
@@ -79,7 +79,7 @@ read `partial` as working.
 | ID | Component | Path | Owner cell | Verify | Status |
 | --- | --- | --- | --- | --- | --- |
 | C-025 | Relay checks | `.github/workflows/relay.yml` | `CELL GITHUB` | One run on a real push, conclusion on record | `partial` — no run checked this session |
-| C-026 | Python checks | `.github/workflows/verify.yml` | `CELL GITHUB` | One run, and it fails on a broken test | `absent` — added in S-05 |
+| C-026 | Python checks | `.github/workflows/verify.yml` | `CELL GITHUB` | One run, and it fails on a broken test | `partial` — added in S-05 |
 | C-027 | Deploy workflow | none | `CELL DEPLOY` | A tagged release deploys and is checked | `absent` — S-13 |
 | C-028 | Branch protection | repo settings | `CELL GITHUB` | A direct push without CI is refused | `absent` — S-03 |
 
