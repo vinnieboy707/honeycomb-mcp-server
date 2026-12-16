@@ -12,6 +12,7 @@ import { readFile } from 'node:fs/promises';
 
 const TOKEN = 'test-token-not-real';
 const AI_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
+const RETIRED_AI_MODEL = '@cf/meta/llama-3.1-8b-instruct';
 const SCOUT_MODEL = '@cf/meta/llama-4-scout-17b-16e-instruct';
 const QWEN_MODEL = '@cf/qwen/qwen2.5-coder-32b-instruct';
 const EMBED_MODEL = '@cf/baai/bge-base-en-v1.5';
@@ -295,6 +296,13 @@ check(
 );
 const modelsNoToken = await call('/ai/models');
 check('GET /ai/models without a token is 401', modelsNoToken.status === 401, String(modelsNoToken.status));
+check(
+  'the default /ai model is not the retired llama-3.1-8b id',
+  ai.body.model !== RETIRED_AI_MODEL &&
+    models.body.default !== RETIRED_AI_MODEL &&
+    !modelIds.includes(RETIRED_AI_MODEL),
+  'default ' + ai.body.model + '; /ai/models default ' + models.body.default + '; list ' + JSON.stringify(modelIds)
+);
 
 /* ---------------------------------------------------------------- /embed */
 
