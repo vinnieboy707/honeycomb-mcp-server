@@ -63,7 +63,7 @@ no third-party package to install: nothing can fail on a clean machine for a mis
 | Refusal | prompts with no implementation get `HTTP 422` + `NOT IMPLEMENTED…` and execute nothing | `mine bitcoin for me` → 422, `ok:false` |
 | Tool contract | every advertised tool answers, every argument is checked against its schema, a failure carries `isError: true` | `tests/test_mcp_tools.py` |
 | CORS | `Access-Control-Allow-Origin: *` on `/chat` and `/mcp` | header verified on both |
-| MCP | JSON-RPC 2.0 `initialize` / `tools/list` / `tools/call`, 21 tools | over `POST /mcp`, over stdio, and `GET /sse` emits `event: endpoint` |
+| MCP | JSON-RPC 2.0 `initialize` / `tools/list` / `tools/call`, 22 tools | over `POST /mcp`, over stdio, and `GET /sse` emits `event: endpoint` |
 | `/ui` | single page, prompt `vinny@gcloud-sovereign:~$`, results under `[pickle-rick-c137]` | identity strings verified in served HTML |
 | 21 cells | real registry rows in SQLite: name, title, status, notes, revision count; `register_honeycomb_cell` hot-swaps | 21 seeded, add → 22, remove → 21, hot-swap bumps `revisions` |
 | Vault | `vault_store.db` in WAL, timeout 10.0: chat history, key/value memory, ten-steps-ahead plan | `PRAGMA integrity_check` → `ok`, `journal_mode` → `wal` |
@@ -82,7 +82,7 @@ $ python3 -m unittest discover -s tests -v
 test_store_and_recall (test_honeycomb.TestVault.test_store_and_recall) ... ok
 test_wal_and_timeout (test_honeycomb.TestVault.test_wal_and_timeout) ... ok
 ----------------------------------------------------------------------
-Ran 305 tests in 8.6s
+Ran 307 tests in 8.5s
 
 OK
 ```
@@ -92,7 +92,7 @@ vault store/recall + WAL + plans (4), cell registry add/remove + hot-swap (3), r
 fake clock (1), port failover on a real occupied socket (1) — plus geodesic math, the AST auditor,
 the 37-row manifest, the dRPC clients against a local stub server, the env-file loader (17), and
 end-to-end HTTP (`/health`, `/ui`, `/chat`, `/mcp`, `/messages` SSE round-trip, 429).
-`tests/test_mcp_tools.py` covers the tool contract: all 21 advertised tools are called, every
+`tests/test_mcp_tools.py` covers the tool contract: all 22 advertised tools are called, every
 declared type/enum/minimum is refused when broken, a refusal is not an empty result, and no tool
 prints a credential. A count written in this README or in `docs/COMPONENTS.md` is checked against
 the code, so a doc cannot promise a number the server does not have.
@@ -348,7 +348,7 @@ systemctl --user restart honeycomb.service
 honeycomb_mcp_server.py   entry point: CLI, banner, stdio + HTTP/SSE, signal handling
 pickle_rick_terminal.py   CELL XI REPL client
 honeycomb/
-  app.py        state wiring        mcp.py      MCP JSON-RPC + 21 tools
+  app.py        state wiring        mcp.py      MCP JSON-RPC + 22 tools
   httpd.py      /chat /mcp /sse     ui.py       single-page terminal
   router.py     intent → execution  vault.py    CELL XIII SQLite WAL vault
   cells.py      CELL OMEGA registry scanner.py  real directory scan
