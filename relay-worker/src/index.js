@@ -52,6 +52,7 @@ const KEEPER_EVENT_KINDS = [
   "gas_problem",
   "balance_problem",
   "health_read_failed",
+  "health_warning",
   "keeper_down",
   "keeper_restart",
 ];

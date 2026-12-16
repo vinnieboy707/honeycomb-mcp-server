@@ -127,6 +127,44 @@ check(
   JSON.stringify(postRightBearer),
 );
 
+const healthWarningBody = JSON.stringify({
+  event: 'health_warning',
+  text: '[KEEPER] test: health warning',
+  key: 'health-warning-test',
+});
+const postHealthWarning = await call(
+  { method: 'POST', body: healthWarningBody, headers: { KEEPER_TOKEN: KEEPER_TOKEN } },
+  postEnv,
+);
+check(
+  'POST /keeper accepts health_warning with the right KEEPER_TOKEN header',
+  postHealthWarning.status === 200 &&
+    postHealthWarning.body.ok === true &&
+    postHealthWarning.body.event === 'health_warning' &&
+    postHealthWarning.body.pushed === 'off',
+  JSON.stringify(postHealthWarning),
+);
+
+const healthWarningAction = await call(
+  {
+    method: 'POST',
+    body: JSON.stringify({
+      event: 'health_warning',
+      text: '[KEEPER] test: health warning with action',
+      action: 'send',
+    }),
+    headers: { KEEPER_TOKEN: KEEPER_TOKEN },
+  },
+  postEnv,
+);
+check(
+  'POST /keeper refuses health_warning with an action field',
+  healthWarningAction.status === 400 &&
+    healthWarningAction.body.ok === false &&
+    String(healthWarningAction.body.error).includes('refused: this webhook reports only'),
+  JSON.stringify(healthWarningAction),
+);
+
 const unset = await call({ headers: { KEEPER_TOKEN: KEEPER_TOKEN } }, { RELAY: {}, RELAY_TOKEN: RELAY_TOKEN });
 check('GET /keeper is 401 when KEEPER_TOKEN is not set', unset.status === 401, String(unset.status));
 
