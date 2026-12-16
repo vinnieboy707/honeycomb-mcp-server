@@ -1,6 +1,7 @@
 /**
- * GET /keeper must refuse with 401 when the KEEPER_TOKEN header or bearer token
- * is missing or wrong, and return ok only when it matches env.KEEPER_TOKEN.
+ * GET and POST /keeper must refuse with 401 when the KEEPER_TOKEN header,
+ * x-keeper-token header or bearer token is missing or wrong, and POST must
+ * accept a valid keeper event when the token matches env.KEEPER_TOKEN.
  *
  *   node test/keeper.test.mjs
  *
@@ -18,6 +19,25 @@ const KEEPER_TOKEN = 'keeper-test-token-not-real';
 const RELAY_TOKEN = 'relay-test-token-not-real';
 const env = { RELAY: {}, RELAY_TOKEN: RELAY_TOKEN, KEEPER_TOKEN: KEEPER_TOKEN };
 const origin = 'https://relay.example.workers.dev';
+
+function memoryKV() {
+  const map = new Map();
+  return {
+    async get(key) {
+      return map.has(key) ? map.get(key) : null;
+    },
+    async put(key, value) {
+      map.set(key, value);
+    },
+  };
+}
+
+const postEnv = { RELAY: memoryKV(), RELAY_TOKEN: RELAY_TOKEN, KEEPER_TOKEN: KEEPER_TOKEN };
+const eventBody = JSON.stringify({
+  event: 'keeper_restart',
+  text: '[KEEPER] test: webhook path',
+  key: 'webhook-test',
+});
 
 let pass = 0;
 let fail = 0;
@@ -56,8 +76,56 @@ check('GET /keeper with the right KEEPER_TOKEN header is 200 ok', rightHeader.st
 const rightBearer = await call({ headers: { authorization: 'Bearer ' + KEEPER_TOKEN } });
 check('GET /keeper with the right bearer token is 200 ok', rightBearer.status === 200 && rightBearer.body.ok === true, JSON.stringify(rightBearer));
 
-const post = await call({ method: 'POST' });
-check('POST /keeper is 405, not 404', post.status === 405, String(post.status));
+const put = await call({ method: 'PUT' });
+check('PUT /keeper is 405, not 404', put.status === 405, String(put.status));
+
+const postNoToken = await call({ method: 'POST', body: eventBody }, postEnv);
+check('POST /keeper without a token is 401', postNoToken.status === 401 && postNoToken.body.ok === false, JSON.stringify(postNoToken));
+
+const postWrongHeader = await call(
+  { method: 'POST', body: eventBody, headers: { KEEPER_TOKEN: 'wrong-keeper-token' } },
+  postEnv,
+);
+check('POST /keeper with a wrong KEEPER_TOKEN header is 401', postWrongHeader.status === 401, String(postWrongHeader.status));
+
+const postWrongBearer = await call(
+  { method: 'POST', body: eventBody, headers: { authorization: 'Bearer wrong-keeper-token' } },
+  postEnv,
+);
+check('POST /keeper with a wrong bearer token is 401', postWrongBearer.status === 401, String(postWrongBearer.status));
+
+const postRightHeader = await call(
+  { method: 'POST', body: eventBody, headers: { KEEPER_TOKEN: KEEPER_TOKEN } },
+  postEnv,
+);
+check(
+  'POST /keeper with the right KEEPER_TOKEN header is 200 ok',
+  postRightHeader.status === 200 &&
+    postRightHeader.body.ok === true &&
+    postRightHeader.body.event === 'keeper_restart' &&
+    postRightHeader.body.pushed === 'off',
+  JSON.stringify(postRightHeader),
+);
+
+const postRightXHeader = await call(
+  { method: 'POST', body: eventBody, headers: { 'x-keeper-token': KEEPER_TOKEN } },
+  postEnv,
+);
+check(
+  'POST /keeper with the right x-keeper-token header is 200 ok',
+  postRightXHeader.status === 200 && postRightXHeader.body.ok === true,
+  JSON.stringify(postRightXHeader),
+);
+
+const postRightBearer = await call(
+  { method: 'POST', body: eventBody, headers: { authorization: 'Bearer ' + KEEPER_TOKEN } },
+  postEnv,
+);
+check(
+  'POST /keeper with the right bearer token is 200 ok',
+  postRightBearer.status === 200 && postRightBearer.body.ok === true,
+  JSON.stringify(postRightBearer),
+);
 
 const unset = await call({ headers: { KEEPER_TOKEN: KEEPER_TOKEN } }, { RELAY: {}, RELAY_TOKEN: RELAY_TOKEN });
 check('GET /keeper is 401 when KEEPER_TOKEN is not set', unset.status === 401, String(unset.status));
