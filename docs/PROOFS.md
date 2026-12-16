@@ -8,6 +8,7 @@ Times are UTC, from the test run on `main`.
 | `memory_write` | 7 tests pass; full strict suite 308 tests OK | `tests/test_memory_write.py`, run on `ccdba7f378dbab5e3f1bff7b8cedc1e1d175277a` with `python3 -X dev -W error -m unittest discover -s tests -v` | 2026-12-16T20:18:40Z |
 | `memory_search` | 1 test passes; full strict suite 308 tests OK | `tests/test_memory_search.py`, run on `ccdba7f378dbab5e3f1bff7b8cedc1e1d175277a` with `python3 -X dev -W error -m unittest discover -s tests -v` | 2026-12-16T20:18:40Z |
 | `memory_conflicts` | 1 test passes; full strict suite 308 tests OK | `tests/test_memory_conflicts.py`, run on `ccdba7f378dbab5e3f1bff7b8cedc1e1d175277a` with `python3 -X dev -W error -m unittest discover -s tests -v` | 2026-12-16T20:18:40Z |
+| `startup heartbeat` | 1 test passes; full strict suite 309 tests OK | `tests/test_heartbeat.py`, run on `106af7f4526340b246c513624bf9bce2d29fe3dc` with `python3 -X dev -W error -m unittest discover -s tests -v` | 2026-12-16T20:41:07Z |
 
 ## Gates read at the same time
 
