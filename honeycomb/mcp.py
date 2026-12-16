@@ -22,7 +22,13 @@ from .drpc import (
     presence as drpc_presence,
 )
 from .geodesic import GeodesicError, geodesic_calculator
-from .memory import MemoryDuplicate, MemoryWriteError, write_memory
+from .memory import (
+    MemoryDuplicate,
+    MemorySearchError,
+    MemoryWriteError,
+    search_memory,
+    write_memory,
+)
 from .scanner import ScanError, scan_directory
 from .updater import perform_system_update
 
@@ -236,6 +242,15 @@ TOOLS: List[Dict[str, Any]] = [
             "fact": {"type": "string", "description": "The fact text to remember"},
             "source": {"type": "string", "description": "Where the fact came from"},
         }, ["fact", "source"]),
+    },
+    {
+        "name": "memory_search",
+        "description": "Search Supabase public.memory_records through the memory_search RPC and return matching rows as plain text.",
+        "inputSchema": _schema({
+            "query": {"type": "string", "description": "Text to search for in memory topic or fact text"},
+            "limit": {"type": "integer", "minimum": 1,
+                      "description": "Maximum rows to return (default 10, RPC caps at 50)"},
+        }, ["query"]),
     },
 ]
 
@@ -455,10 +470,14 @@ class McpServer:
                         "status": "duplicate",
                         "result": "duplicate",
                     }, True)
+            if name == "memory_search":
+                return self._text(search_memory(
+                    args["query"], int(args.get("limit", 10))))
             raise McpError(-32602, "unknown tool: {}".format(name))
         except McpError:
             raise
         except KeyError as exc:
             return self._text({"error": "missing required argument: {}".format(exc)}, True)
-        except (ScanError, AuditError, GeodesicError, DrpcError, MemoryWriteError, ValueError, OSError) as exc:
+        except (ScanError, AuditError, GeodesicError, DrpcError, MemoryWriteError,
+                MemorySearchError, ValueError, OSError) as exc:
             return self._text({"error": str(exc), "error_type": type(exc).__name__}, True)
