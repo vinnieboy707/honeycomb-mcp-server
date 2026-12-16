@@ -165,6 +165,29 @@ check(
   JSON.stringify(healthWarningAction),
 );
 
+let pushedRequest = null;
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (url, init) => {
+  pushedRequest = { url: String(url), headers: init && init.headers ? init.headers : {} };
+  return new Response('', { status: 200 });
+};
+const loudEnv = { RELAY: memoryKV(), RELAY_TOKEN: RELAY_TOKEN, KEEPER_TOKEN: KEEPER_TOKEN, NTFY_TOPIC: 'health-warning-topic' };
+const postHealthWarningLoud = await call(
+  { method: 'POST', body: healthWarningBody, headers: { KEEPER_TOKEN: KEEPER_TOKEN } },
+  loudEnv,
+);
+globalThis.fetch = realFetch;
+check(
+  'POST /keeper pushes health_warning at high priority',
+  postHealthWarningLoud.status === 200 &&
+    postHealthWarningLoud.body.ok === true &&
+    postHealthWarningLoud.body.pushed === 'sent' &&
+    pushedRequest !== null &&
+    pushedRequest.headers.priority === 'high' &&
+    pushedRequest.headers.tags === 'rotating_light',
+  JSON.stringify({ response: postHealthWarningLoud, request: pushedRequest }),
+);
+
 const unset = await call({ headers: { KEEPER_TOKEN: KEEPER_TOKEN } }, { RELAY: {}, RELAY_TOKEN: RELAY_TOKEN });
 check('GET /keeper is 401 when KEEPER_TOKEN is not set', unset.status === 401, String(unset.status));
 

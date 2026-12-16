@@ -64,6 +64,7 @@ const KEEPER_LOUD_KINDS = [
   "gas_problem",
   "balance_problem",
   "health_read_failed",
+  "health_warning",
   "keeper_down",
 ];
 const KEEPER_ACTION_FIELDS = [
