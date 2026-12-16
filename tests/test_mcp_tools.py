@@ -95,6 +95,7 @@ class McpToolTestCase(unittest.TestCase):
             "honeycomb_env": {},
             "memory_write": {"fact": "contract test fact", "source": "contract test"},
             "memory_search": {"query": "contract test", "limit": 5},
+            "memory_conflicts": {},
         }
 
 

@@ -53,7 +53,7 @@ read `partial` as working.
 | ID | Component | Path | Owner cell | Verify | Status |
 | --- | --- | --- | --- | --- | --- |
 | C-014 | The nine routes | `honeycomb/httpd.py` | `CELL GATEWAY` | `/`, `/ui`, `/index.html`, `/health`, `/manifest`, `/sse`, `/mcp`, `/chat`, `/messages` each answer | `partial` — no live call this session |
-| C-015 | MCP tools | `honeycomb/mcp.py` | `CELL GATEWAY` | 22 tools listed, every one called in `tests/test_mcp_tools.py`, every input checked | `partial` |
+| C-015 | MCP tools | `honeycomb/mcp.py` | `CELL GATEWAY` | 23 tools listed, every one called in `tests/test_mcp_tools.py`, every input checked | `partial` |
 | C-016 | Chat intents | `honeycomb/router.py` | `CELL GATEWAY` | 16 intents; anything else returns 422 | `partial` |
 | C-017 | Rate limit | `honeycomb/ratelimit.py` | `CELL GATEWAY` | A flood is refused | `partial` |
 | C-018 | UI | `honeycomb/ui.py` | `CELL GATEWAY` | Page loads and one tool call works | `partial` |
