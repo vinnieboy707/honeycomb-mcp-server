@@ -387,7 +387,7 @@ class TestRouterAndMcpWiring(unittest.TestCase):
         for expected in ("drpc_status", "drpc_statistics", "drpc_keys", "drpc_nodecore",
                          "drpc_overview", "drpc_prometheus", "honeycomb_env"):
             self.assertIn(expected, names)
-        self.assertEqual(len(names), 22)
+        self.assertEqual(len(names), 23)
 
     def test_mcp_honeycomb_env_tool(self):
         result = self.app.mcp.call_tool("honeycomb_env", {})
