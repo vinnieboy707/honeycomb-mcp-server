@@ -22,6 +22,7 @@ from .drpc import (
     presence as drpc_presence,
 )
 from .geodesic import GeodesicError, geodesic_calculator
+from .memory import MemoryDuplicate, MemoryWriteError, write_memory
 from .scanner import ScanError, scan_directory
 from .updater import perform_system_update
 
@@ -227,6 +228,14 @@ TOOLS: List[Dict[str, Any]] = [
         "name": "honeycomb_env",
         "description": "Which env file was loaded, its key names and its file mode, plus which dRPC credentials are present. Never returns a value.",
         "inputSchema": _schema({}),
+    },
+    {
+        "name": "memory_write",
+        "description": "Write one fact and its source to Supabase public.memory_records. Refuses to write when the same fact already exists.",
+        "inputSchema": _schema({
+            "fact": {"type": "string", "description": "The fact text to remember"},
+            "source": {"type": "string", "description": "Where the fact came from"},
+        }, ["fact", "source"]),
     },
 ]
 
@@ -434,10 +443,20 @@ class McpServer:
                     "present": drpc_presence(),
                     "note": "variable names and booleans only; no value is returned",
                 })
+            if name == "memory_write":
+                try:
+                    return self._text(write_memory(args["fact"], args["source"]))
+                except MemoryDuplicate as exc:
+                    return self._text({
+                        "error": str(exc),
+                        "error_type": "MemoryDuplicate",
+                        "written": False,
+                        "duplicate": True,
+                    }, True)
             raise McpError(-32602, "unknown tool: {}".format(name))
         except McpError:
             raise
         except KeyError as exc:
             return self._text({"error": "missing required argument: {}".format(exc)}, True)
-        except (ScanError, AuditError, GeodesicError, DrpcError, ValueError, OSError) as exc:
+        except (ScanError, AuditError, GeodesicError, DrpcError, MemoryWriteError, ValueError, OSError) as exc:
             return self._text({"error": str(exc), "error_type": type(exc).__name__}, True)
