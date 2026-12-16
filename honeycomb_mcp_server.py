@@ -52,6 +52,7 @@ from honeycomb.envfile import (  # noqa: E402
     ensure_env_file,
     load_env_file,
 )
+from honeycomb.heartbeat import startup_heartbeat  # noqa: E402
 from honeycomb.httpd import bind_http_server  # noqa: E402
 
 RULE = "=" * 74
@@ -265,6 +266,7 @@ def main(argv=None) -> int:
     if stdio_only:
         app.log("{} v{} starting in stdio mode (pid {})".format(
             SERVER_NAME, VERSION, os.getpid()))
+        startup_heartbeat(mode="stdio", log=app.log)
         try:
             return serve_stdio(app)
         finally:
@@ -281,6 +283,7 @@ def main(argv=None) -> int:
 
     app.port = bound_port
     app.host = args.host
+    startup_heartbeat(mode="http", log=app.log)
     stdio_active = bool(args.stdio) or not sys.stdin.isatty()
 
     print_banner(app, bound_port, requested_port, failover_from, stdio_active, args.host)
