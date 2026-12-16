@@ -1,0 +1,21 @@
+# PROOFS — the repo proof sheet
+
+Each row records one proof with its source and the time it was read.
+Times are UTC, from the test run on `main`.
+
+| Proof | Result | Source | Read time |
+| --- | --- | --- | --- |
+| `memory_write` | 7 tests pass; full strict suite 308 tests OK | `tests/test_memory_write.py`, run on `ccdba7f378dbab5e3f1bff7b8cedc1e1d175277a` with `python3 -X dev -W error -m unittest discover -s tests -v` | 2026-12-16T20:18:40Z |
+| `memory_search` | 1 test passes; full strict suite 308 tests OK | `tests/test_memory_search.py`, run on `ccdba7f378dbab5e3f1bff7b8cedc1e1d175277a` with `python3 -X dev -W error -m unittest discover -s tests -v` | 2026-12-16T20:18:40Z |
+| `memory_conflicts` | 1 test passes; full strict suite 308 tests OK | `tests/test_memory_conflicts.py`, run on `ccdba7f378dbab5e3f1bff7b8cedc1e1d175277a` with `python3 -X dev -W error -m unittest discover -s tests -v` | 2026-12-16T20:18:40Z |
+
+## Gates read at the same time
+
+| Gate | Result | Source | Read time |
+| --- | --- | --- | --- |
+| Syntax | exit 0 | `python3 -m compileall -q honeycomb scripts tests` | 2026-12-16T20:18:40Z |
+| Queue | exit 0, queue rules hold | `python3 scripts/check_queue.py` | 2026-12-16T20:18:40Z |
+| Governance | exit 0, governance rules hold | `python3 scripts/check_governance.py` | 2026-12-16T20:18:40Z |
+| Secret scan | exit 0, 3 tests OK (1 skipped) | `tests.test_rule_r1.TestSecretScan` | 2026-12-16T20:18:40Z |
+| Agent rules | exit 0, 5 rule files and 3 money folders | `python3 scripts/check_agent_rules.py` | 2026-12-16T20:18:40Z |
+| Canon | exit 0, every claim row carries a URL and a date | `python3 scripts/check_canon.py` | 2026-12-16T20:18:40Z |
