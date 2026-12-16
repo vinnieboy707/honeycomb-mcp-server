@@ -9,6 +9,8 @@ Times are UTC, from the test run on `main`.
 | `memory_search` | 1 test passes; full strict suite 308 tests OK | `tests/test_memory_search.py`, run on `ccdba7f378dbab5e3f1bff7b8cedc1e1d175277a` with `python3 -X dev -W error -m unittest discover -s tests -v` | 2026-12-16T20:18:40Z |
 | `memory_conflicts` | 1 test passes; full strict suite 308 tests OK | `tests/test_memory_conflicts.py`, run on `ccdba7f378dbab5e3f1bff7b8cedc1e1d175277a` with `python3 -X dev -W error -m unittest discover -s tests -v` | 2026-12-16T20:18:40Z |
 | `startup heartbeat` | 1 test passes; full strict suite 309 tests OK | `tests/test_heartbeat.py`, run on `106af7f4526340b246c513624bf9bce2d29fe3dc` with `python3 -X dev -W error -m unittest discover -s tests -v` | 2026-12-16T20:41:07Z |
+| `/keeper` token route | 8 tests pass; relay gate 7 checks pass | `relay-worker/test/keeper.test.mjs`, run on `ef24a9f7034b1dfea273f9e8233a7dde28374e5e` with `cd relay-worker && node test/keeper.test.mjs` | 2026-12-16T21:16:18Z |
+| relay-agent token test | 6 tests pass; relay gate 7 checks pass | `relay-worker/test/relay-agent.test.mjs`, run on `ef24a9f7034b1dfea273f9e8233a7dde28374e5e` with `cd relay-worker && node test/relay-agent.test.mjs` | 2026-12-16T21:16:18Z |
 
 ## Gates read at the same time
 
