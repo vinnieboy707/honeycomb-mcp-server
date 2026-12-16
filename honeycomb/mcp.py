@@ -452,6 +452,8 @@ class McpServer:
                         "error_type": "MemoryDuplicate",
                         "written": False,
                         "duplicate": True,
+                        "status": "duplicate",
+                        "result": "duplicate",
                     }, True)
             raise McpError(-32602, "unknown tool: {}".format(name))
         except McpError:

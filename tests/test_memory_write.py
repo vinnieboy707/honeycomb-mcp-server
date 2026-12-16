@@ -1,7 +1,7 @@
-"""Tests for the memory_write MCP tool against a fake PostgREST server.
+"""Tests for the memory_write MCP tool against a fake PostgREST RPC server.
 
-No network. No real Supabase key. The fake enforces the required columns and
-unique text/topic constraints of public.memory_records.
+No network. No real Supabase key. The fake implements the return contract of
+public.memory_write: 'inserted', 'duplicate' or 'conflict'.
 """
 
 from __future__ import annotations
@@ -41,7 +41,7 @@ class FakeResponse:
 
 
 class FakePostgrest:
-    """In-memory PostgREST table for public.memory_records."""
+    """In-memory public.memory_write RPC."""
 
     def __init__(self) -> None:
         self.rows = []
@@ -51,39 +51,50 @@ class FakePostgrest:
     def __call__(self, request, timeout=10.0):
         method = request.get_method()
         parsed = urllib.parse.urlparse(request.full_url)
-        query = urllib.parse.parse_qs(parsed.query)
-        self.calls.append((method, parsed.path, query, request.data))
+        self.calls.append((method, parsed.path, request.data))
 
-        if method == "GET":
-            fact = (query.get("text") or [""])[0]
-            if fact.startswith("eq."):
-                fact = fact[3:]
-            matches = [row for row in self.rows if row.get("text") == fact]
-            matches.sort(key=lambda row: row.get("id", 0))
-            limit = int((query.get("limit") or ["100"])[0])
-            return FakeResponse(json.dumps(matches[:limit]).encode("utf-8"), 200)
+        if method != "POST" or parsed.path != "/rest/v1/rpc/memory_write":
+            raise AssertionError("unexpected request {} {}".format(method, parsed.path))
+        if self.fail_post is not None:
+            raise self.fail_post
 
-        if method == "POST":
-            if self.fail_post is not None:
-                raise self.fail_post
-            payload = json.loads(request.data.decode("utf-8"))
-            required = ("type", "topic", "text", "source", "read_at")
-            missing = [name for name in required if not payload.get(name)]
-            if missing:
-                raise urllib.error.HTTPError(
-                    request.full_url, 400, "missing " + ",".join(missing), {}, None
-                )
-            if any(row.get("text") == payload.get("text")
-                   or row.get("topic") == payload.get("topic") for row in self.rows):
-                raise urllib.error.HTTPError(
-                    request.full_url, 409, "duplicate", {}, None
-                )
-            row = dict(payload)
-            row["id"] = len(self.rows) + 1
-            self.rows.append(row)
-            return FakeResponse(json.dumps([row]).encode("utf-8"), 201)
-
-        raise AssertionError("unexpected method " + method)
+        payload = json.loads(request.data.decode("utf-8"))
+        required = ("p_type", "p_topic", "p_text", "p_source", "p_read_at")
+        missing = [name for name in required if not payload.get(name)]
+        if missing:
+            raise urllib.error.HTTPError(
+                request.full_url, 400, "missing " + ",".join(missing), {}, None
+            )
+        if payload["p_type"] not in ("fact", "decision", "policy", "rule",
+                                     "position", "lesson", "source_claim"):
+            raise urllib.error.HTTPError(
+                request.full_url, 400, "unknown type", {}, None
+            )
+        if any(row["topic"] == payload["p_topic"] and row["text"] == payload["p_text"]
+               for row in self.rows):
+            result = "duplicate"
+        elif any(row["topic"] == payload["p_topic"] and row["text"] != payload["p_text"]
+                 for row in self.rows):
+            self.rows.append({
+                "type": payload["p_type"],
+                "topic": payload["p_topic"],
+                "text": payload["p_text"],
+                "source": payload["p_source"],
+                "read_at": payload["p_read_at"],
+                "status": "conflict",
+            })
+            result = "conflict"
+        else:
+            self.rows.append({
+                "type": payload["p_type"],
+                "topic": payload["p_topic"],
+                "text": payload["p_text"],
+                "source": payload["p_source"],
+                "read_at": payload["p_read_at"],
+                "status": "active",
+            })
+            result = "inserted"
+        return FakeResponse(json.dumps(result).encode("utf-8"), 200)
 
 
 class MemoryWriteToolTestCase(unittest.TestCase):
@@ -122,25 +133,48 @@ class MemoryWriteToolTestCase(unittest.TestCase):
         self.assertFalse(result["isError"], result)
         payload = self.payload(result)
         self.assertTrue(payload["written"])
+        self.assertEqual(payload["status"], "inserted")
+        self.assertEqual(payload["result"], "inserted")
         self.assertEqual(payload["table"], "public.memory_records")
-        self.assertEqual(payload["row"]["text"], fact)
-        self.assertEqual(payload["row"]["source"], source)
-        self.assertEqual(payload["row"]["type"], "fact")
-        self.assertEqual(payload["row"]["topic"], fact)
-        self.assertEqual(payload["row"]["status"], "active")
-        self.assertTrue(payload["row"]["read_at"])
+        self.assertEqual(payload["fact"], fact)
+        self.assertEqual(payload["source"], source)
         self.assertEqual(len(self.fake.rows), 1)
 
-        posts = [call for call in self.fake.calls if call[0] == "POST"]
-        self.assertEqual(len(posts), 1)
-        method, path, _query, body = posts[0]
-        self.assertEqual(path, "/rest/v1/memory_records")
+        self.assertEqual(len(self.fake.calls), 1)
+        method, path, body = self.fake.calls[0]
+        self.assertEqual(method, "POST")
+        self.assertEqual(path, "/rest/v1/rpc/memory_write")
         sent = json.loads(body.decode("utf-8"))
-        for column in ("type", "topic", "text", "source", "read_at"):
-            self.assertIn(column, sent)
-        self.assertEqual(sent["text"], fact)
-        self.assertEqual(sent["source"], source)
+        self.assertEqual(set(sent), {
+            "p_type", "p_topic", "p_text", "p_source", "p_read_at"
+        })
+        self.assertEqual(sent["p_type"], "fact")
+        self.assertEqual(sent["p_topic"], fact)
+        self.assertEqual(sent["p_text"], fact)
+        self.assertEqual(sent["p_source"], source)
+        self.assertTrue(sent["p_read_at"])
         self.assertNotIn(FAKE_KEY, json.dumps(payload))
+
+    def test_new_fact_returns_inserted_and_duplicate_returns_duplicate(self):
+        fact = "RPC duplicate contract fact"
+        inserted = self.mcp.call_tool("memory_write", {"fact": fact, "source": "test"})
+        self.assertFalse(inserted["isError"], inserted)
+        inserted_payload = self.payload(inserted)
+        self.assertEqual(inserted_payload["status"], "inserted")
+        self.assertEqual(inserted_payload["result"], "inserted")
+
+        duplicate = self.mcp.call_tool("memory_write", {"fact": fact, "source": "test again"})
+        self.assertTrue(duplicate["isError"], duplicate)
+        duplicate_payload = self.payload(duplicate)
+        self.assertEqual(duplicate_payload["error_type"], "MemoryDuplicate")
+        self.assertEqual(duplicate_payload["status"], "duplicate")
+        self.assertEqual(duplicate_payload["result"], "duplicate")
+        self.assertTrue(duplicate_payload["duplicate"])
+        self.assertFalse(duplicate_payload["written"])
+
+        self.assertEqual(len(self.fake.rows), 1)
+        self.assertEqual([call[1] for call in self.fake.calls],
+                         ["/rest/v1/rpc/memory_write", "/rest/v1/rpc/memory_write"])
 
     def test_duplicate_memory_write_is_refused_without_a_second_insert(self):
         fact = "duplicate fact"
@@ -154,8 +188,7 @@ class MemoryWriteToolTestCase(unittest.TestCase):
         self.assertTrue(payload["duplicate"])
         self.assertFalse(payload["written"])
         self.assertEqual(len(self.fake.rows), 1)
-        posts = [call for call in self.fake.calls if call[0] == "POST"]
-        self.assertEqual(len(posts), 1)
+        self.assertEqual(len(self.fake.calls), 2)
 
     def test_a_duplicate_insert_race_is_refused_with_http_409(self):
         self.fake.fail_post = urllib.error.HTTPError(

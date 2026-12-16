@@ -1,14 +1,15 @@
 """Write facts into Supabase public.memory_records.
 
-Uses the same PostgREST pattern and environment keys as honeycomb.cell_log
+Calls the public.memory_write PostgREST RPC with p_type, p_topic, p_text,
+p_source and p_read_at, using the same environment keys as honeycomb.cell_log
 and honeycomb.secrets:
 
     SUPABASE_URL
     SUPABASE_ANON_KEY
 
-A write is refused before the insert when the fact already exists. The table's
-unique constraints also make a concurrent duplicate fail closed (HTTP 409 is
-reported as MemoryDuplicate). Standard library only.
+The RPC returns 'inserted', 'duplicate' or 'conflict'. A duplicate is refused
+as MemoryDuplicate; the database owns the duplicate decision. Standard library
+only.
 """
 
 from __future__ import annotations
@@ -16,13 +17,13 @@ from __future__ import annotations
 import json
 import os
 import urllib.error
-import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, Optional
 
 __all__ = [
     "TABLE",
+    "RPC",
     "MemoryWriteError",
     "MemoryDuplicate",
     "MemoryWriter",
@@ -30,6 +31,7 @@ __all__ = [
 ]
 
 TABLE = "memory_records"
+RPC = "memory_write"
 
 
 class MemoryWriteError(RuntimeError):
@@ -52,7 +54,7 @@ class MemoryDuplicate(MemoryWriteError):
 
 
 class MemoryWriter:
-    """One PostgREST writer for public.memory_records."""
+    """One PostgREST caller for the public.memory_write RPC."""
 
     def __init__(
         self,
@@ -78,39 +80,27 @@ class MemoryWriter:
     def configured(self) -> bool:
         return bool(self.url and self.anon_key)
 
-    def _headers(self, prefer: Optional[str] = None) -> Dict[str, str]:
-        headers = {
+    def _headers(self) -> Dict[str, str]:
+        return {
             "apikey": self.anon_key,
             "authorization": "Bearer " + self.anon_key,
             "content-type": "application/json",
             "accept": "application/json",
         }
-        if prefer:
-            headers["prefer"] = prefer
-        return headers
 
-    def _request(
-        self,
-        method: str,
-        url: str,
-        payload: Optional[Dict[str, Any]] = None,
-        prefer: Optional[str] = None,
-    ) -> Any:
-        data = None
-        if payload is not None:
-            data = json.dumps(payload).encode("utf-8")
+    def _request(self, url: str, payload: Dict[str, Any]) -> Any:
         request = urllib.request.Request(
             url,
-            data=data,
-            method=method,
-            headers=self._headers(prefer),
+            data=json.dumps(payload).encode("utf-8"),
+            method="POST",
+            headers=self._headers(),
         )
         try:
             with self.opener(request, timeout=self.timeout) as response:
                 body = response.read()
                 status = int(getattr(response, "status", 200) or 200)
         except urllib.error.HTTPError as exc:
-            if method == "POST" and exc.code == 409:
+            if exc.code == 409:
                 raise MemoryDuplicate() from exc
             raise MemoryWriteError(
                 "backend_error", "HTTP {}".format(exc.code)
@@ -122,20 +112,11 @@ class MemoryWriter:
         if status >= 400:
             raise MemoryWriteError("backend_error", "HTTP {}".format(status))
         if not body:
-            return None
+            raise MemoryWriteError("bad_response", "RPC returned no result")
         try:
             return json.loads(body.decode("utf-8"))
         except (ValueError, UnicodeDecodeError) as exc:
             raise MemoryWriteError("bad_response", "response was not JSON") from exc
-
-    def _existing(self, fact: str) -> Any:
-        query = urllib.parse.urlencode({
-            "select": "id,source",
-            "text": "eq." + fact,
-            "limit": "1",
-        })
-        url = "{}/rest/v1/{}?{}".format(self.url, TABLE, query)
-        return self._request("GET", url)
 
     def write(self, fact: str, source: str) -> Dict[str, Any]:
         fact_text = str(fact).strip()
@@ -149,36 +130,27 @@ class MemoryWriter:
                 "not_configured", "SUPABASE_URL and SUPABASE_ANON_KEY are required"
             )
 
-        existing = self._existing(fact_text)
-        if existing is None or not isinstance(existing, list):
-            raise MemoryWriteError("bad_response", "duplicate lookup returned no row list")
-        if existing:
-            raise MemoryDuplicate()
-
-        row: Dict[str, Any] = {
-            "type": "fact",
-            "topic": fact_text,
-            "text": fact_text,
-            "source": source_text,
-            "read_at": self.clock(),
-            "status": "active",
-            "links": [],
+        payload = {
+            "p_type": "fact",
+            "p_topic": fact_text,
+            "p_text": fact_text,
+            "p_source": source_text,
+            "p_read_at": self.clock(),
         }
-        url = "{}/rest/v1/{}".format(self.url, TABLE)
-        inserted = self._request(
-            "POST", url, payload=row, prefer="return=representation"
-        )
-        if isinstance(inserted, dict):
-            inserted = [inserted]
-        if not isinstance(inserted, list) or not inserted:
-            raise MemoryWriteError("bad_response", "insert returned no row")
-        written = inserted[0]
-        if not isinstance(written, dict):
-            raise MemoryWriteError("bad_response", "insert returned a non-object row")
+        url = "{}/rest/v1/rpc/{}".format(self.url, RPC)
+        answer = self._request(url, payload)
+        outcome = answer.strip().lower() if isinstance(answer, str) else ""
+        if outcome == "duplicate":
+            raise MemoryDuplicate()
+        if outcome not in ("inserted", "conflict"):
+            raise MemoryWriteError("bad_response", "unexpected RPC result")
         return {
             "written": True,
+            "status": outcome,
+            "result": outcome,
             "table": "public." + TABLE,
-            "row": written,
+            "fact": fact_text,
+            "source": source_text,
         }
 
 
