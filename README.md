@@ -102,11 +102,11 @@ the code, so a doc cannot promise a number the server does not have.
 ```
 $ python3 scripts/run_chaos_suite.py
 scenario                       result    seconds
-----------------------------------------------------------------------
+--------------------------------------------------------------------
 sqlite lock storm                PASS       0.83
 port collision failover          PASS       0.81
 rate limit flood                 PASS       0.80
-----------------------------------------------------------------------
+--------------------------------------------------------------------
 2.44s total · 0 scenario(s) failed
 ```
 
