@@ -363,3 +363,55 @@ Size is the USD value of weETH sold at the same-block Aave oracle price, so the 
 - **Still conditional:** rank 1 health factor is 1.00068469 at block 26651497, above 1.00, so it cannot be liquidated at this block. No vote is proposed from these quotes.
 
 **Clear answer:** At $50, $200 and $1,000, the current 0.01% weETH pool beats the deeper 0.05% pool by about 4 bps on net after swap cost and gas (up to $0.40 at $1,000), and it clears the 30 bps floor only at $1,000, not at $50 or $200.
+
+## Hottest account — exact break-even size on the 0.01% path (19:51 UTC)
+
+This section keeps every earlier table unchanged. It makes a fresh read for the same hottest account `0xe83f596297dc4ebbd97e7e17843716103cddbdf6` at pinned block **26652269** (chain 1) through `https://eth.drpc.org`, from **2026-12-17T19:51:42.350Z to 19:51:43.719Z UTC**. Scope: read-only. No keys, no signatures, no sends, no money moved.
+
+**Key result:** at block 26652269, the current allowlisted 0.01% weETH/WETH path first clears the 30 bps floor at **$61.13956327280502767475864780** (exact USD at the same-block Aave oracle price; `0.036980360189277258` weETH in). At the current `MAX_TRADE_USD` 50, no allowed size clears: the $50 quote gives 17.034470489647771931 bps. The path first clears a 50 bps target at **$93.15371846333911309461811770** and a 75 bps target at **$269.67787607845920958254310290**. `MAX_TRADE_USD_CEILING` 1000 is above all three sizes, so the ceiling does not need to change for these targets. At the $1,000 ceiling the measured net edge is 84.626845064416931542 bps; a target floor above that would need a size above the ceiling and a ceiling change.
+
+### Fresh read at block 26652269
+
+- Block: **26652269**, hash `0x0a8dce945f610770047e719f51dc213be037673863ebebff53c8d3e84e9ed40a`, timestamp 2026-12-17T19:51:35.000Z, base fee 204,383,433 wei (0.204383433 gwei), read 2026-12-17T19:51:42.580Z. Source: https://etherscan.io/block/26652269.
+- Prices: AaveOracle `0x54586bE62E3c3580375aE3723C145253060Ca0C2`, weETH **$1,653.2982091** (read 19:51:42.751Z) and WETH **$1,488.43969495** (read 19:51:42.849Z), at block 26652269. Source: https://etherscan.io/address/0x54586bE62E3c3580375aE3723C145253060Ca0C2.
+- Gas: `eth_gasPrice` = 204,398,410 wei = **0.20439841 gwei**, read 19:51:42.693Z. Gas units **1,169,527** are carried from the same-block 17:16 read. Gas cost = 1,169,527 × 204,398,410 wei × $1,488.43969495 = **$0.35581070420711352595604650** per liquidation.
+- Pool: `0x202A6012894Ae5c288eA824cbc8A9bfb26A49b93`, fee 100 (**1 bp**), token0 WETH, token1 weETH, liquidity `519117980724812657131062`, `sqrtPriceX96` `75209424028648229868050664428`, tick -1042, balances 464.472464551507003775 weETH / 1534.082139722117538521 WETH, `allowedPath` true (path hash `0xd7e1ad3e4ff7fe13935450b10c3f4c4540476b2e98e012b869798137762f71e8`, FlashLiquidator `0xeD36Fb8eb38804bf3E9685aeEc9190E36BDeC0Fa`), all at block 26652269, read 2026-12-17T19:51:42.945Z. Source: https://etherscan.io/address/0x202A6012894Ae5c288eA824cbc8A9bfb26A49b93.
+- Quotes: Uniswap V3 QuoterV2 `0x61fFE014bA17989E743c5F6cB21bF9697530B21e`, `quoteExactInput(bytes path, uint256 amountIn)` on the 43-byte weETH→WETH path at block 26652269. Source: https://etherscan.io/address/0x61fFE014bA17989E743c5F6cB21bF9697530B21e.
+- Account terms: e-mode 1 bonus 10100 bps and protocol fee 1000 bps give bonus after protocol = **90000/1009 bps** (the carried rank-1 value printed as 89.1972249752 bps in the earlier section). Flash fee is 0 (Balancer V2). Net formula: `net = size × (9/1009 − 1/10000) − size × priceImpactBps / 10000 − gas`; net edge bps = `net / size × 10000`. Price impact = `(spotOut − quotedWethOut) / spotOut × 10000` at the same block, with spotOut after the 1 bp pool fee.
+
+### Exact smallest clearing sizes at block 26652269
+
+A trade clears a target floor when net edge bps is at or above it. Each row is the smallest weETH input in 1 wei steps that clears; the previous wei row is one wei less and does not clear. The quoted output at each threshold and at the previous wei was checked with a real QuoterV2 call and matched the exact same-tick formula to 0 wei. **0 FAILED, 0 excluded.** Size values and token amounts are exact decimals. Price impact and net edge bps are shown to 18 decimal places (truncated, not rounded); exact ratios are `(spotOut − quotedOut) / spotOut` and `net / size`.
+
+| Target floor (bps) | Smallest clearing size (USD) | weETH in | WETH out | Price impact (bps) | Net edge (bps) | Previous wei size (USD) | Previous net edge (bps) | Quote read time (UTC) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 30 | 61.13956327280502767475864780 | 0.036980360189277258 | 0.041033854543135811 | 0.000750358699246128 | 30.000000000000164794 | 61.13956327280502602146043870 | 29.999999999999946231 | 2026-12-17T19:51:43.185Z |
+| 50 | 93.15371846333911309461811770 | 0.056344171880551947 | 0.062520171534992563 | 0.001143264631429168 | 50.000000000000080727 | 93.15371846333911144131990860 | 49.999999999999937633 | 2026-12-17T19:51:43.340Z |
+| 75 | 269.67787607845920958254310290 | 0.163115083893584319 | 0.180994421876304141 | 0.003309724140410271 | 75.000000000000024214 | 269.67787607845920792924489380 | 74.999999999999974939 | 2026-12-17T19:51:43.448Z |
+
+All three quotes use the pool and QuoterV2 above at block 26652269. Source URL for every quote: https://etherscan.io/address/0x202A6012894Ae5c288eA824cbc8A9bfb26A49b93.
+
+Reference quotes at requested sizes (actual USD at oracle price):
+
+- $50: actual **49.99999999999999967443684320**, weETH in 0.030242577972196752, WETH out 0.033557530433309668, price impact 0.000613644152515475 bps, net **$0.085172352448238859**, net edge **17.034470489647771931 bps**, clears 30: **No** (read 2026-12-17T19:51:43.562Z).
+- $200: actual **199.99999999999999869774737280**, weETH in 0.120970311888787008, WETH out 0.134230097022384449, price impact 0.002454576157013082 bps, net **$1.408084703774206062**, net edge **70.404235188710303566 bps**, clears 30: **Yes** (read 2026-12-17T19:51:43.620Z).
+- $1,000: actual **999.99999999999999844863149130**, weETH in 0.604851559443935043, WETH out 0.671149826156577839, price impact 0.012272868734926254 bps, net **$8.462684506441693141**, net edge **84.626845064416931542 bps**, clears 30: **Yes** (read 2026-12-17T19:51:43.715Z).
+
+### Exact cap and floor lines to change
+
+**No change needed for the 30 bps floor; the cap is too low.** `MAX_TRADE_USD` is 50 and the gate refuses when notional is greater than the cap (`relay-worker/src/intent-gate.js:192`). Because the first 30 bps clearing size is `$61.13956327280502767475864780`, raise the exact minimum cap to that value (or higher). For a 50 bps floor the exact minimum cap is `$93.15371846333911309461811770`; for a 75 bps floor it is `$269.67787607845920958254310290`. The ceiling `MAX_TRADE_USD_CEILING` 1000 stays, because all three values are at or below it.
+
+| File and line | Current text | Change needed and why |
+| --- | --- | --- |
+| `relay-worker/src/intent-gate.js:8` | `export const MAX_TRADE_USD = 50;` | Raise to at least `61.13956327280502767475864780` for the 30 bps floor (or at least the chosen target's exact size above). Line 192 then stops refusing those sizes. |
+| `relay-worker/src/intent-gate.js:7` | `export const MIN_EDGE_BPS = 30;` | No change for a 30 bps floor. Change to `50` (or `75`) only if the higher target becomes the required floor. |
+| `relay-worker/contract.json:76` | `{ "id": "MAX_TRADE_USD", "value": 50 }` | Same raised cap. Line 73 (`MIN_EDGE_BPS` 30) stays unless the floor changes; line 77 (`MAX_TRADE_USD_CEILING` 1000) stays. |
+| `relay-worker/TRADING.md:112` | caps table row: `MAX_TRADE_USD` 50 | Same raised cap. Line 119 repeats `MAX_TRADE_USD 50`; line 109 is `MIN_EDGE_BPS` 30 and line 113 is ceiling 1000. |
+| `docs/TRADE-INTENT-EXECUTOR.md:20` | `export const MAX_TRADE_USD = 50;` | Same raised cap. Lines 28-29, 94 and 306 repeat `MAX_TRADE_USD` 50 or `$50`. For a higher floor, also line 19, lines 26-27, lines 93 and 110, and the 30 bps example/red-proof lines 122, 304, 318 and 327-331. |
+| `relay-worker/README.md:255` | prose: `MIN_EDGE_BPS` 30, `MAX_TRADE_USD` 50 | Same raised cap; change the floor value there only if the floor changes. |
+| `relay-worker/skills/rules-and-claims/SKILL.md:68-69` | cap list: `MAX_TRADE_USD` 50, `MAX_TRADE_USD_CEILING` 1000 | Same raised cap; change `MIN_EDGE_BPS` 30 only if the floor changes. |
+| `relay-worker/test/intent-gate.test.mjs:108`, `:123`, `:308-314`; `relay-worker/test/intent-preflight.test.mjs:53` | checks pin `MAX_TRADE_USD` 50 and the refusal text `MAX_TRADE_USD 50` | Update with the cap change. Tests that pin `MIN_EDGE_BPS` 30 (`intent-gate.test.mjs:107`, `:122`, `:257-271`; `intent-preflight.test.mjs:52`; `quoter-preflight.mjs:503`; `quoter-preflight.test.mjs:179`) also need the floor change if the floor moves. |
+
+If the cap stays at $50 and the floor stays at 30 bps, no size is allowed that clears. Lowering the floor to the $50 net edge (17.034470489647771931 bps) would make the $50 quote clear, but that needs `MIN_EDGE_BPS` to drop below 30 and is below the trading test's 20 bps guard; this run does not propose it. Rank 1 health factor was 1.00068469 at the earlier block 26651497 and is not rechecked here; these remain conditional estimates, not a vote or an executed trade.
+
+**Clear answer:** At block 26652269 the 0.01% weETH path first clears 30 bps at **$61.13956327280502767475864780** (50 bps at **$93.15371846333911309461811770**, 75 bps at **$269.67787607845920958254310290**), so `MAX_TRADE_USD` must rise above 50 to at least the exact 30 bps size; the $1,000 ceiling already covers these targets.
