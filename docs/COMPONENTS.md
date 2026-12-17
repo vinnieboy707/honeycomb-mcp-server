@@ -42,7 +42,7 @@ read `partial` as working.
 
 | ID | Component | Path | Owner cell | Verify | Status |
 | --- | --- | --- | --- | --- | --- |
-| C-009 | Relay routes | `relay-worker/src/index.js` | `CELL GATEWAY` | 12 endpoints: `GET /health`, `POST /note`, `/reply`, `/alert`, `/heartbeat`, `GET /notes`, `/latest`, `/stats`, `GET /`, `POST /ai`, `/embed`, `GET /ai/models` | `partial` — no live call this session |
+| C-009 | Relay routes | `relay-worker/src/index.js` | `CELL GATEWAY` | 16 endpoints: `GET /health`, `POST /note`, `POST /reply`, `POST /alert`, `POST /heartbeat`, `GET /notes`, `GET /latest`, `GET /stats`, `POST /report`, `GET /candles`, `POST /ai`, `POST /embed`, `GET /ai/models`, `GET /`, `GET /keeper`, `POST /keeper`. `GET /keeper` and `POST /keeper` use the `KEEPER_TOKEN` secret. Accepted POST event kinds: `liquidation_found`, `optimal_range`, `liquidation_sent`, `send_refused`, `revert`, `gas_problem`, `balance_problem`, `health_read_failed`, `health_warning`, `keeper_down`, `keeper_restart`. `health_warning` pushes at high phone priority. | `partial` — no live call this session |
 | C-010 | KV binding `RELAY` | `relay-worker/wrangler.toml` | `CELL GATEWAY` | One write, one read back | `partial` |
 | C-011 | AI binding | `relay-worker/wrangler.toml` | `CELL GATEWAY` | `POST /ai` returns a model answer | `partial` |
 | C-012 | Cron `*/5 * * * *` | `relay-worker/wrangler.toml` | `CELL MAINT` | Watchdog row exists for the last five minutes | `partial` |
