@@ -732,3 +732,33 @@ the same reason.
 it: the database refuses any `kind = 'signing'` row for a non-executor, and the client refuses a
 `WALLET_` name before it calls. And no value ever appears in a log, a chat or a commit. The audit
 table holds the name, the cell, the decision and the trace. Never the value.
+
+## 16. Vote record — P-0001: raise `MAX_TRADE_USD` from 50 to 100
+
+- Vote status: **pending**. This is a template entry ready for a vote. It is not passed. No code, constant, contract or test is changed.
+- Proposal id: **P-0001** (first proposal in order; no earlier P- id exists in this repo).
+- Kind: `rule` (a change to a frozen cap).
+- Title: Raise `MAX_TRADE_USD` from 50 to 100.
+- Change: `MAX_TRADE_USD` goes from **50** USD to **100** USD. Target files: `relay-worker/src/intent-gate.js` line 8 and the frozen `trading.caps` row in `relay-worker/contract.json` line 76. `MIN_EDGE_BPS` stays 30. `MAX_TRADE_USD_CEILING` stays 1000.
+- Change hash: **to be set before the first vote**. It must be the SHA-256 of the exact cap-change patch, as `docs/COUNCIL.md` §7.3 requires. This docs-only draft does not make that patch.
+- Opened by: `CELL COUNCIL`, at Chenzo's instruction. The open time is recorded when Chenzo opens the proposal and the change hash is set.
+- Voting window: opens **2026-12-18T00:00:00Z**, closes **2026-12-25T00:00:00Z** UTC. This is 7 days.
+- Decision expiry: at **2026-12-25T00:00:00Z** the proposal expires if it has not passed. The cap then stays at 50. A passed change does not expire by itself. It stays until a later vote passes or the rollback line below is applied. Any trade quote that relies on a passed trade vote must still be taken inside the 15-minute `VOTE_WINDOW_MS` (900000 ms).
+- Required majority: **75% of the 13 eligible voting cells vote yes, and no veto is standing.** With 13 voters, at least **10 yes votes** are needed (`ceil(0.75 × 13) = 10`). A no, an abstain or no vote all count the same: not a yes. The voter count is frozen at open. One vote per cell.
+- Who votes (13 cells): `CELL GATEWAY`, `CELL VAULT`, `CELL REGISTRY`, `CELL MATH`, `CELL SIGIL`, `CELL TERMINAL`, `CELL MANIFEST`, `CELL DEPLOY`, `CELL MAINT`, `CELL AUDIT`, `CELL COMPLIANCE`, `CELL CHAOS`, `CELL BASE-EXEC`. Chenzo holds one vote and an absolute veto. `CELL AUDIT`, `CELL COMPLIANCE` and `CELL MAINT` can also veto today; `CELL COUNCIL` can veto from the day it is operational. A veto blocks the change and a larger yes count does not override it. Declared and parked cells do not vote.
+- Reason: Fresh read-only measurement on Ethereum mainnet (chain id 1) at block **26653308** (hash `0xf5b6c2ce8c55c9692c55c3a03403a9e4fe5e7090356ed4ca85fed537167f2ef3`, timestamp 2026-12-17T23:19:59Z; read window 2026-12-17T23:20:02.184Z to 23:20:03.895Z UTC). The pool is Uniswap V3 weETH/WETH 0.01% `0x202A6012894Ae5c288eA824cbc8A9bfb26A49b93` in the Aave liquidation path. At $50 the net is **$0.266262737499993380** (53.252547499998676794 bps) and clears 30 bps. At $100 the net is **$0.707239490225514950** (70.723949022551495997 bps) and clears 30 bps. The $100 size gives **$0.440976752725521570** more net USD and **17.471401522552819202 bps** higher net edge than $50 at that block. The result is n=1 at one block. Source: `docs/ROUTE-MEASURE-2026-12-17.md` section "Why the weETH/WETH result and the Base scan differ — fresh check at block 26653308 (23:20 UTC)", committed at `238c4008781895a4fb0db8da3a948f2672f46f1f`; block source https://etherscan.io/block/26653308; proposal package `docs/PROPOSAL-MAX-TRADE-USD-2026-12-17.md`.
+- Rollback line: restore `export const MAX_TRADE_USD = 50;` in `relay-worker/src/intent-gate.js` and `{ "id": "MAX_TRADE_USD", "value": 50 },` in `relay-worker/contract.json`, and revert the matching doc and test lines in the same commit; equivalently `git revert <cap-change-commit>`. `MIN_EDGE_BPS` 30 and `MAX_TRADE_USD_CEILING` 1000 do not change in the rollback.
+
+### How a voter records yes or no
+
+When the vote gate is live, the voter adds one row to `council_votes` with `proposal_id` P-0001 (or the numeric id), `voter_cell`, `vote` = `yes` or `no` (or `veto`), a plain `reason`, `evidence_log_id`, `at`, `prev_hash`, and `row_hash`. A vote with no `evidence_log_id` is refused. One cell gets one vote, and a second insert fails. A vote never changes; a mistake is fixed by a new proposal. Until the tables and tally are built (`docs/QUEUE.md` Q-012 is `queued`), write the same fields in one row of the Vote rows table below. No cap change is made until the 75% rule passes with no veto.
+
+| voter_cell | vote | reason | evidence_log_id | at | prev_hash | row_hash |
+| --- | --- | --- | --- | --- | --- | --- |
+| | | | | | | |
+
+### Where the outcome is written
+
+`CELL COUNCIL` recomputes the result from the vote rows. It writes the state, the yes/no/veto counts, the missing count, and the close time in the Outcome block below and in `council_proposals.state`. The state is one of `pending`, `passed`, `rejected`, `vetoed`, or `expired`; it is never stored as a boolean. When the vote gate is live, the daily head hash is sent to Supabase `agent_events` with `agent = 'council'`. The result is pending today.
+
+**Outcome (written by `CELL COUNCIL`):** state = `pending`; yes = 0; no = 0; veto = 0; missing = 13; closed_at = not closed; head hash = not set.
