@@ -5,16 +5,22 @@ description: Add or fix a check in the relay test folder with the fake KV, the f
 
 # Test harness
 
-Five files, no dependency, no network, no account. A check is the only proof a reviewer
-accepts (see `skills/rules-and-claims/SKILL.md`).
+No dependency, no network, no account. A check is the only proof a reviewer accepts
+(see `skills/rules-and-claims/SKILL.md`).
 
 | File | Reads | Answers |
 | --- | --- | --- |
-| `test/fake-kv.test.mjs` | `src/index.js` | does the Worker behave? |
-| `test/regression.test.mjs` | `contract.json`, the code, `wrangler.toml`, `README.md` | did a frozen fact drift? |
-| `test/components.test.mjs` | `COMPONENTS.md` | does every part name its failure? |
-| `test/trading.test.mjs` | `TRADING.md`, the contract, the code | is the money line intact? |
-| `test/relay-agent.test.mjs` | the relay-agent function, `src/index.js` | does the project loop write the right row, and never block? |
+| `test/fake-kv.test.mjs` | `src/core.js` through `src/index.js` | does the Worker behave? |
+| `test/keeper.test.mjs` | `src/index.js` | do keeper auth, HMAC, dedupe, retry, history, replay, and pause hold? |
+| `test/relay-agent.test.mjs` | `supabase/functions/relay-agent/index.ts`, `src/index.js`, a fake `loop_event_write` door | does the edge function hold its token and allowlist, and does the project loop write the right row and never block? |
+| `test/regression.test.mjs` | `contract.json`, `src/index.js`, `src/core.js`, `wrangler.toml`, `README.md` | did a frozen fact drift? |
+| `test/components.test.mjs` | `COMPONENTS.md` and `docs/COMPONENTS.md` | does every part name its failure and every route appear? |
+| `test/trading.test.mjs` | `TRADING.md`, the contract, both Worker source files | is the money line intact? |
+| `test/docs.test.mjs` | README, live-vs-main, PROOFS, MAINNET, COMPONENTS, gate.sh, `wrangler.toml`, both Worker source files | does every route, cron, KV key, config value, read time, deploy command, and proof commit match the code, does the gate run every test file, and does any catch or array fallback hide a failure? |
+| `test/quoter-preflight.test.mjs` | `scripts/quoter-preflight.mjs` and `contract.json` | does the read-only quote decision pass and refuse correctly? |
+| `test/intent-gate.test.mjs` | `src/intent-gate.js`, `contract.json`, `TRADING.md`, `honeycomb/council.py` | does the pure trade-intent gate pass and refuse every rule? |
+| `test/intent-preflight.test.mjs` | `../scripts/intent-preflight.mjs`, the fixtures, and a GET-only fake Supabase | does the read-only preflight pass, refuse each rule, and fail closed? |
+| `test/main-vp-release.test.mjs` | `../scripts/main-vp-release.mjs`, its fixtures, and the real preflight path | does the main VP release loader pass one record and refuse each release case? |
 
 ## How the fake world is built
 
@@ -56,6 +62,9 @@ check('a rerun of one hour writes no second row', countKeys() === before, 'keys 
 - Never weaken an assertion to make a deploy pass. Fix the cause.
 - A new frozen fact goes into `contract.json` and a new row into `COMPONENTS.md` in the
   same commit, or the other two files fail.
-- The gate runs six checks in this order: behaviour, contract, components, trading,
-  skills, project loop. See `skills/ship-it/SKILL.md`.
+- A new route, cron, KV key, or config value also goes into `README.md`,
+  `docs/RELAY-LIVE-VS-MAIN.md`, and `docs/COMPONENTS.md`, or `test/docs.test.mjs` fails.
+- The gate runs twelve checks in this order after the syntax pass: behaviour, keeper,
+  relay-agent, contract, components, trading, docs, quoter preflight, intent gate,
+  skills, intent preflight, main VP release loader. See `skills/ship-it/SKILL.md`.
 - Run one file while you work: `node test/fake-kv.test.mjs`. Read the exit code.

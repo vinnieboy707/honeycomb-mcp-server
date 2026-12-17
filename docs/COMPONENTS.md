@@ -15,10 +15,11 @@ is left out on purpose. If a row is missing, the sweep in S-04 is not done.
 | `partial` | The artifact exists, but no outside check was made, or one surface is missing. |
 | `absent` | It does not exist, and a session owns it. |
 
-**Read this first.** Every `partial` below means one thing: the file exists on
-`main`, and this session did not call it from outside. I did not test the
-worker, the edge function, the HTTP server or the container from here. Do not
-read `partial` as working.
+**Read this first.** A `complete` row has a dated outside check. A `partial` row
+exists in the tree, but the stated live check was not done. On 2026-12-17T06:45:22Z
+plain HTTP probes with no token reached the live Worker. They found 16 of 19 built
+route method pairs answer and three return 404. See `docs/RELAY-LIVE-VS-MAIN.md`.
+Do not read `partial` as working live.
 
 ## Surface 1 — SQL schema
 
@@ -42,18 +43,18 @@ read `partial` as working.
 
 | ID | Component | Path | Owner cell | Verify | Status |
 | --- | --- | --- | --- | --- | --- |
-| C-009 | Relay routes | `relay-worker/src/index.js` | `CELL GATEWAY` | 12 endpoints: `GET /health`, `POST /note`, `/reply`, `/alert`, `/heartbeat`, `GET /notes`, `/latest`, `/stats`, `GET /`, `POST /ai`, `/embed`, `GET /ai/models` | `partial` — no live call this session |
-| C-010 | KV binding `RELAY` | `relay-worker/wrangler.toml` | `CELL GATEWAY` | One write, one read back | `partial` |
-| C-011 | AI binding | `relay-worker/wrangler.toml` | `CELL GATEWAY` | `POST /ai` returns a model answer | `partial` |
-| C-012 | Cron `*/5 * * * *` | `relay-worker/wrangler.toml` | `CELL MAINT` | Watchdog row exists for the last five minutes | `partial` |
-| C-013 | Cron `17 15 * * *` | `relay-worker/wrangler.toml` | `CELL MAINT` | Day record exists for today | `partial` |
+| C-009 | Relay routes | `relay-worker/src/index.js` and `relay-worker/src/core.js` | `CELL GATEWAY` | 19 method and path pairs from the code: `GET /health`, `GET /`, `POST /note`, `POST /reply`, `POST /alert`, `POST /heartbeat`, `GET /notes`, `GET /latest`, `GET /stats`, `POST /report`, `GET /candles`, `GET /ai/models`, `POST /ai`, `POST /embed`, `GET /keeper`, `POST /keeper`, `GET /keeper/history`, `POST /keeper/replay`, `POST /keeper/pause`. `/health` needs no token; core writes need the `RELAY_TOKEN` Bearer header; core reads accept that header or `?token=`; the five keeper pairs use `KEEPER_TOKEN`. `POST /keeper` accepts optional `X-Keeper-Signature: sha256=<hex>` HMAC-SHA256 over the raw body with `KEEPER_HMAC_SECRET`, dedupes for 24 hours, limits to 60 events per hour, returns 503 on a store or push failure, retries a failed phone push on the 5 minute cron at about 1, 5, 30 and 120 minutes, and keeps the newest 100 deliveries. `GET /keeper/history` returns that list. `POST /keeper/replay` re-sends a stored delivery by key or history id, adds a history row with `replayed:true`, and returns 404 for a missing key. `POST /keeper/pause` stores a pause flag, holds new events with status `held`, and pushes held events in arrival order on resume with status `resumed`. Accepted POST event kinds: `liquidation_found`, `optimal_range`, `liquidation_sent`, `send_refused`, `revert`, `gas_problem`, `balance_problem`, `health_read_failed`, `health_warning`, `keeper_down`, `keeper_restart`. High phone priority with tag `rotating_light`: `optimal_range`, `liquidation_sent`, `send_refused`, `revert`, `gas_problem`, `balance_problem`, `health_read_failed`, `health_warning`, `keeper_down`. Default priority and tag `information_source`: `liquidation_found`, `keeper_restart`. Every damaged or failed KV read and write is logged and named in the answer; a damaged keeper store value answers 503; a list answer with no keys array or stopped at the 200 page cap answers 500; the docs check rejects silent catches, array fallbacks, and missing error markers. | `partial` — plain probes at 2026-12-17T06:45:22Z found 16 of 19 pairs live; `GET /keeper/history`, `POST /keeper/replay`, and `POST /keeper/pause` return 404. See `docs/RELAY-LIVE-VS-MAIN.md`. |
+| C-010 | KV binding `RELAY` | `relay-worker/wrangler.toml` | `CELL GATEWAY` | One write, one read back on the live Worker | `partial` — live KV write not checked (token required); key map in relay-worker/README.md |
+| C-011 | AI binding | `relay-worker/wrangler.toml` | `CELL GATEWAY` | `POST /ai` returns a model answer on the live Worker | `partial` — live call not checked (token required) |
+| C-012 | Cron `*/5 * * * *` | `relay-worker/wrangler.toml` | `CELL MAINT` | Watchdog and keeper pending retry on the 5 minute tick; alert row or log line exists | `partial` — live behavior not checked (token required) |
+| C-013 | Cron `17 15 * * *` | `relay-worker/wrangler.toml` | `CELL MAINT` | Day record exists for today | `partial` — live behavior not checked (token required) |
 
 ## Surface 4 — HTTP API (honeycomb)
 
 | ID | Component | Path | Owner cell | Verify | Status |
 | --- | --- | --- | --- | --- | --- |
 | C-014 | The nine routes | `honeycomb/httpd.py` | `CELL GATEWAY` | `/`, `/ui`, `/index.html`, `/health`, `/manifest`, `/sse`, `/mcp`, `/chat`, `/messages` each answer | `partial` — no live call this session |
-| C-015 | MCP tools | `honeycomb/mcp.py` | `CELL GATEWAY` | 20 tools listed, every one called in `tests/test_mcp_tools.py`, every input checked | `partial` |
+| C-015 | MCP tools | `honeycomb/mcp.py` | `CELL GATEWAY` | 23 tools listed, every one called in `tests/test_mcp_tools.py`, every input checked | `partial` |
 | C-016 | Chat intents | `honeycomb/router.py` | `CELL GATEWAY` | 16 intents; anything else returns 422 | `partial` |
 | C-017 | Rate limit | `honeycomb/ratelimit.py` | `CELL GATEWAY` | A flood is refused | `partial` |
 | C-018 | UI | `honeycomb/ui.py` | `CELL GATEWAY` | Page loads and one tool call works | `partial` |
@@ -71,14 +72,14 @@ read `partial` as working.
 | ID | Component | Path | Owner cell | Verify | Status |
 | --- | --- | --- | --- | --- | --- |
 | C-022 | Inbound webhook receiver | none | `CELL VP` | A signed POST lands as one log row | `absent` — S-01 |
-| C-023 | Alert to the phone | `POST /alert`, ntfy topic | `CELL VP` | One alert arrives | `partial` |
+| C-023 | Alert to the phone | `POST /alert`, ntfy topic | `CELL VP` | One alert arrives on the phone with `NTFY_TOPIC` set | `partial` — live route answers 401 with no token; live push not proved |
 | C-024 | GitHub event hook | none | `CELL GITHUB` | A push event is recorded | `absent` — S-03 |
 
 ## Surface 7 — CI and GitHub
 
 | ID | Component | Path | Owner cell | Verify | Status |
 | --- | --- | --- | --- | --- | --- |
-| C-025 | Relay checks | `.github/workflows/relay.yml` | `CELL GITHUB` | One run on a real push, conclusion on record | `partial` — no run checked this session |
+| C-025 | Relay checks | `.github/workflows/relay.yml` | `CELL GITHUB` | One run on a real push, conclusion on record; gate has twelve checks, and the workflow runs the same twelve checks | `partial` — no run checked in this pass |
 | C-026 | Python checks | `.github/workflows/verify.yml` | `CELL GITHUB` | One run, and it fails on a broken test | `absent` — added in S-05 |
 | C-027 | Deploy workflow | none | `CELL DEPLOY` | A tagged release deploys and is checked | `absent` — S-13 |
 | C-028 | Branch protection | repo settings | `CELL GITHUB` | A direct push without CI is refused | `absent` — S-03 |
@@ -120,9 +121,10 @@ read `partial` as working.
 | C-044 | Honeycomb tests | `tests/test_honeycomb.py` | `CELL MAINT` | The suite runs | `partial` — not run this session |
 | C-045 | Secret tests | `tests/test_secrets.py` | `CELL CORE-SECRETS` | 21 tests pass | `complete` 2026-12-12 |
 | C-046 | Log tests | `tests/test_cell_log.py` | `CELL LOGS` | 35 tests pass | `complete` 2026-12-12 |
-| C-047 | Relay tests | `relay-worker/test/*.mjs` | `CELL GATEWAY` | 4 test files plus `skills/check.mjs` pass on node | `partial` |
+| C-047 | Relay tests | `relay-worker/test/*.mjs` | `CELL GATEWAY` | `sh relay-worker/scripts/gate.sh` runs twelve checks, including the quoter preflight, intent gate, intent preflight, and main VP release loader tests; see `docs/PROOFS.md` for the counts and read time | `complete` 2026-12-17 |
 | C-048 | Queue check | `scripts/check_queue.py` | `CELL MAINT` | Fails on four broken copies | `complete` 2026-12-12 |
 | C-049 | Governance check | `scripts/check_governance.py` | `CELL COMPLIANCE` | Fails on a banned phrase and a missing gate | `complete` 2026-12-12 |
+| C-050 | Cron `7 * * * *` | `relay-worker/wrangler.toml` | `CELL MAINT` | Hourly candle row exists for the last full hour; live state not checked (token required) | `partial` — live behavior not checked (token required) |
 
 ## The deployment order, with timing
 

@@ -36,6 +36,19 @@ HONEYCOMB IS UP
 
 ---
 
+## Cloudflare relay
+
+The relay Worker lives in [`relay-worker/`](relay-worker/README.md). Its live address is
+`https://honeycomb-relay.chronos707.workers.dev`. It has its own gate, rules, cron
+schedule, KV key map, and deploy steps. The latest live route check and the one-line
+deploy command are in [`docs/RELAY-LIVE-VS-MAIN.md`](docs/RELAY-LIVE-VS-MAIN.md). The
+keeper webhook detail is in [`docs/WEBHOOKS-RELAY.md`](docs/WEBHOOKS-RELAY.md). The
+current tree is not deployed: plain probes at 2026-12-17T06:45:22Z found 16 of 19 built
+route method pairs live and three keeper routes returning 404. This docs pass did not
+deploy and did not use a token.
+
+---
+
 ## What this is
 
 Built from the two surviving canon documents — `HONEYCOMB-v22-mindstate.md` (v22.0.0-real-execution)
@@ -63,7 +76,7 @@ no third-party package to install: nothing can fail on a clean machine for a mis
 | Refusal | prompts with no implementation get `HTTP 422` + `NOT IMPLEMENTED…` and execute nothing | `mine bitcoin for me` → 422, `ok:false` |
 | Tool contract | every advertised tool answers, every argument is checked against its schema, a failure carries `isError: true` | `tests/test_mcp_tools.py` |
 | CORS | `Access-Control-Allow-Origin: *` on `/chat` and `/mcp` | header verified on both |
-| MCP | JSON-RPC 2.0 `initialize` / `tools/list` / `tools/call`, 20 tools | over `POST /mcp`, over stdio, and `GET /sse` emits `event: endpoint` |
+| MCP | JSON-RPC 2.0 `initialize` / `tools/list` / `tools/call`, 23 tools | over `POST /mcp`, over stdio, and `GET /sse` emits `event: endpoint` |
 | `/ui` | single page, prompt `vinny@gcloud-sovereign:~$`, results under `[pickle-rick-c137]` | identity strings verified in served HTML |
 | 21 cells | real registry rows in SQLite: name, title, status, notes, revision count; `register_honeycomb_cell` hot-swaps | 21 seeded, add → 22, remove → 21, hot-swap bumps `revisions` |
 | Vault | `vault_store.db` in WAL, timeout 10.0: chat history, key/value memory, ten-steps-ahead plan | `PRAGMA integrity_check` → `ok`, `journal_mode` → `wal` |
@@ -82,7 +95,7 @@ $ python3 -m unittest discover -s tests -v
 test_store_and_recall (test_honeycomb.TestVault.test_store_and_recall) ... ok
 test_wal_and_timeout (test_honeycomb.TestVault.test_wal_and_timeout) ... ok
 ----------------------------------------------------------------------
-Ran 299 tests in 9.1s
+Ran 309 tests in 9.5s
 
 OK
 ```
@@ -92,7 +105,7 @@ vault store/recall + WAL + plans (4), cell registry add/remove + hot-swap (3), r
 fake clock (1), port failover on a real occupied socket (1) — plus geodesic math, the AST auditor,
 the 37-row manifest, the dRPC clients against a local stub server, the env-file loader (17), and
 end-to-end HTTP (`/health`, `/ui`, `/chat`, `/mcp`, `/messages` SSE round-trip, 429).
-`tests/test_mcp_tools.py` covers the tool contract: all 20 advertised tools are called, every
+`tests/test_mcp_tools.py` covers the tool contract: all 23 advertised tools are called, every
 declared type/enum/minimum is refused when broken, a refusal is not an empty result, and no tool
 prints a credential. A count written in this README or in `docs/COMPONENTS.md` is checked against
 the code, so a doc cannot promise a number the server does not have.
@@ -348,7 +361,7 @@ systemctl --user restart honeycomb.service
 honeycomb_mcp_server.py   entry point: CLI, banner, stdio + HTTP/SSE, signal handling
 pickle_rick_terminal.py   CELL XI REPL client
 honeycomb/
-  app.py        state wiring        mcp.py      MCP JSON-RPC + 20 tools
+  app.py        state wiring        mcp.py      MCP JSON-RPC + 23 tools
   httpd.py      /chat /mcp /sse     ui.py       single-page terminal
   router.py     intent → execution  vault.py    CELL XIII SQLite WAL vault
   cells.py      CELL OMEGA registry scanner.py  real directory scan

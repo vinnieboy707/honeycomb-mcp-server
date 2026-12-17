@@ -211,6 +211,23 @@ check('the agent_events path still writes as before', oldPath.status === 200 && 
 const unknown = await callAgent({ table: 'executions', rows: [{}] });
 check('a table outside the list is still 400', unknown.status === 400, String(unknown.status));
 
+// A8. token and auth checks on the legacy path
+const legacyRows = [{ agent: 'test', severity: 'info', source: 'relay-agent.test', message: 'hello' }];
+const callsBefore = door.calls.length;
+const noAuth = await agent(new Request(AGENT_URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ table: 'agent_events', rows: legacyRows }) }));
+check('no token is 401 and writes nothing', noAuth.status === 401 && door.calls.length === callsBefore, String(noAuth.status));
+const wrongScheme = await agent(new Request(AGENT_URL, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Basic ' + TOKEN }, body: JSON.stringify({ table: 'agent_events', rows: legacyRows }) }));
+check('non-bearer authorization is 401', wrongScheme.status === 401 && door.calls.length === callsBefore, String(wrongScheme.status));
+const wrongBearerLegacy = await callAgent({ table: 'agent_events', rows: legacyRows }, 'wrong-token');
+check('wrong bearer token is 401 and writes nothing', wrongBearerLegacy.status === 401 && door.calls.length === callsBefore, String(wrongBearerLegacy.status));
+denoEnv.RELAY_TOKEN = '';
+const unsetToken = await callAgent({ table: 'agent_events', rows: legacyRows }, TOKEN);
+denoEnv.RELAY_TOKEN = TOKEN;
+check('unset RELAY_TOKEN refuses with 503', unsetToken.status === 503 && door.calls.length === callsBefore, String(unsetToken.status));
+const rightLegacy = await callAgent({ table: 'agent_events', rows: legacyRows }, TOKEN);
+check('right bearer token is 200 and writes once', rightLegacy.status === 200 && rightLegacy.body.ok === true && door.calls.length === callsBefore + 1, rightLegacy.text);
+check('the write goes to public.agent_events', /\/rest\/v1\/agent_events$/.test(door.calls[door.calls.length - 1]?.path || ''), String(door.calls[door.calls.length - 1]?.path || ''));
+
 /* ------------------------------------------------- Part B: the Worker */
 
 class FakeKV {

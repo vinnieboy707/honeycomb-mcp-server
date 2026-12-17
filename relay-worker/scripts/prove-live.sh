@@ -1,13 +1,12 @@
 #!/bin/sh
-# Prove the live Worker, in two steps that a dry run cannot fake.
+# Prove the live Worker has the current keeper history route.
+# No token is needed and none is stored. Read only.
 #
 #   sh scripts/prove-live.sh
 #
 # Step 1: /health must answer 200 {"ok":true}. The Worker is up.
-# Step 2: /candles with no token must answer 401. Only the new code has that route.
-#         A 404 means the old code is still live, so the deploy did not land.
-#
-# No token is needed and none is stored. Read only.
+# Step 2: /keeper/history with no token must answer 401. The route was added
+#         after the earlier live build. A 404 means the old code is still live.
 
 set -eu
 
@@ -20,16 +19,16 @@ if [ "$health" != "200" ]; then
 fi
 printf 'ok   health: HTTP 200\n'
 
-candles=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/candles")
-if [ "$candles" = "401" ]; then
-  printf 'ok   candles: HTTP 401, the new route is live\n'
-elif [ "$candles" = "404" ]; then
-  printf 'FAIL candles: HTTP 404, the live Worker has no /candles route\n'
-  printf '     FIX  deploy the new code: npx wrangler deploy\n'
+history=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/keeper/history")
+if [ "$history" = "401" ]; then
+  printf 'ok   history: HTTP 401, the keeper history route is live\n'
+elif [ "$history" = "404" ]; then
+  printf 'FAIL history: HTTP 404, the live Worker has no /keeper/history route\n'
+  printf '     FIX  deploy the new code: CLOUDFLARE_API_TOKEN=<token> npx --yes wrangler@4 deploy --name honeycomb-relay\n'
   exit 2
 else
-  printf 'FAIL candles: expected 401, got HTTP %s\n' "$candles"
+  printf 'FAIL history: expected 401, got HTTP %s\n' "$history"
   exit 3
 fi
 
-printf '\nlive proof clear: the Worker answers and the new route is there.\n'
+printf '\nlive proof clear: the Worker answers and the keeper history route is there.\n'

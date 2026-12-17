@@ -12,6 +12,7 @@ import { readFile } from 'node:fs/promises';
 
 const TOKEN = 'test-token-not-real';
 const AI_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
+const RETIRED_AI_MODEL = '@cf/meta/llama-3.1-8b-instruct';
 const SCOUT_MODEL = '@cf/meta/llama-4-scout-17b-16e-instruct';
 const QWEN_MODEL = '@cf/qwen/qwen2.5-coder-32b-instruct';
 const EMBED_MODEL = '@cf/baai/bge-base-en-v1.5';
@@ -39,15 +40,26 @@ class FakeKV {
   constructor(pageSize = 3) {
     this.map = new Map();
     this.pageSize = pageSize;
+    this.failPut = false;
+    this.failPutKeys = [];
+    this.failPutError = 'kv put failed for test';
+    this.failGetKeys = [];
+    this.failGetError = 'kv get failed for test';
+    this.listOverride = null;
   }
   async put(key, value) {
+    if (this.failPut || this.failPutKeys.some((p) => String(key).startsWith(p))) {
+      throw new Error(this.failPutError);
+    }
     this.map.set(key, String(value));
   }
   async get(key) {
     if (this.throwOnGet) throw new Error('kv fell over with ' + this.map.size + ' keys');
+    if (this.failGetKeys.some((p) => String(key).startsWith(p))) throw new Error(this.failGetError);
     return this.map.has(key) ? this.map.get(key) : null;
   }
   async list(options = {}) {
+    if (this.listOverride !== null) return this.listOverride;
     const prefix = options.prefix || '';
     const names = [...this.map.keys()].filter((k) => k.startsWith(prefix)).sort();
     const start = options.cursor ? Number(options.cursor) : 0;
@@ -295,6 +307,13 @@ check(
 );
 const modelsNoToken = await call('/ai/models');
 check('GET /ai/models without a token is 401', modelsNoToken.status === 401, String(modelsNoToken.status));
+check(
+  'the default /ai model is not the retired llama-3.1-8b id',
+  ai.body.model !== RETIRED_AI_MODEL &&
+    models.body.default !== RETIRED_AI_MODEL &&
+    !modelIds.includes(RETIRED_AI_MODEL),
+  'default ' + ai.body.model + '; /ai/models default ' + models.body.default + '; list ' + JSON.stringify(modelIds)
+);
 
 /* ---------------------------------------------------------------- /embed */
 
@@ -470,10 +489,14 @@ globalThis.fetch = async function (url, init) {
     if (resendMode === 'own-only') {
       return new Response(JSON.stringify({ statusCode: 403, name: 'validation_error', message: 'You can only send testing emails to your own email address.' }), { status: 403, headers: { 'content-type': 'application/json' } });
     }
+    if (resendMode === 'badjson') {
+      return new Response('not json', { status: 403, headers: { 'content-type': 'application/json' } });
+    }
     return new Response(JSON.stringify({ id: 'mail-' + resendCalls.length }), { status: 200, headers: { 'content-type': 'application/json' } });
   }
   if (host === 'ntfy.sh') {
     ntfyCalls.push({ url: String(url), title: (init.headers && init.headers.title) || '', priority: (init.headers && init.headers.priority) || '', body: String(init.body || '') });
+    if (ntfyMode === 'throw') throw new Error('ntfy unreachable');
     if (ntfyMode === 'fail') return new Response('no', { status: 500 });
     return new Response('ok', { status: 200 });
   }
@@ -510,11 +533,13 @@ globalThis.fetch = async function (url, init) {
     const filter = body.params[0];
     if (String(filter.address).toLowerCase() === KEEPER_LOGS) {
       if (rpcMode === 'logs-fail') return fail('query timeout');
+      if (rpcMode === 'keeper-logs-not-list') return ok({ not: 'a list' });
       return ok([{ blockNumber: '0xfff' }, { blockNumber: '0xffe' }]);
     }
     const addr = String(filter.address).toLowerCase();
     if (addr === POOL_CBZEC.toLowerCase() || addr === POOL_CBHYPE.toLowerCase()) {
       if (rpcMode === 'pool-fail') return fail('pool query failed');
+      if (rpcMode === 'pool-logs-not-list') return ok({ not: 'a list' });
       const from = Number(BigInt(filter.fromBlock));
       const to = Number(BigInt(filter.toBlock));
       if (SWAP_BLOCK < from || SWAP_BLOCK > to) return ok([]);
@@ -522,12 +547,17 @@ globalThis.fetch = async function (url, init) {
       const zec = addr === POOL_CBZEC.toLowerCase();
       const [a, b] = zec ? [SQRT_ZEC_A, SQRT_ZEC_B] : [SQRT_HYPE_A, SQRT_HYPE_B];
       const [x, y] = zec ? [1000000000n, 2000000000n] : [750000000n, 750000000n];
-      return ok([
+      const logs = [
         { ...swapLog(0, -x, 0n, a, filter.address), address: filter.address },
         { ...swapLog(1, y, 0n, b, filter.address), address: filter.address },
-      ]);
+      ];
+      if (rpcMode === 'pool-malformed-log' && zec) {
+        logs.push({ blockNumber: '0x7d0', logIndex: '0x9', topics: [SWAP_TOPIC], data: '0x1234', address: filter.address });
+      }
+      return ok(logs);
     }
     if (addr !== AAVE_POOL.toLowerCase()) return fail('unknown address ' + filter.address);
+    if (rpcMode === 'liq-chunk-fail' && filter.fromBlock === '0xfa0') return fail('chunk timeout');
     if (filter.fromBlock !== '0x0') return ok([]);
     return ok([liqLog(OPERATOR), liqLog('0x00000000000000000000000000000000000000ff')]);
   }
@@ -538,11 +568,17 @@ globalThis.fetch = async function (url, init) {
     const token = TOKEN_META[to];
     if (sel === '0x0dfe1681' && meta) return ok('0x' + addrWord(meta.token0));
     if (sel === '0xd21220a7' && meta) return ok('0x' + addrWord(meta.token1));
-    if (sel === '0xddca3f43' && meta) return ok('0x' + meta.fee.toString(16).padStart(64, '0'));
+    if (sel === '0xddca3f43' && meta) {
+      if (rpcMode === 'fee-fail') return fail('fee call failed');
+      return ok('0x' + meta.fee.toString(16).padStart(64, '0'));
+    }
     if (sel === '0x313ce567' && token) return ok('0x' + token.decimals.toString(16).padStart(64, '0'));
     return fail('no code at ' + to + ' for ' + sel);
   }
-  if (body.method === 'eth_gasPrice') return ok('0x2faf080');
+  if (body.method === 'eth_gasPrice') {
+    if (rpcMode === 'gas-fail') return fail('gas oracle down');
+    return ok('0x2faf080');
+  }
   if (body.method === 'eth_getBalance') {
     const who = String(body.params[0]).toLowerCase();
     if (rpcMode === 'low-balance') return ok('0x1');
@@ -1096,6 +1132,425 @@ const emptyEnv = { RELAY: new FakeKV(3), RELAY_TOKEN: TOKEN, AI: fakeAI, RESEND_
 const noDay = await worker.fetch(new Request(origin + '/report', { method: 'POST', headers: auth }), emptyEnv);
 const noDayBody = await noDay.json();
 check('POST /report with no day record is 404 and names the 15:17 UTC run', noDay.status === 404 && noDayBody.error.includes('15:17 UTC'), JSON.stringify(noDayBody));
+
+/* ------------------------------------------- silent failures are loud */
+
+async function captureLogs(fn) {
+  const lines = [];
+  const real = console.log;
+  console.log = function (line) {
+    lines.push(String(line));
+  };
+  try {
+    const result = await fn();
+    return { result, lines };
+  } finally {
+    console.log = real;
+  }
+}
+
+function lastMsgIn(store) {
+  const names = [...store.map.keys()].filter((k) => k.startsWith('msg:')).sort();
+  return names.length ? JSON.parse(store.map.get(names[names.length - 1])) : null;
+}
+
+function candleCount(store) {
+  return [...store.map.keys()].filter((k) => k.startsWith('candle:')).length;
+}
+
+function makeCandleEnv(withPick) {
+  const store = new FakeKV(3);
+  if (withPick) store.map.set('pick:last', JSON.stringify(storedPick));
+  return { RELAY: store, RELAY_TOKEN: TOKEN, AI: fakeAI };
+}
+
+const runCronOn = (cron, targetEnv) =>
+  worker.scheduled({ cron }, targetEnv, { waitUntil: (p) => p });
+
+const badBodyCap = await captureLogs(() =>
+  call('/note', {
+    method: 'POST',
+    headers: { ...auth, 'content-type': 'application/json' },
+    body: 'not json',
+  })
+);
+check(
+  'a rejected request body is logged and still answers 400',
+  badBodyCap.result.status === 400 && badBodyCap.lines.some((l) => l.includes('request body rejected:')),
+  JSON.stringify(badBodyCap.lines)
+);
+
+kv.map.set('msg:9999999999999-ffffff', 'not json');
+const notesDmg = await captureLogs(() => call('/notes?since=0&token=' + TOKEN));
+const latestDmg = await captureLogs(() => call('/latest?token=' + TOKEN));
+kv.map.delete('msg:9999999999999-ffffff');
+check(
+  'a damaged message is logged and /notes reports the answer as partial',
+  notesDmg.result.status === 200 &&
+    notesDmg.result.body.partial === true &&
+    notesDmg.result.body.skipped === 1 &&
+    notesDmg.result.body.warnings.some((w) => w.includes('damaged message skipped') && w.includes('msg:9999999999999-ffffff')) &&
+    notesDmg.lines.some((l) => l.includes('damaged message skipped')),
+  JSON.stringify(notesDmg.result.body.warnings)
+);
+check(
+  'a damaged message is named in the /latest warnings',
+  latestDmg.result.status === 200 &&
+    latestDmg.result.body.partial === true &&
+    latestDmg.result.body.skipped === 1 &&
+    latestDmg.result.body.warnings.some((w) => w.includes('msg:9999999999999-ffffff')) &&
+    latestDmg.lines.some((l) => l.includes('damaged message skipped')),
+  JSON.stringify(latestDmg.result.body.warnings)
+);
+
+const badDayKey = 'day:2099-01-01';
+const badCandleKey = 'candle:2099-01-01T00:00:00Z:0x00000000000000000000000000000000000000aa';
+kv.map.set(badDayKey, 'not json');
+kv.map.set(badCandleKey, 'not json');
+const statsDmg = await captureLogs(() => call('/stats?days=1&token=' + TOKEN));
+const candlesDmg = await captureLogs(() => call('/candles?token=' + TOKEN));
+kv.map.delete(badDayKey);
+kv.map.delete(badCandleKey);
+check(
+  'a damaged day record is logged and /stats reports it as skipped',
+  statsDmg.result.status === 200 &&
+    statsDmg.result.body.partial === true &&
+    statsDmg.result.body.skipped === 1 &&
+    statsDmg.result.body.warnings.some((w) => w.includes('damaged day record skipped') && w.includes(badDayKey)) &&
+    statsDmg.lines.some((l) => l.includes('damaged day record skipped')),
+  JSON.stringify(statsDmg.result.body.warnings)
+);
+check(
+  'a damaged candle row is logged and /candles reports it as skipped',
+  candlesDmg.result.status === 200 &&
+    candlesDmg.result.body.partial === true &&
+    candlesDmg.result.body.skipped === 1 &&
+    candlesDmg.result.body.warnings.some((w) => w.includes('damaged candle row skipped') && w.includes(badCandleKey)) &&
+    candlesDmg.lines.some((l) => l.includes('damaged candle row skipped')),
+  JSON.stringify(candlesDmg.result.body.warnings)
+);
+
+const reportBadEnv = { RELAY: new FakeKV(3), RELAY_TOKEN: TOKEN, AI: fakeAI };
+reportBadEnv.RELAY.map.set(badDayKey, 'not json');
+const reportBad = await captureLogs(() =>
+  worker.fetch(new Request(origin + '/report', { method: 'POST', headers: auth }), reportBadEnv)
+);
+const reportBadBody = await reportBad.result.json();
+check(
+  'POST /report logs and answers 500 when the newest day record is damaged',
+  reportBad.result.status === 500 &&
+    reportBadBody.error.includes('newest day record is empty or damaged') &&
+    reportBad.lines.some((l) => l.includes('newest day record damaged: day:2099-01-01')),
+  JSON.stringify(reportBadBody)
+);
+
+kv.map.set('alert:bad-dedupe', 'not-a-number');
+const alertDmg = await captureLogs(() => post('/alert', { text: 'dedupe damage test', key: 'bad-dedupe' }));
+check(
+  'a damaged alert dedupe mark is logged and named in the alert answer',
+  alertDmg.result.status === 200 &&
+    alertDmg.result.body.ok === true &&
+    alertDmg.result.body.deduped === false &&
+    alertDmg.result.body.partial === true &&
+    alertDmg.result.body.warnings.some((w) => w.includes('alert dedupe record damaged') && w.includes('alert:bad-dedupe')) &&
+    alertDmg.lines.some((l) => l.includes('alert dedupe record damaged')),
+  JSON.stringify(alertDmg.result.body)
+);
+
+env.NTFY_TOPIC = 'test-topic-9f3';
+ntfyMode = 'fail';
+const pushHttp = await captureLogs(() => post('/alert', { text: 'push log fail', key: 'push-log-1' }));
+ntfyMode = 'throw';
+const pushThrow = await captureLogs(() => post('/alert', { text: 'push log throw', key: 'push-log-2' }));
+ntfyMode = 'ok';
+delete env.NTFY_TOPIC;
+check(
+  'a failed phone push is logged with its HTTP status',
+  pushHttp.result.status === 200 &&
+    pushHttp.result.body.pushed === 'http 500' &&
+    pushHttp.lines.some((l) => l.includes('phone push failed: HTTP 500')),
+  JSON.stringify(pushHttp.lines)
+);
+check(
+  'a phone push exception is logged and reported as error',
+  pushThrow.result.status === 200 &&
+    pushThrow.result.body.pushed === 'error' &&
+    pushThrow.lines.some((l) => l.includes('phone push failed: ntfy unreachable')),
+  JSON.stringify(pushThrow.lines)
+);
+
+env.RESEND_API_KEY = RESEND_KEY;
+env.REPORT_TO = REPORT_ADDR;
+resendMode = 'throw';
+const reportThrowAgain = await captureLogs(() => post('/report', {}));
+resendMode = 'badjson';
+const reportBadJson = await captureLogs(() => post('/report', {}));
+resendMode = 'ok';
+delete env.RESEND_API_KEY;
+delete env.REPORT_TO;
+check(
+  'a failed report send is logged with the reason and still answers 502',
+  reportThrowAgain.result.status === 502 &&
+    reportThrowAgain.result.body.sent === 'error' &&
+    reportThrowAgain.lines.some((l) => l.includes('report send failed:') && l.includes('network down')),
+  JSON.stringify(reportThrowAgain.lines)
+);
+check(
+  'a non-JSON Resend error body is named in the detail and the log',
+  reportBadJson.result.status === 502 &&
+    reportBadJson.result.body.sent === 'http 403' &&
+    String(reportBadJson.result.body.detail).includes('not JSON') &&
+    reportBadJson.lines.some((l) => l.includes('report send failed:')),
+  JSON.stringify(reportBadJson.result.body)
+);
+
+const capKV = new FakeKV(1);
+for (let i = 0; i < 201; i += 1) {
+  const ts = 1700000000000 + i;
+  const id = String(ts).padStart(13, '0') + '-abcdef';
+  capKV.map.set('msg:' + id, JSON.stringify({ id, from: 'chenzo', text: 'cap ' + i, ts, level: 'info', device: 'unknown' }));
+}
+const capEnv = { RELAY: capKV, RELAY_TOKEN: TOKEN, AI: fakeAI };
+const capRes = await captureLogs(() =>
+  worker.fetch(new Request(origin + '/notes?since=0&token=' + TOKEN), capEnv)
+);
+const capBody = await capRes.result.json();
+check(
+  'a KV list that hits the 200 page cap fails 500 and logs the incomplete read',
+  capRes.result.status === 500 &&
+    String(capBody.error).includes('KV list stopped at the 200 page cap') &&
+    capRes.lines.some((l) => l.includes('KV list stopped at the 200 page cap')),
+  JSON.stringify(capBody)
+);
+
+const badListKV = new FakeKV(3);
+badListKV.listOverride = {};
+const badListEnv = { RELAY: badListKV, RELAY_TOKEN: TOKEN, AI: fakeAI };
+const badListRes = await captureLogs(() =>
+  worker.fetch(new Request(origin + '/stats?days=1&token=' + TOKEN), badListEnv)
+);
+const badListBody = await badListRes.result.json();
+check(
+  'a KV list result with no keys array fails 500 and logs the reason',
+  badListRes.result.status === 500 &&
+    String(badListBody.error).includes('KV list returned no keys array') &&
+    badListRes.lines.some((l) => l.includes('KV list returned no keys array')),
+  JSON.stringify(badListBody)
+);
+
+const liqEnv = { RELAY: new FakeKV(3), RELAY_TOKEN: TOKEN, AI: fakeAI };
+rpcMode = 'liq-chunk-fail';
+const liqRun = await captureLogs(() => runCronOn('17 15 * * *', liqEnv));
+rpcMode = 'ok';
+const liqNote = lastMsgIn(liqEnv.RELAY);
+check(
+  'a failed liquidation chunk is logged and named in the note and day record',
+  liqNote.text.includes('scan incomplete: 1 chunks failed') &&
+    liqNote.text.includes('chunk timeout') &&
+    liqRun.lines.some((l) => l.includes('liquidation chunk failed: blocks 4000-4096:') && l.includes('chunk timeout')) &&
+    JSON.parse([...liqEnv.RELAY.map.entries()].find(([k]) => k.startsWith('day:'))[1]).chunksFailed === 1,
+  liqNote.text
+);
+
+const gasEnv = { RELAY: new FakeKV(3), RELAY_TOKEN: TOKEN, AI: fakeAI };
+rpcMode = 'gas-fail';
+const gasRun = await captureLogs(() => runCronOn('17 15 * * *', gasEnv));
+rpcMode = 'ok';
+const gasNote = lastMsgIn(gasEnv.RELAY);
+check(
+  'a failed gas price read is logged and named in the note, not silently zero',
+  gasNote.text.includes('gas unknown (gas price read failed:') &&
+    gasNote.text.includes('gas oracle down') &&
+    gasNote.text.includes('base-rpc.publicnode.com') &&
+    gasNote.text.includes('mainnet.base.org') &&
+    gasRun.lines.some((l) => l.includes('keeper gas price read failed:')) &&
+    gasRun.lines.filter((l) => l.includes('RPC host failed:')).length >= 2,
+  gasNote.text + ' / ' + JSON.stringify(gasRun.lines.filter((l) => l.includes('RPC host failed:')))
+);
+
+const logsListEnv = { RELAY: new FakeKV(3), RELAY_TOKEN: TOKEN, AI: fakeAI };
+rpcMode = 'keeper-logs-not-list';
+const logsListRun = await captureLogs(() => runCronOn('17 15 * * *', logsListEnv));
+rpcMode = 'ok';
+const logsListNote = lastMsgIn(logsListEnv.RELAY);
+check(
+  'a non-list keeper log answer fails the check and is logged',
+  logsListNote.text.includes('keeper check failed at eth_getLogs') &&
+    logsListNote.text.includes('no log list') &&
+    logsListRun.lines.some((l) => l.includes('keeper check failed:')),
+  logsListNote.text
+);
+
+const dayPutEnv = { RELAY: new FakeKV(3), RELAY_TOKEN: TOKEN, AI: fakeAI };
+dayPutEnv.RELAY.failPutKeys = ['day:'];
+const dayPutRun = await captureLogs(() => runCronOn('17 15 * * *', dayPutEnv));
+const dayPutNote = lastMsgIn(dayPutEnv.RELAY);
+check(
+  'a failed day record write is logged and named in the returned and saved note',
+  dayPutNote.text.includes('day record not saved: kv put failed for test') &&
+    String(dayPutRun.result).includes('day record not saved: kv put failed for test') &&
+    dayPutRun.lines.some((l) => l.includes('day record not saved: kv put failed for test')),
+  dayPutNote.text
+);
+
+const notePutEnv = { RELAY: new FakeKV(3), RELAY_TOKEN: TOKEN, AI: fakeAI };
+notePutEnv.RELAY.failPut = true;
+const notePutRun = await captureLogs(() => runCronOn('17 15 * * *', notePutEnv));
+check(
+  'failed day and note writes are both logged and named in the cron return',
+  String(notePutRun.result).includes('day record not saved: kv put failed for test') &&
+    String(notePutRun.result).includes('keeper note not saved: kv put failed for test') &&
+    notePutRun.lines.some((l) => l.includes('day record not saved:')) &&
+    notePutRun.lines.some((l) => l.includes('keeper note not saved:')),
+  String(notePutRun.result)
+);
+
+const beatEnv = { RELAY: new FakeKV(3), RELAY_TOKEN: TOKEN, AI: fakeAI };
+beatEnv.RELAY.map.set('beat:last', 'not json');
+const beatRun = await captureLogs(() => runCronOn('*/5 * * * *', beatEnv));
+const beatNote = lastMsgIn(beatEnv.RELAY);
+check(
+  'a damaged heartbeat is logged and named in the no-heartbeat alert',
+  beatNote.text.includes('stored heartbeat was damaged:') &&
+    beatRun.lines.some((l) => l.includes('heartbeat record damaged, treating as no heartbeat:')),
+  beatNote.text
+);
+
+rpcMode = 'ok';
+const metaDmgEnv = makeCandleEnv(true);
+metaDmgEnv.RELAY.map.set('poolmeta:' + POOL_CBZEC, 'not json');
+const metaDmgRun = await captureLogs(() => runCronOn('7 * * * *', metaDmgEnv));
+const metaDmgZec = [...metaDmgEnv.RELAY.map.entries()]
+  .filter(([k]) => k.startsWith('msg:'))
+  .map(([, v]) => JSON.parse(v))
+  .find((m) => typeof m.text === 'string' && m.text.startsWith('candle cbZEC/USDC'));
+check(
+  'a damaged poolmeta cache is logged and named in the candle note',
+  metaDmgZec &&
+    metaDmgZec.text.includes('pool meta damaged, reading again:') &&
+    metaDmgRun.lines.some((l) => l.includes('pool meta damaged, reading again:')),
+  metaDmgZec && metaDmgZec.text
+);
+
+const feeEnv = makeCandleEnv(true);
+rpcMode = 'fee-fail';
+const feeRun = await captureLogs(() => runCronOn('7 * * * *', feeEnv));
+rpcMode = 'ok';
+const feeZec = [...feeEnv.RELAY.map.entries()]
+  .filter(([k]) => k.startsWith('msg:'))
+  .map(([, v]) => JSON.parse(v))
+  .find((m) => typeof m.text === 'string' && m.text.startsWith('candle cbZEC/USDC'));
+check(
+  'a failed pool fee read is logged and named in the candle note',
+  feeZec &&
+    feeZec.text.includes('pool fee read failed:') &&
+    feeRun.lines.some((l) => l.includes('pool fee read failed:')),
+  feeZec && feeZec.text
+);
+
+const pickDmgEnv = makeCandleEnv(false);
+pickDmgEnv.RELAY.map.set('pick:last', 'not json');
+rpcMode = 'pick-fail';
+const pickDmgRun = await captureLogs(() => runCronOn('7 * * * *', pickDmgEnv));
+rpcMode = 'ok';
+check(
+  'a damaged stored pick is logged and its reason is named instead of plain no stored pick',
+  String(pickDmgRun.result).includes('no stored pick to reuse: pick:last read failed, no stored pick reused: damaged stored pick') &&
+    pickDmgRun.lines.some((l) => l.includes('pick:last read failed, no stored pick reused:')) &&
+    pickDmgRun.lines.some((l) => l.includes('candle pick lookup failed:')),
+  String(pickDmgRun.result) + ' / ' + JSON.stringify(pickDmgRun.lines)
+);
+
+const pickWriteEnv = makeCandleEnv(true);
+pickWriteEnv.RELAY.failPutKeys = ['pick:last'];
+rpcMode = 'ok';
+const pickWriteRun = await captureLogs(() => runCronOn('7 * * * *', pickWriteEnv));
+const pickWriteMsg = [...pickWriteEnv.RELAY.map.values()].some((v) =>
+  v.includes('pick:last write failed, candles continue: kv put failed for test')
+);
+check(
+  'a pick:last write failure is logged and reported while candles still write',
+  pickWriteRun.result.includes('pick:last write failed, candles continue:') &&
+    pickWriteRun.lines.some((l) => l.includes('pick:last write failed, candles continue:')) &&
+    pickWriteMsg &&
+    candleCount(pickWriteEnv.RELAY) === 2,
+  String(pickWriteRun.result) + ' candles=' + candleCount(pickWriteEnv.RELAY) + ' msg=' + pickWriteMsg
+);
+
+const partialEnv = makeCandleEnv(true);
+rpcMode = 'partial-pick';
+const partialSrcRun = await captureLogs(() => runCronOn('7 * * * *', partialEnv));
+rpcMode = 'ok';
+check(
+  'a failed GeckoTerminal candidate is logged and named in the pick warning',
+  partialSrcRun.result.includes('source_unavailable: cbHYPE:source_unavailable') &&
+    partialSrcRun.lines.some((l) => l.includes('GeckoTerminal pool lookup failed for cbHYPE')),
+  String(partialSrcRun.result)
+);
+
+const poolBadEnv = makeCandleEnv(true);
+rpcMode = 'pool-logs-not-list';
+const poolBadRun = await captureLogs(() => runCronOn('7 * * * *', poolBadEnv));
+rpcMode = 'ok';
+check(
+  'a non-list pool log answer writes rpc_failed, stores no candle and logs the reason',
+  String(poolBadRun.result).includes('rpc_failed: eth_getLogs returned no log list') &&
+    candleCount(poolBadEnv.RELAY) === 0 &&
+    poolBadRun.lines.some((l) => l.includes('candle cbZEC/USDC') && l.includes('rpc_failed:')),
+  String(poolBadRun.result)
+);
+
+const skipEnv = makeCandleEnv(true);
+rpcMode = 'pool-malformed-log';
+const skipRun = await captureLogs(() => runCronOn('7 * * * *', skipEnv));
+rpcMode = 'ok';
+const skipZec = [...skipEnv.RELAY.map.entries()]
+  .filter(([k]) => k.startsWith('msg:'))
+  .map(([, v]) => JSON.parse(v))
+  .find((m) => typeof m.text === 'string' && m.text.startsWith('candle cbZEC/USDC'));
+check(
+  'a malformed swap log is counted, logged and named in the candle note',
+  skipZec &&
+    skipZec.text.includes('skipped 1') &&
+    skipRun.lines.some((l) => l.includes('candle swaps skipped: 1 log(s)')),
+  skipZec && skipZec.text
+);
+
+const liveReadEnv = makeCandleEnv(true);
+liveReadEnv.RELAY.failGetKeys = ['pick:last'];
+rpcMode = 'ok';
+const liveReadRun = await captureLogs(() => runCronOn('7 * * * *', liveReadEnv));
+check(
+  'a pick:last read failure on a live pick is logged and named as a store warning',
+  String(liveReadRun.result).includes('store_warn: pick:last read failed') &&
+    liveReadRun.lines.some((l) => l.includes('pick:last read failed, no stored pick reused:')),
+  String(liveReadRun.result)
+);
+
+const realLogSink = console.log;
+const realErrorSink = console.error;
+let logSinkError = '';
+let healthAfterLogFault = null;
+console.log = function () {
+  throw new Error('log sink down');
+};
+console.error = function (line) {
+  logSinkError += String(line);
+};
+try {
+  const response = await worker.fetch(new Request(origin + '/health'), env);
+  healthAfterLogFault = await response.json();
+} finally {
+  console.log = realLogSink;
+  console.error = realErrorSink;
+}
+check(
+  'a log sink failure is logged to error and does not break the answer',
+  healthAfterLogFault &&
+    healthAfterLogFault.ok === true &&
+    logSinkError.includes('request log line failed:'),
+  JSON.stringify({ body: healthAfterLogFault, error: logSinkError })
+);
 
 console.log('');
 if (failures) {

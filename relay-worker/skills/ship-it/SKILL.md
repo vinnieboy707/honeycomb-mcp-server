@@ -13,15 +13,22 @@ A red check means no deploy (POLICY R7). The order is fixed.
 sh scripts/gate.sh
 ```
 
-It runs the six checks in order and stops on the first red. The same six by hand:
+It runs the syntax pass and twelve checks in order and stops on the first red. The
+twelve checks by hand:
 
 ```
 node test/fake-kv.test.mjs
+node test/keeper.test.mjs
+node test/relay-agent.test.mjs
 node test/regression.test.mjs
 node test/components.test.mjs
 node test/trading.test.mjs
+node test/docs.test.mjs
+node test/quoter-preflight.test.mjs
+node test/intent-gate.test.mjs
 node skills/check.mjs
-node test/relay-agent.test.mjs
+node test/intent-preflight.test.mjs
+node test/main-vp-release.test.mjs
 ```
 
 Read the exit code, not the last line. A failure prints WHY, FIX, ALT and DOC. Do not
@@ -39,12 +46,13 @@ Nothing is uploaded, so a dry run is safe without a token.
 ## 3. The deploy
 
 ```
-npx wrangler deploy
+npx --yes wrangler@4 deploy --name honeycomb-relay
 ```
 
-It needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the environment, never in
-a file and never in a command line that is logged. `RELAY_TOKEN` is already a Worker
-secret and a deploy keeps it.
+It needs `CLOUDFLARE_API_TOKEN` in the environment, never in a file and never in a
+command line that is logged. From the repo root, one line with a placeholder is in
+`docs/RELAY-LIVE-VS-MAIN.md`. Secrets are not in the repo; a deploy keeps the Worker
+secrets already set in Cloudflare.
 
 Then prove the live state, in two steps:
 
@@ -53,8 +61,8 @@ curl -s https://honeycomb-relay.chronos707.workers.dev/health
 ```
 
 `{"ok":true}` proves the Worker answers. It does **not** prove the new code is live.
-Prove the new code with a route only the new code has: `GET /candles` with no token must
-answer `401`, not `404`.
+Prove the new code with a route only the newer build has: `GET /keeper/history` with no
+token must answer `401`, not `404`.
 
 One command does both probes and names the failure:
 
@@ -62,7 +70,7 @@ One command does both probes and names the failure:
 sh scripts/prove-live.sh
 ```
 
-It exits 2 with `FAIL candles: HTTP 404` when the old code is still live.
+It exits 2 with `FAIL history: HTTP 404` when the old code is still live.
 
 ## 4. A cron change
 

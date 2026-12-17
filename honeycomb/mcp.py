@@ -22,6 +22,15 @@ from .drpc import (
     presence as drpc_presence,
 )
 from .geodesic import GeodesicError, geodesic_calculator
+from .memory import (
+    MemoryConflictError,
+    MemoryDuplicate,
+    MemorySearchError,
+    MemoryWriteError,
+    list_memory_conflicts,
+    search_memory,
+    write_memory,
+)
 from .scanner import ScanError, scan_directory
 from .updater import perform_system_update
 
@@ -226,6 +235,28 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "honeycomb_env",
         "description": "Which env file was loaded, its key names and its file mode, plus which dRPC credentials are present. Never returns a value.",
+        "inputSchema": _schema({}),
+    },
+    {
+        "name": "memory_write",
+        "description": "Write one fact and its source to Supabase public.memory_records. Refuses to write when the same fact already exists.",
+        "inputSchema": _schema({
+            "fact": {"type": "string", "description": "The fact text to remember"},
+            "source": {"type": "string", "description": "Where the fact came from"},
+        }, ["fact", "source"]),
+    },
+    {
+        "name": "memory_search",
+        "description": "Search Supabase public.memory_records through the memory_search RPC and return matching rows as plain text.",
+        "inputSchema": _schema({
+            "query": {"type": "string", "description": "Text to search for in memory topic or fact text"},
+            "limit": {"type": "integer", "minimum": 1,
+                      "description": "Maximum rows to return (default 10, RPC caps at 50)"},
+        }, ["query"]),
+    },
+    {
+        "name": "memory_conflicts",
+        "description": "List conflict rows in Supabase public.memory_records through the memory_conflicts RPC as plain text.",
         "inputSchema": _schema({}),
     },
 ]
@@ -434,10 +465,28 @@ class McpServer:
                     "present": drpc_presence(),
                     "note": "variable names and booleans only; no value is returned",
                 })
+            if name == "memory_write":
+                try:
+                    return self._text(write_memory(args["fact"], args["source"]))
+                except MemoryDuplicate as exc:
+                    return self._text({
+                        "error": str(exc),
+                        "error_type": "MemoryDuplicate",
+                        "written": False,
+                        "duplicate": True,
+                        "status": "duplicate",
+                        "result": "duplicate",
+                    }, True)
+            if name == "memory_search":
+                return self._text(search_memory(
+                    args["query"], int(args.get("limit", 10))))
+            if name == "memory_conflicts":
+                return self._text(list_memory_conflicts())
             raise McpError(-32602, "unknown tool: {}".format(name))
         except McpError:
             raise
         except KeyError as exc:
             return self._text({"error": "missing required argument: {}".format(exc)}, True)
-        except (ScanError, AuditError, GeodesicError, DrpcError, ValueError, OSError) as exc:
+        except (ScanError, AuditError, GeodesicError, DrpcError, MemoryWriteError,
+                MemorySearchError, MemoryConflictError, ValueError, OSError) as exc:
             return self._text({"error": str(exc), "error_type": type(exc).__name__}, True)

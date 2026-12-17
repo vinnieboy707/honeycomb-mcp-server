@@ -16,12 +16,16 @@ secret and the write path to Supabase.
 
 ## The rules
 
-R1. No route disappears. Each route in `contract.json` must stay in `src/index.js`
-and in `README.md`. (Framework I.2, X.10.1)
+R1. No route disappears. Each route in `contract.json` must stay in the Worker source
+(`src/index.js` and `src/core.js`) and in `README.md`. Every route in the Worker also
+has a line in `docs/RELAY-LIVE-VS-MAIN.md`, `relay-worker/COMPONENTS.md`, and
+`docs/COMPONENTS.md`; `test/docs.test.mjs` and `test/components.test.mjs` enforce the
+lists. (Framework I.2, X.10.1)
 
 R2. No constant drifts. The Aave Pool address, the `LiquidationCall` topic, the two
 keeper addresses, the AI model ids, the heartbeat key, the day key and the two time
-windows are frozen. (I.2, IV.4.1)
+windows are frozen. `test/regression.test.mjs` reads both Worker source files. (I.2,
+IV.4.1)
 
 R3. No key, no signing, no send. The Worker holds no private key, no Supabase key,
 and it never signs or sends a transaction. (III.3.1, IX.9.1)
@@ -30,18 +34,26 @@ R4. One secret, one place. `RELAY_TOKEN` is a Worker secret and a Supabase funct
 secret. It is never in a file, a log, a screenshot or this document. (II.2.3)
 
 R5. Every write is named. The edge function writes a short allowlist of columns only.
-A new column needs a line in `supabase/README.md` first. (III.3.1)
+The loop door writes through `loop_event_write` only, with project `relay`, mode `live`
+and the relay kinds forced. A new column needs a line in `supabase/README.md` first. (III.3.1)
 
 R6. A change is disclosed. A change to a frozen fact needs the reason in the commit
 message and a line in `README.md`. A silent change is a regression. (VIII.8.1)
 
-R7. The check runs before the deploy. All six must pass, and `sh scripts/gate.sh` runs
-them in one command: `node test/fake-kv.test.mjs`, `node test/regression.test.mjs`,
+R7. The check runs before the deploy. All twelve checks must pass, and
+`sh scripts/gate.sh` runs the syntax pass and all twelve in one command:
+`node test/fake-kv.test.mjs`, `node test/keeper.test.mjs`,
+`node test/relay-agent.test.mjs`, `node test/regression.test.mjs`,
 `node test/components.test.mjs`, `node test/trading.test.mjs`,
-`node skills/check.mjs` and `node test/relay-agent.test.mjs`. A deploy with a red check is not allowed. (V.5.1, VIII.8.2)
+`node test/docs.test.mjs`, `node test/quoter-preflight.test.mjs`,
+`node test/intent-gate.test.mjs`, `node skills/check.mjs`,
+`node test/intent-preflight.test.mjs`, and `node test/main-vp-release.test.mjs`. A
+deploy with a red check is not allowed. (V.5.1, VIII.8.2)
 
 R8. Documentation is part of the product. A route with no README line is an
-undocumented route. A word with two meanings gets a row in `GLOSSARY.md`. (X.10.1)
+undocumented route. A word with two meanings gets a row in `GLOSSARY.md`. Every
+route, cron, KV key, and config value is listed from the code and checked by
+`test/docs.test.mjs`. (X.10.1)
 
 R9. Money is not guessed. The ledger counts liquidations and debt assets. It prints
 no USD value, because a value needs token decimals and an oracle. The hourly candle
@@ -50,7 +62,8 @@ tokens report on chain. It is a pool ratio, not an oracle quote. (I.1.3, V.5.3)
 
 R10. The relay fails open for the mailbox and closed for the money. If Supabase is
 down, KV keeps working. If the token is wrong, nothing is written. A copy to the project
-loop never holds up or fails a request. (VII.7.3)
+loop never holds up or fails a request. A core failure returns JSON and logs a line; a
+keeper failure returns JSON and logs a line. (VII.7.3)
 
 R11. A claim has a check or a label. Every rule in this file has one name that works in
 `POLICY.md`, in `relay_policy_rules` and in the test output. Every other statement
@@ -61,24 +74,25 @@ small. (X.10.1, VIII.8.1)
 R12. Recording is not moving money. The relay reads, records and alerts. It holds no
 key, never signs and never sends. The plan for a trader, and the caps it must obey,
 live in `TRADING.md` and in the `trading` row of `contract.json`. The signer is not
-built. A part that holds a key is never in this folder. (III.3.1, X.10.1)
+built. A read-only preflight script exists with no key and no send path. A part that
+holds a key is never in this folder. (III.3.1, X.10.1)
 
 ## Where each rule is enforced
 
 | Rule | Enforced by | Fails when |
 | --- | --- | --- |
-| R1 | `test/regression.test.mjs`, checks `endpoint:*` and `docs:*` | a route or its README line is gone |
-| R2 | `test/regression.test.mjs`, checks `const:*` | a frozen string changed |
-| R3 | `test/regression.test.mjs`, checks `forbid:*` | unsafe text entered the code |
-| R4 | review, plus the `hideToken` scrub in `src/index.js` | a token could reach a log or an error body |
+| R1 | `test/regression.test.mjs`, `test/components.test.mjs`, `test/docs.test.mjs` | a route or a route line in the docs is gone |
+| R2 | `test/regression.test.mjs`, checks `const:*` over both source files | a frozen string changed |
+| R3 | `test/regression.test.mjs` and `test/trading.test.mjs`, checks `forbid:*` over both source files | unsafe text entered the Worker |
+| R4 | review, plus the token scrub in `src/core.js` and `src/index.js` | a token could reach a log or an error body |
 | R5 | `supabase/functions/relay-agent/index.ts` allowlist, and its loop door with project `relay`, mode `live` and the relay kinds forced; `test/relay-agent.test.mjs`, `test/regression.test.mjs` checks `loop:*` | a column outside the list is sent, or a loop row could name another project, mode or kind |
 | R6 | this file and the commit rule | a frozen fact changes with no reason |
-| R7 | `scripts/gate.sh`, the six checks, run before `npx wrangler deploy` | a check is red |
-| R8 | `test/regression.test.mjs`, check `docs:*` | the README lost a route |
-| R9 | review of `src/index.js`, plus the known-price check in `test/fake-kv.test.mjs` | a USD number is invented, or the candle price stops matching the square root it reads |
-| R10 | `src/index.js` (`env.AI` and RPC guards, the loop copy under `ctx.waitUntil`), review, `test/relay-agent.test.mjs` | a missing binding or RPC stops the mailbox, or a slow or failing loop copy changes an answer |
+| R7 | `scripts/gate.sh`, the syntax pass and twelve checks, run before the deploy | a check is red |
+| R8 | `test/regression.test.mjs`, check `docs:*`; `test/docs.test.mjs` | README lost a route, or a route, cron, key, config value, or deploy command is missing |
+| R9 | review of `src/core.js`, plus the known-price check in `test/fake-kv.test.mjs` | a USD number is invented, or the candle price stops matching the square root it reads |
+| R10 | `src/core.js` and `src/index.js` guards and logs, the loop copy under `ctx.waitUntil`, review, `test/relay-agent.test.mjs` | a missing binding or RPC stops the mailbox silently, or a slow or failing loop copy changes an answer |
 | R11 | `test/regression.test.mjs`, checks `rule:*` | a rule in this file has no row in `relay_policy_rules`, or a row has no rule here |
-| R12 | `test/trading.test.mjs` and `test/regression.test.mjs`, checks `trading:*` | a cap drifts, trading or signing text enters `src/index.js`, or the plan names a signer that does not exist |
+| R12 | `test/trading.test.mjs` and `test/regression.test.mjs`, checks `trading:*` | a cap drifts, trading or signing text enters the Worker, or the plan names a signer that does not exist |
 
 ## The disclosure format
 
@@ -116,9 +130,9 @@ reader is misled.
 | Gate | Requirement (framework X.10.1) | Here | Evidence |
 | --- | --- | --- | --- |
 | Security | External audit complete | NO | No audit. One reviewer only. |
-| Testing | Coverage thresholds achieved | PARTLY | Three checks pass. No coverage number is measured. |
+| Testing | Coverage thresholds achieved | PARTLY | Twelve relay checks pass. No coverage number is measured. |
 | Deployment | Rollback validated | NO | Deploy is manual and no rollback was tested. |
-| Observability | Monitoring operational | PARTLY | One JSON line per request. No dashboard, no uptime alert in this folder. |
+| Observability | Monitoring operational | PARTLY | One JSON line per core request. Keeper routes log delivery events. No dashboard, no uptime alert in this folder. |
 | Governance | Approvals documented | PARTLY | R1 to R12 are written. No approval record exists. |
 | Recovery | DR exercises completed | NO | No restore drill was run. |
 | Financial Controls | Treasury protections active | MET, Worker only | R3: the Worker holds no key and never signs or sends. |
@@ -134,13 +148,13 @@ row set first, not the framework.
 Say it plainly:
 
 - The Supabase rows are a record, not a gate. Nothing blocks a deploy on them.
-- The six checks run in GitHub Actions on every push to `relay-worker/` and once a
-  day at 15:20 UTC (`.github/workflows/relay.yml`). They report; they do not stop
-  anything. The Cloudflare deploy is a manual command on one laptop, so the gate is a
-  signal you must read, not a lock.
+- The twelve checks run in GitHub Actions on every push to `relay-worker/`, on pull
+  requests, and once a day at 15:20 UTC (`.github/workflows/relay.yml`). They report;
+  they do not stop anything. The Cloudflare deploy is a manual command on one laptop,
+  so the gate is a signal you must read, not a lock.
 - The Cloudflare deploy is manual. There is no canary and no staged rollout, because
-  the Worker is one file on the free plan.
+  the Worker is one bundle on the free plan.
 - "Synchronous 100 percent of the time" is not a thing a script can promise. What we
-  can promise: one frozen contract, two checks, one rule table, and a hash check of
-  each pushed file (`git hash-object` against the GitHub blob sha). Anything more is
-  a claim, not a control.
+  can promise: one frozen contract, twelve checks, one rule table, and a hash check of
+  each pushed file (`git hash-object` against the GitHub blob sha). Anything more is a
+  claim, not a control.

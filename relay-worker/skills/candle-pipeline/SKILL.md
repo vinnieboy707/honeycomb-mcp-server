@@ -21,8 +21,11 @@ not compute.
    `HUNTER_MIN_VOLUME`, GeckoTerminal deepest pool where the token is the base, and
    that pool must be the pair Dexscreener showed. At most `CANDLE_MAX_POOLS` pools,
    so one run stays under the 50 subrequest limit of the free plan.
-4. **The fallback.** A failed source reads `pick:last`. The row then holds
-   `pick: "reused"` and `pickStoredAt`, and its line ends `reused pick`.
+4. **The fallback.** A failed Dexscreener pick request reads `pick:last`. The row then
+   holds `pick: "reused"` and `pickStoredAt`, and its line ends `reused pick`.
+   A GeckoTerminal lookup that fails for one candidate is refused as
+   `source_unavailable`; the run continues with the other candidates. When no pick
+   passes, the run writes `candle pick <hour> none: <reasons>` and no row.
    A live pick with fewer pools than the stored pick does not replace it: the fuller
    pick stays, and the pool the live pick missed still gets its row from the stored
    pick. The series must not shrink and must not have a hole.
@@ -45,7 +48,9 @@ not compute.
 - No invented number. No USD value, no oracle quote, no fill for a quiet hour.
 - A quiet pool is not an error: `no swaps` and no row. A broken pool is a `warn`.
 - Every failure line names the pool, the hour and the reason. A line without a reason
-  is a bug.
+  is a bug. A damaged `poolmeta`, failed fee read, malformed swap log, non-list log
+  answer, or failed `pick:last` read/write logs its reason and appears in the candle
+  note (`warnings:`, `skipped N`, `store_failed`, `rpc_failed`).
 - The note is saved before any push. A failed push never loses a line.
 
 ## When you change this code

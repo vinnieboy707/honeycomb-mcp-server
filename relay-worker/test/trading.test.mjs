@@ -2,7 +2,7 @@
 //
 //   node test/trading.test.mjs
 //
-// It reads TRADING.md, contract.json (the `trading` row) and src/index.js.
+//   It reads TRADING.md, contract.json (the `trading` row), src/index.js and src/core.js.
 // It checks three things:
 //   1. the documents and the frozen row agree;
 //   2. the caps are numbers, and none of them is loose;
@@ -46,7 +46,15 @@ function need(condition, id, what, why, fix, alt, doc) {
 }
 
 const contract = JSON.parse(readFileSync(join(root, "contract.json"), "utf8"));
-const source = readFileSync(join(root, contract.source.file), "utf8");
+const indexSource = readFileSync(join(root, contract.source.file), "utf8");
+const coreSource = [
+  "src/core.js",
+  "src/core-base.js",
+  "src/core-keeper.js",
+  "src/core-candles.js",
+  "src/core-page.js",
+].map((file) => readFileSync(join(root, file), "utf8")).join("\n");
+const source = indexSource + "\n" + coreSource;
 
 const t = contract.trading;
 const docPath = t && t.doc ? t.doc : "TRADING.md";

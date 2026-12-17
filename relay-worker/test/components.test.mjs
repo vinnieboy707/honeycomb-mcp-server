@@ -79,6 +79,86 @@ for (const f of mustHave) {
   else bad("named:" + f, "COMPONENTS.md does not map " + f);
 }
 
+// Every route in the relay source must be named in docs/COMPONENTS.md.
+const docsText = readFileSync(join(root, "..", "docs", "COMPONENTS.md"), "utf8");
+const routes = new Set();
+
+const indexSource = readFileSync(join(root, "src", "index.js"), "utf8");
+for (const m of indexSource.matchAll(/if \(path === "([^"]+)"\) \{([\s\S]*?)\n    \}/g)) {
+  const routePath = m[1];
+  const methods = [...m[2].matchAll(/if \(req\.method === "([A-Z]+)"\)/g)].map((x) => x[1]);
+  for (const method of methods) routes.add(method + " " + routePath);
+}
+
+const coreSource = readFileSync(join(root, "src", "core.js"), "utf8");
+for (const m of coreSource.matchAll(/if \(path === "([^"]+)"(?: && req\.method === "([A-Z]+)")?\)/g)) {
+  routes.add((m[2] || "GET") + " " + m[1]);
+}
+
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+const missingRoutes = [...routes].filter((route) => {
+  const pattern = new RegExp("(^|[^A-Za-z0-9_/-])" + escapeRegExp(route) + "(?![A-Za-z0-9_/-])");
+  return !pattern.test(docsText);
+}).sort();
+
+if (routes.size > 0 && missingRoutes.length === 0) {
+  ok("routes:docs-COMPONENTS");
+} else {
+  bad("routes:docs-COMPONENTS", "missing from docs/COMPONENTS.md: " + (missingRoutes.join(", ") || "no routes found"));
+}
+
+// The proof table must have no duplicate commit proof row, and every commit
+// hash in each Source cell must be 40 lowercase hex characters.
+const proofsText = readFileSync(join(root, "..", "docs", "PROOFS.md"), "utf8");
+const proofRows = [];
+let inProofTable = false;
+for (const line of proofsText.split("\n")) {
+  const t = line.trim();
+  if (t === "| Proof | Result | Source | Read time |") {
+    inProofTable = true;
+    continue;
+  }
+  if (!inProofTable) continue;
+  if (!t.startsWith("|")) break;
+  if (t.startsWith("| ---") || t.startsWith("|---")) continue;
+  const cells = t.slice(1, t.length - 1).split("|").map((c) => c.trim());
+  if (cells.length !== 4) {
+    bad("proofs:commit-rows", "a PROOFS.md row has " + cells.length + " cells, want 4: " + t.slice(0, 60));
+    continue;
+  }
+  proofRows.push(cells);
+}
+
+const badProofHashes = [];
+const duplicateProofRows = [];
+const seenProofRows = new Set();
+for (const cells of proofRows) {
+  const proofName = cells[0];
+  const source = cells[2];
+  for (const m of source.matchAll(/`([0-9a-fA-F]{7,})`/g)) {
+    const hash = m[1];
+    if (!/^[0-9a-f]{40}$/.test(hash)) badProofHashes.push(hash + " in " + proofName);
+    else {
+      const key = proofName + "|" + hash;
+      if (seenProofRows.has(key)) duplicateProofRows.push(hash + " (" + proofName + ")");
+      seenProofRows.add(key);
+    }
+  }
+}
+
+if (proofRows.length > 0 && badProofHashes.length === 0 && duplicateProofRows.length === 0) {
+  ok("proofs:commit-rows");
+} else {
+  const why = [];
+  if (proofRows.length === 0) why.push("no proof rows found");
+  if (badProofHashes.length > 0) why.push("commit hash is not 40 lowercase hex: " + badProofHashes.join(", "));
+  if (duplicateProofRows.length > 0) why.push("duplicate commit proof row: " + duplicateProofRows.join(", "));
+  bad("proofs:commit-rows", why.join("; "));
+}
+
 console.log("");
 console.log(pass + " pass, " + fail + " fail");
 process.exit(fail === 0 ? 0 : 1);

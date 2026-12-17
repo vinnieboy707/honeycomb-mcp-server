@@ -1,0 +1,6 @@
+{
+  "proposalId": 42,
+  "issuedBy": "main-vp",
+  "expiresAt": 1797525600000,
+  "chain": "base",
+  "route": "cbBTC>cbZEC"
