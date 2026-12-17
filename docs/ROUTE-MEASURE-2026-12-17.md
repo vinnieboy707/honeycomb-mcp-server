@@ -450,3 +450,87 @@ This section keeps every earlier table unchanged. It is a read-only second check
 - Limits: n=1 per block. The fresh-block value moves with gas price and pool state; it is not a fixed threshold. No vote is proposed from this confirmation. Rank 1 health factor was not rechecked at block 26652797.
 
 **Clear answer:** PASS for the m16 break-even size at block 26652269: **$61.13956327280502767475864780** (QuoterV2 via drpc, 19:51:43.185Z) and **$61.13956327280502767475864780** (local V3 math + QuoterV2 cross-check via Cloudflare, 21:37:45.827Z) agree to the wei. The fresh block 26652797 value with fresh Cloudflare gas is **$41.61029538186762680493837805**; it differs because gas price fell from 0.204398410 to 0.138994703 gwei.
+
+## Fresh Base route scan — fee tiers and sizes $50–$1,000 (22:33–22:36 UTC)
+
+**No route clears the 30 bps floor at any size.** This read-only run scanned **26 routes** at sizes **$50, $100, $500 and $1,000** (104 path quotes) at one pinned Base block. Every size on every route is below +30 bps after swap cost and gas. The best route is **Base `cbBTC>USDC` 0.05%** at **$100**: net **$0.117791938232113014** (**11.779196841017973715 bps**). The other positive routes at $100 are `WETH>USDC` 0.01% (+$0.093071831075313066, 9.307183107531306628 bps), `WETH>USDC` 0.05% (+$0.028235137890033066, 2.823513789003306625 bps) and `cbBTC>WETH` 0.05% (+$0.017693342645533041, 1.769334717853320236 bps). All other routes lose money at $100. **No vote is proposed from this run.**
+
+- Block: **71782248**, chain id 8453 (Base), hash `0x3e891fa5531da1a3efc061b1ecf39d809011adafde366ee9b43ba8f7bb7e7fba`, timestamp **2026-12-17T22:33:45Z**, base fee 5,000,000 wei, read 2026-12-17T22:36:22.156Z via `https://base-rpc.publicnode.com` (fallback `https://mainnet.base.org`). Source: https://basescan.org/block/71782248.
+- Scope: read-only chain calls. No keys, no signatures, no sends, no money moved, no code or constant changed. **0 FAILED, 0 excluded.**
+- Gas: `eth_gasPrice` = **6,000,000 wei = 0.006 gwei**, read 2026-12-17T22:36:22.592Z. Base L1 fee: GasPriceOracle `0x420000000000000000000000000000000000000F`, `getL1Fee` on the 160-byte `0x01` placeholder = **1,319,507,305 wei = $0.000001944848206985**, read 2026-12-17T22:36:22.701Z. Source: https://basescan.org/address/0x420000000000000000000000000000000000000F.
+- Prices (Dexscreener token endpoints, top Base pair by liquidity at the read time): WETH **$1,473.92** (pair `0x6c561B446416E1A00E8E93E221854d6eA4171372`, read 22:36:22.332Z), USDC **$0.9999** (pair `0x0E635F8EeED4F7279d56692D552F034ECE136019`, read 22:36:22.374Z), cbBTC **$45,558.49** (pair `0x7AeA2E8A3843516afa07293a10Ac8E49906dabD1`, read 22:36:22.414Z), cbZEC **$673.90** (pair `0xE7030bE388b8E247aBe0C9fa876673e83fBcBD3C`, read 22:36:22.471Z). Source format: `https://api.dexscreener.com/latest/dex/tokens/<token address>`.
+- Quoter: Uniswap V3 QuoterV2 on Base `0x3d4e44Eb1374240CE5F1B871ab261CD16335B76a`, `quoteExactInput(bytes path, uint256 amountIn)` at block 71782248. Source: https://basescan.org/address/0x3d4e44Eb1374240CE5F1B871ab261CD16335B76a and https://developers.uniswap.org/docs/protocols/v3/deployments/v3-base-deployments (deployment page read 2026-12-17T16:07:33Z).
+- Pools: Uniswap V3 Factory `0x33128a8fC17869897dcE68Ed026d694621f6FDfD`, `getPool(tokenA, tokenB, fee)`, then pool `fee()`, `slot0()`, `liquidity()`, `token0()` and `token1()` at block 71782248. Pool reads: 2026-12-17T22:36:22.826Z to 22:36:23.440Z. Source: https://basescan.org/address/0x33128a8fC17869897dcE68Ed026d694621f6FDfD.
+- Method: each route was measured at the same pinned block. Size is the USD value of the input token at the same-block read price: `amountIn = floor(target USD × 10^decimalsIn / priceIn)`. Swap fee and price impact are inside the QuoterV2 output. `quoteOutUsd = quoted output × output price`; `gasUsd = gasEstimate × gasPrice × WETH price`; `l1Usd` is the L1 fee in USD; `netUsd = quoteOutUsd − inputUsd − gasUsd − l1Usd`; `edgeBps = netUsd / inputUsd × 10000`. **No 30 bps slippage reserve and no revert reserve are subtracted**; net is after swap cost and gas only, as requested. Values are truncated, not rounded.
+- Second quote method cross-check: every path quote was checked with QuoterV2 `quoteExactInputSingle` on each hop in sequence. The final output matched the path quote to **0 wei in all 104 quotes**. As an extra check, exact local V3 same-tick integer math from the same-block `slot0` and `liquidity` matched to **0 wei in all 6 quotes where no initialized tick was crossed**.
+
+### Pools found at block 71782248
+
+For cbBTC/USDC, cbBTC/WETH and WETH/USDC, all three requested tiers exist: 100 (0.01%), 500 (0.05%) and 3000 (0.30%). USDC/cbZEC has **no** 0.01%, 0.05% or 0.30% pool; only the prior 10000 (1.00%) pool exists.
+
+| Pair | Fee tier | Pool address | Tick | Liquidity | Slot0 read (UTC) |
+| --- | --- | --- | --- | --- | --- |
+| USDC/cbZEC | 10000 (1.00%) | `0x824ed9d2f9ca65636eba5a89d3bc3c9fe7cc3f9a` | -19134 | 158137463888 | 2026-12-17T22:36:23.440Z |
+| WETH/USDC | 100 (0.01%) | `0xb4cb800910b228ed3d0834cf79d697127bbb00e5` | -203352 | 39860698387575974 | 2026-12-17T22:36:23.389Z |
+| WETH/USDC | 500 (0.05%) | `0xd0b53d9277642d899df5c87a3966a349a798f224` | -203355 | 350103355757779648 | 2026-12-17T22:36:23.390Z |
+| WETH/USDC | 3000 (0.30%) | `0x6c561b446416e1a00e8e93e221854d6ea4171372` | -203364 | 12558177796713139084 | 2026-12-17T22:36:23.401Z |
+| cbBTC/USDC | 100 (0.01%) | `0xe9e25e35aa99a2a60155010802b81a25c45ba185` | -61204 | 3196139 | 2026-12-17T22:36:22.826Z |
+| cbBTC/USDC | 500 (0.05%) | `0xfbb6eed8e7aa03b138556eedaf5d271a5e1e43ef` | -61237 | 1083717994133 | 2026-12-17T22:36:22.827Z |
+| cbBTC/USDC | 3000 (0.30%) | `0xec558e484cc9f2210714e345298fdc53b253c27d` | -61237 | 335558033141 | 2026-12-17T22:36:22.828Z |
+| cbBTC/WETH | 100 (0.01%) | `0x4c1e404a013bf1917faf2dbf5e5cef3e9bafb5aa` | -264588 | 2224570461034 | 2026-12-17T22:36:22.829Z |
+| cbBTC/WETH | 500 (0.05%) | `0x7aea2e8a3843516afa07293a10ac8e49906dabd1` | -264590 | 367191238246990796 | 2026-12-17T22:36:22.830Z |
+| cbBTC/WETH | 3000 (0.30%) | `0x8c7080564b5a792a33ef2fd473fba6364d5495e5` | -264587 | 67974931974384293 | 2026-12-17T22:36:22.831Z |
+
+Pool source URLs: `https://basescan.org/address/<pool address>` at the slot0 read time above.
+
+### Ranked by net profit at $100
+
+All 26 routes are ranked by net profit at $100, highest first. Every route clears 30 bps at **none** of the four sizes. Quote read windows cover all four sizes on that route; full timestamps in UTC.
+
+| Rank | Route | Fee tier | Net $50 (USD) | Net $100 (USD) | Net $500 (USD) | Net $1,000 (USD) | Net edge at $100 (bps) | Clears 30 bps | Quote read window (UTC) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | Base `cbBTC>USDC` | 0.05% | $0.058648542032113014 | $0.117791938232113014 | $0.583599611900593014 | $1.146184857673873014 | 11.779196841017973715 | No — none of 4 sizes | 2026-12-17T22:36:24.322Z to 2026-12-17T22:36:24.352Z |
+| 2 | Base `WETH>USDC` | 0.01% | $0.047809627843793777 | $0.093071831075313066 | $0.383798919222353273 | $0.536100822517713532 | 9.307183107531306628 | No — none of 4 sizes | 2026-12-17T22:36:26.139Z to 2026-12-17T22:36:26.323Z |
+| 3 | Base `WETH>USDC` | 0.05% | $0.013980063590033777 | $0.028235137890033066 | $0.128804531224433273 | $0.221128155928113532 | 2.823513789003306625 | No — none of 4 sizes | 2026-12-17T22:36:26.508Z to 2026-12-17T22:36:26.600Z |
+| 4 | Base `cbBTC>WETH` | 0.05% | $0.008472577817230581 | $0.017693342645533041 | $0.091317126227489861 | $0.181737305512338015 | 1.769334717853320236 | No — none of 4 sizes | 2026-12-17T22:36:25.431Z to 2026-12-17T22:36:25.531Z |
+| 5 | Base `WETH>cbBTC` | 0.05% | -$0.060523006993166222 | -$0.119761853893166933 | -$0.594583798893166726 | -$1.190161362193166467 | -11.976185389316693382 | No — none of 4 sizes | 2026-12-17T22:36:25.565Z to 2026-12-17T22:36:25.685Z |
+| 6 | Base `USDC>WETH` | 0.01% | -$0.062582238686386877 | -$0.127584119885669104 | -$0.764953640501295584 | -$1.854886129630226071 | -12.758411988579668811 | No — none of 4 sizes | 2026-12-17T22:36:26.365Z to 2026-12-17T22:36:26.453Z |
+| 7 | Base `USDC>WETH` | 0.05% | -$0.065733136389881991 | -$0.131071919743706681 | -$0.667208639845553330 | -$1.370698387694577119 | -13.107191974383775351 | No — none of 4 sizes | 2026-12-17T22:36:26.608Z to 2026-12-17T22:36:27.008Z |
+| 8 | Base `cbBTC>USDC` | 0.30% | -$0.070389101233486985 | -$0.140230805233486985 | -$0.724911700737166985 | -$1.518119663935726985 | -14.023084116034802919 | No — none of 4 sizes | 2026-12-17T22:36:24.606Z to 2026-12-17T22:36:24.864Z |
+| 9 | Base `USDC>cbBTC` | 0.05% | -$0.110701996205006985 | -$0.220511266905006985 | -$1.105891977002126985 | -$2.231770540272526985 | -22.051126690522749686 | No — none of 4 sizes | 2026-12-17T22:36:24.545Z to 2026-12-17T22:36:24.601Z |
+| 10 | Base `cbBTC>WETH` | 0.30% | -$0.132373209006234474 | -$0.263623065836941658 | -$1.317755662531284263 | -$2.643294332606758688 | -26.362313337666118307 | No — none of 4 sizes | 2026-12-17T22:36:25.775Z to 2026-12-17T22:36:25.975Z |
+| 11 | Base `USDC>WETH` | 0.30% | -$0.145971322860025717 | -$0.291188762465447351 | -$1.453291458454340386 | -$2.906847773441633118 | -29.118876246573854044 | No — none of 4 sizes | 2026-12-17T22:36:27.116Z to 2026-12-17T22:36:27.301Z |
+| 12 | Base `WETH>USDC` | 0.30% | -$0.155450938548846222 | -$0.310264955648846933 | -$1.549148055348846726 | -$3.098680087148846467 | -31.026495564884693392 | No — none of 4 sizes | 2026-12-17T22:36:27.037Z to 2026-12-17T22:36:27.089Z |
+| 13 | Base `WETH>cbBTC` | 0.30% | -$0.169855264641806222 | -$0.338890072441806933 | -$1.692990874441806726 | -$3.394272990041806467 | -33.889007244180693393 | No — none of 4 sizes | 2026-12-17T22:36:26.029Z to 2026-12-17T22:36:26.138Z |
+| 14 | Base `USDC>cbBTC` | 0.30% | -$0.232343279470766985 | -$0.464249303370766985 | -$2.345538551806766985 | -$4.758891004399726985 | -46.424930337123123490 | No — none of 4 sizes | 2026-12-17T22:36:24.874Z to 2026-12-17T22:36:25.011Z |
+| 15 | Base `cbZEC>USDC` | 1.00% | -$0.248129454387886985 | -$0.507566136010126985 | -$3.015515183404526985 | -$7.229120868469326985 | -50.756616624076784690 | No — none of 4 sizes | 2026-12-17T22:36:27.533Z to 2026-12-17T22:36:27.560Z |
+| 16 | Base `cbZEC>cbBTC` | 1.00%+0.05% | -$0.358344265244686985 | -$0.726922387366926985 | -$4.114378235358446985 | -$9.444391343893646985 | -72.692243066242695585 | No — none of 4 sizes | 2026-12-17T22:36:28.451Z to 2026-12-17T22:36:28.527Z |
+| 17 | Base `cbZEC>cbBTC` | 1.00%+0.30% | -$0.479529963610446985 | -$0.969749254032686985 | -$5.346735451763086985 | -$11.952377242220846985 | -96.974931179095599586 | No — none of 4 sizes | 2026-12-17T22:36:28.901Z to 2026-12-17T22:36:28.999Z |
+| 18 | Base `cbBTC>cbZEC` | 0.05%+1.00% | -$0.706360416389486985 | -$1.423178138298766985 | -$7.591704084778446985 | -$16.386070744314446985 | -142.317850291425307522 | No — none of 4 sizes | 2026-12-17T22:36:28.135Z to 2026-12-17T22:36:28.253Z |
+| 19 | Base `USDC>cbZEC` | 1.00% | -$0.764097707569806985 | -$1.539120004279086985 | -$8.165070217627246985 | -$17.509471649936526985 | -153.912000428062610560 | No — none of 4 sizes | 2026-12-17T22:36:27.305Z to 2026-12-17T22:36:27.449Z |
+| 20 | Base `cbBTC>cbZEC` | 0.30%+1.00% | -$0.833413195055086985 | -$1.677173459964366985 | -$8.877305155016206985 | -$18.997444440924046985 | -167.717388965296316690 | No — none of 4 sizes | 2026-12-17T22:36:28.553Z to 2026-12-17T22:36:28.822Z |
+| 21 | Base `WETH>cbBTC` | 0.01% | -$0.890091673857166222 | -$2.134306598038606933 | -$18.442135961725486726 | -$54.178473925992686467 | -213.430659803860693486 | No — none of 4 sizes | 2026-12-17T22:36:25.154Z to 2026-12-17T22:36:25.430Z |
+| 22 | Base `cbBTC>WETH` | 0.01% | -$1.329064155383858265 | -$21.531401573419834327 | -$421.531299094219834327 | -$921.531170995219834327 | -2153.140708972326790060 | No — none of 4 sizes | 2026-12-17T22:36:25.039Z to 2026-12-17T22:36:25.131Z |
+| 23 | Base `USDC>cbBTC` | 0.01% | -$25.600954387759886985 | -$63.688524898248686985 | -$409.795427198834446985 | -$909.804149084560366985 | -6368.852489831237551049 | No — none of 4 sizes | 2026-12-17T22:36:24.059Z to 2026-12-17T22:36:24.321Z |
+| 24 | Base `cbZEC>cbBTC` | 1.00%+0.01% | -$25.663181915408366985 | -$63.805411070706926985 | -$409.796000698689326985 | -$909.804794276414766985 | -6380.541487095743669982 | No — none of 4 sizes | 2026-12-17T22:36:27.795Z to 2026-12-17T22:36:28.084Z |
+| 25 | Base `cbBTC>USDC` | 0.01% | -$46.474975223256046985 | -$96.478828906422286985 | -$496.487356570771726985 | -$996.490913407372366985 | -9647.885362411162777575 | No — none of 4 sizes | 2026-12-17T22:36:24.053Z to 2026-12-17T22:36:24.058Z |
+| 26 | Base `cbBTC>cbZEC` | 0.01%+1.00% | -$46.529799577382446985 | -$96.533653260548686985 | -$496.542180924898126985 | -$996.545737761498766985 | -9653.367799228392125275 | No — none of 4 sizes | 2026-12-17T22:36:27.653Z to 2026-12-17T22:36:27.794Z |
+
+Worked example for rank 1 at $100: `amountIn` 0.00219498 cbBTC (input $99.999974380200000000), quoted out 100.12849000 USDC ($100.118477151000000000), gas $0.000708887719680000, L1 $0.000001944848206985, net $0.117791938232113014. Pool fee 0.05% and price impact are inside the quoted output.
+
+### Best route at each size
+
+| Size | Route | Fee tier | Net profit after swap cost and gas (USD) | Net edge (bps) | Clears 30 bps | Read time (UTC) |
+| --- | --- | --- | --- | --- | --- | --- |
+| $50 | Base `cbBTC>USDC` | 0.05% | $0.058648542032113014 | 11.729711411551207096 | No | 2026-12-17T22:36:24.322Z |
+| $100 | Base `cbBTC>USDC` | 0.05% | $0.117791938232113014 | 11.779196841017973715 | No | 2026-12-17T22:36:24.330Z |
+| $500 | Base `cbBTC>USDC` | 0.05% | $0.583599611900593014 | 11.671995228353693801 | No | 2026-12-17T22:36:24.330Z |
+| $1000 | Base `cbBTC>USDC` | 0.05% | $1.146184857673873014 | 11.461851513242164133 | No | 2026-12-17T22:36:24.352Z |
+
+### What this run found
+
+- **No route clears 30 bps at any of the four sizes.** The highest net edge anywhere in the 104 quotes is **11.779196841017973715 bps** on `cbBTC>USDC` 0.05% at $100. Even with no 30 bps slippage reserve or revert reserve subtracted, it is far below the floor.
+- **Best route is stable across sizes:** `cbBTC>USDC` 0.05% is also best at $50 (+$0.058648542032113014, 11.729711411551207096 bps), $500 (+$0.583599611900593014, 11.671995228353693801 bps) and $1,000 (+$1.146184857673873014, 11.461851513242164133 bps). Its pool is the previously used `0xfbb6eed8e7aa03b138556eedaf5d271a5e1e43ef`.
+- **Thin 0.01% pools are much worse at size.** The 0.01% pools for cbBTC/USDC and cbBTC/WETH have low active liquidity, so $50–$1,000 quotes cross ticks and lose heavily (for example `cbBTC>USDC` 0.01% loses $96.478828906422286985 at $100, and `cbBTC>WETH` 0.01% loses $21.531401573419834327 at $100). `WETH>USDC` 0.01% is the only 0.01% pool that stays positive, at +$0.093071831075313066 at $100, still below 30 bps.
+- **USDC/cbZEC has only the 1.00% pool.** No 0.01%, 0.05% or 0.30% pool exists at this block. Both directions and the two-hop cbBTC/cbZEC routes through it are negative at every size; `cbBTC>cbZEC` 0.05%+1.00% loses $1.423178138298766985 at $100 (-142.317850291425307522 bps).
+- **Costs and limits:** gas price is low at 0.006 gwei; gas cost ranges from $0.000644975600640000 to $0.301279527118080000 per quote and L1 is $0.000001944848206985. The result is **n=1 per route and size at one block**, with prices read separately from Dexscreener at 22:36:22Z. No repeat over time, no vote, and no live change.
