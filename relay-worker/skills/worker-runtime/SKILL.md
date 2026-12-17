@@ -65,14 +65,19 @@ Rules for a write:
 2. **A dedup key needs a window.** A repeat inside `ALERT_DEDUP_MS` answers
    `{ok:true,deduped:true}` and writes nothing.
 3. **Save the note before the push.** A failed push loses the push, never the alert.
-4. **A KV fault is loud.** A failed get falls back where the code is designed to, and
-   logs the failure. A failed put of `pick:last` is caught, logs
-   `pick:last write failed`, and the candles still run.
-5. **Follow the cursor.** `listKeys` pages with a cursor; one page hides records. It
-   stops after 200 pages and does not report the cap on the answer.
+4. **A KV fault is loud.** A failed get falls back where the code is designed to,
+   logs the failure, and names the reason in the answer or note. A failed put of
+   `pick:last` is caught, logs `pick:last write failed`, adds a warning, and the
+   candles still run. Every catch logs or names a warning in the answer.
+5. **Follow the cursor.** `listKeys` pages with a cursor; one page hides records. A
+   list answer with no keys array, or a list still incomplete at 200 pages, logs the
+   reason and throws so the route answers 500 instead of returning a partial list.
 6. **No secret in a value.** The token is never stored, logged or echoed.
-7. **A damaged stored record is not silent.** It logs a skip or `store_damaged` line
-   before it is skipped or read as empty.
+7. **A damaged stored record is not silent.** It logs a skip or `store_damaged` line.
+   A route answer adds `partial:true`, `skipped`, and `warnings`; a damaged keeper
+   store value answers 503. Never read a damaged value as empty, false, or zero.
+8. **No empty-list fallback on a chain or AI answer.** A non-list reply is an error
+   (`eth_getLogs returned no log list`), never an empty list.
 
 ## Before you add a write
 

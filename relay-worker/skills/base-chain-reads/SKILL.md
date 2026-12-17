@@ -10,8 +10,9 @@ The Worker reads. It never signs, never sends and never holds a key.
 ## The hosts
 
 `RPC_URLS` is `https://base-rpc.publicnode.com`, then `https://mainnet.base.org`.
-`rpc()` tries each host in order and throws one error that names the method, the reason
-and the host. Do not add a host without a reason: every host is a trust choice.
+`rpc()` tries each host in order, logs each failed host as `RPC host failed: <reason>`,
+and throws one error that names the method and every failed host with its reason. Do
+not add a host without a reason: every host is a trust choice.
 
 Known behavior:
 
@@ -22,7 +23,8 @@ Known behavior:
 - Dexscreener search and GeckoTerminal pools are public sources with no key. A failed
   Dexscreener pick becomes a `pick` error line. A failed GeckoTerminal lookup is
   recorded in `refused` and appears in a `none` line when no pick passes. A failed
-  pool read is a `warn` line, never a silent zero.
+  pool read is a `warn` line, never a silent zero. A non-list `eth_getLogs` answer is
+  an error, never an empty list.
 
 ## The shapes
 
@@ -47,7 +49,8 @@ Known behavior:
 - Every call is counted by the meter, so the note can say `calls N`. One run must stay
   under 50 subrequests on the free plan.
 - A failed call names the step: `keeper check failed at <step> (block N): <reason>`.
-- A partial scan says it is partial: `scan incomplete: N chunks failed`.
+- A partial scan says it is partial: `scan incomplete: N chunks failed`, names the
+  last failed chunk reason, and logs `liquidation chunk failed: blocks X-Y: <reason>`.
 - A hardware wallet, a key or a signer in this folder is a POLICY R3 violation. Refuse.
 
 ## When you add a read

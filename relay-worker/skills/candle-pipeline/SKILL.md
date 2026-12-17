@@ -48,7 +48,9 @@ not compute.
 - No invented number. No USD value, no oracle quote, no fill for a quiet hour.
 - A quiet pool is not an error: `no swaps` and no row. A broken pool is a `warn`.
 - Every failure line names the pool, the hour and the reason. A line without a reason
-  is a bug.
+  is a bug. A damaged `poolmeta`, failed fee read, malformed swap log, non-list log
+  answer, or failed `pick:last` read/write logs its reason and appears in the candle
+  note (`warnings:`, `skipped N`, `store_failed`, `rpc_failed`).
 - The note is saved before any push. A failed push never loses a line.
 
 ## When you change this code

@@ -972,6 +972,161 @@ check(
   JSON.stringify(pauseFail),
 );
 
+/* ------------------------------------------------ silent failures are loud */
+
+async function captureKeeperLogs(fn) {
+  const lines = [];
+  const real = console.log;
+  console.log = function (line) {
+    lines.push(String(line));
+  };
+  try {
+    const result = await fn();
+    return { result, lines };
+  } finally {
+    console.log = real;
+  }
+}
+
+const damagedPauseKV = memoryKV();
+damagedPauseKV.map.set('keeper:paused', JSON.stringify({ paused: 'yes' }));
+const damagedPauseEnv = { RELAY: damagedPauseKV, RELAY_TOKEN: RELAY_TOKEN, KEEPER_TOKEN: KEEPER_TOKEN };
+const damagedPauseRes = await captureKeeperLogs(() =>
+  postKeeper(
+    JSON.stringify({ event: 'keeper_restart', text: '[KEEPER] pause flag damaged', key: 'pause-damaged' }),
+    damagedPauseEnv,
+    { KEEPER_TOKEN: KEEPER_TOKEN },
+  ),
+);
+check(
+  'POST /keeper answers 503 when keeper:paused is damaged',
+  damagedPauseRes.result.status === 503 &&
+    damagedPauseRes.result.body.ok === false &&
+    String(damagedPauseRes.result.body.error).includes('relay store read failed') &&
+    String(damagedPauseRes.result.body.error).includes('keeper paused flag is damaged'),
+  JSON.stringify(damagedPauseRes.result),
+);
+check(
+  'a damaged pause flag logs store_damaged and no event is sent',
+  damagedPauseRes.lines.some((l) => l.includes('"action":"store_damaged"') && l.includes('keeper:paused')) &&
+    !damagedPauseKV.map.has('keeper:dedupe:pause-damaged'),
+  JSON.stringify(damagedPauseRes.lines),
+);
+
+const damagedHistoryKV = memoryKV();
+damagedHistoryKV.map.set('keeper:history', 'not json');
+const damagedHistoryEnv = { RELAY: damagedHistoryKV, RELAY_TOKEN: RELAY_TOKEN, KEEPER_TOKEN: KEEPER_TOKEN };
+const damagedHistoryRes = await captureKeeperLogs(() =>
+  getHistory({ authorization: 'Bearer ' + KEEPER_TOKEN }, damagedHistoryEnv),
+);
+check(
+  'GET /keeper/history answers 503 when the stored list is damaged JSON',
+  damagedHistoryRes.result.status === 503 &&
+    damagedHistoryRes.result.body.ok === false &&
+    String(damagedHistoryRes.result.body.error).includes('relay store read failed') &&
+    String(damagedHistoryRes.result.body.error).includes('keeper store value damaged'),
+  JSON.stringify(damagedHistoryRes.result),
+);
+check(
+  'a damaged history list logs store_damaged',
+  damagedHistoryRes.lines.some((l) => l.includes('"action":"store_damaged"') && l.includes('keeper:history')),
+  JSON.stringify(damagedHistoryRes.lines),
+);
+
+const nonListHistoryKV = memoryKV();
+nonListHistoryKV.map.set('keeper:history', JSON.stringify({ not: 'a list' }));
+const nonListHistoryEnv = { RELAY: nonListHistoryKV, RELAY_TOKEN: RELAY_TOKEN, KEEPER_TOKEN: KEEPER_TOKEN };
+const nonListHistoryRes = await captureKeeperLogs(() =>
+  getHistory({ authorization: 'Bearer ' + KEEPER_TOKEN }, nonListHistoryEnv),
+);
+check(
+  'GET /keeper/history answers 503 when the stored list is not an array',
+  nonListHistoryRes.result.status === 503 &&
+    String(nonListHistoryRes.result.body.error).includes('not a list') &&
+    nonListHistoryRes.lines.some((l) => l.includes('"action":"store_damaged"') && l.includes('not a list')),
+  JSON.stringify(nonListHistoryRes),
+);
+
+const damagedDedupeKV = memoryKV();
+damagedDedupeKV.map.set('keeper:dedupe:dmg-key', 'not-a-time');
+const damagedDedupeEnv = { RELAY: damagedDedupeKV, RELAY_TOKEN: RELAY_TOKEN, KEEPER_TOKEN: KEEPER_TOKEN };
+const damagedDedupeRes = await captureKeeperLogs(() =>
+  postKeeper(
+    JSON.stringify({ event: 'keeper_restart', text: '[KEEPER] dedupe damaged', key: 'dmg-key' }),
+    damagedDedupeEnv,
+    { KEEPER_TOKEN: KEEPER_TOKEN },
+  ),
+);
+check(
+  'POST /keeper answers 503 when a dedupe mark is damaged',
+  damagedDedupeRes.result.status === 503 &&
+    damagedDedupeRes.result.body.ok === false &&
+    String(damagedDedupeRes.result.body.error).includes('keeper dedupe mark is damaged') &&
+    damagedDedupeRes.lines.some((l) => l.includes('"action":"store_damaged"') && l.includes('keeper:dedupe:dmg-key')),
+  JSON.stringify(damagedDedupeRes),
+);
+
+const damagedRateKV = memoryKV();
+const damagedRateKey = 'keeper:rate:' + String(Math.floor(Date.now() / 3600000));
+damagedRateKV.map.set(damagedRateKey, 'not-a-count');
+const damagedRateEnv = { RELAY: damagedRateKV, RELAY_TOKEN: RELAY_TOKEN, KEEPER_TOKEN: KEEPER_TOKEN };
+const damagedRateRes = await captureKeeperLogs(() =>
+  postKeeper(
+    JSON.stringify({ event: 'keeper_restart', text: '[KEEPER] rate damaged', key: 'rate-dmg' }),
+    damagedRateEnv,
+    { KEEPER_TOKEN: KEEPER_TOKEN },
+  ),
+);
+check(
+  'POST /keeper answers 503 when the hourly rate counter is damaged',
+  damagedRateRes.result.status === 503 &&
+    damagedRateRes.result.body.ok === false &&
+    String(damagedRateRes.result.body.error).includes('keeper rate counter is damaged') &&
+    damagedRateRes.lines.some((l) => l.includes('"action":"store_damaged"') && l.includes(damagedRateKey)),
+  JSON.stringify(damagedRateRes),
+);
+
+const damagedHeldKV = memoryKV();
+damagedHeldKV.map.set('keeper:paused', JSON.stringify({ paused: true, ts: 1 }));
+damagedHeldKV.map.set(
+  'keeper:pending',
+  JSON.stringify([{ held: true, status: 'held', key: 'broken-held' }]),
+);
+const damagedHeldEnv = { RELAY: damagedHeldKV, RELAY_TOKEN: RELAY_TOKEN, KEEPER_TOKEN: KEEPER_TOKEN };
+const damagedHeldRes = await captureKeeperLogs(() =>
+  postPath('/keeper/pause', JSON.stringify({ paused: false }), damagedHeldEnv, replayAuth),
+);
+const pendingAfterDamagedResume = JSON.parse(damagedHeldKV.map.get('keeper:pending') || '[]');
+check(
+  'POST /keeper/pause answers 503 and counts a damaged held item',
+  damagedHeldRes.result.status === 503 &&
+    damagedHeldRes.result.body.ok === false &&
+    damagedHeldRes.result.body.damaged === 1 &&
+    String(damagedHeldRes.result.body.error).includes('damaged') &&
+    pendingAfterDamagedResume.length === 1 &&
+    damagedHeldRes.lines.some((l) => l.includes('"status":"resume_damaged"')),
+  JSON.stringify(damagedHeldRes),
+);
+
+const droppedPendingKV = memoryKV();
+droppedPendingKV.map.set('keeper:paused', JSON.stringify({ paused: false, ts: 1 }));
+droppedPendingKV.map.set('keeper:pending', JSON.stringify([{ held: false }]));
+const droppedPendingEnv = { RELAY: droppedPendingKV, RELAY_TOKEN: RELAY_TOKEN, KEEPER_TOKEN: KEEPER_TOKEN };
+const droppedPendingRes = await captureKeeperLogs(() =>
+  worker.scheduled({ cron: '*/5 * * * *' }, droppedPendingEnv, { waitUntil: (p) => p }),
+);
+const pendingAfterDrop = JSON.parse(droppedPendingKV.map.get('keeper:pending') || '[]');
+check(
+  'a damaged pending row logs dropped_damaged with its reason and is removed',
+  droppedPendingRes.lines.some(
+    (l) =>
+      l.includes('"status":"dropped_damaged"') &&
+      l.includes('pending row is not an object with event and text'),
+  ) &&
+    pendingAfterDrop.length === 0,
+  JSON.stringify(droppedPendingRes.lines),
+);
+
 globalThis.fetch = realFetch;
 
 console.log('');

@@ -16,7 +16,7 @@ No dependency, no network, no account. A check is the only proof a reviewer acce
 | `test/regression.test.mjs` | `contract.json`, `src/index.js`, `src/core.js`, `wrangler.toml`, `README.md` | did a frozen fact drift? |
 | `test/components.test.mjs` | `COMPONENTS.md` and `docs/COMPONENTS.md` | does every part name its failure and every route appear? |
 | `test/trading.test.mjs` | `TRADING.md`, the contract, both Worker source files | is the money line intact? |
-| `test/docs.test.mjs` | README, live-vs-main, PROOFS, MAINNET, COMPONENTS, gate.sh, `wrangler.toml`, both Worker source files | does every route, cron, KV key, config value, read time, deploy command, and proof commit match the code, and does the gate run every test file? |
+| `test/docs.test.mjs` | README, live-vs-main, PROOFS, MAINNET, COMPONENTS, gate.sh, `wrangler.toml`, both Worker source files | does every route, cron, KV key, config value, read time, deploy command, and proof commit match the code, does the gate run every test file, and does any catch or array fallback hide a failure? |
 | `test/quoter-preflight.test.mjs` | `scripts/quoter-preflight.mjs` and `contract.json` | does the read-only quote decision pass and refuse correctly? |
 
 ## How the fake world is built

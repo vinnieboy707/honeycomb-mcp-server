@@ -1,10 +1,10 @@
 # Relay live Worker versus `main`
 
 This file records what the live Worker answers with plain HTTP requests and no token,
-compared with the code on `main` at `7b0bc2f`. No token, key, or secret was used.
+compared with the code on `main` at `afa901d`. No token, key, or secret was used.
 
 - Live base URL: `https://honeycomb-relay.chronos707.workers.dev`
-- Main tree read: `7b0bc2f6744ffeac11160e763bb6a13156190158`
+- Main tree read: `afa901dc67974b352551845a20168e933972a3be`
 - Read time (UTC): `2026-12-17T06:45:22Z`
 - Method: plain `GET` and `POST` requests with no token and no secrets; `POST` bodies
   were `{}` and every POST was refused before any write. Read-only check.

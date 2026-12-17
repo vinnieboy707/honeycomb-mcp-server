@@ -136,7 +136,7 @@ async function readBody(req) {
     const body = await req.json();
     if (body && typeof body === "object" && !Array.isArray(body)) return body;
   } catch (e) {
-    /* a body that is not JSON is a bad request, handled by the caller */
+    console.log("request body rejected: " + (e && e.message ? e.message : String(e)));
   }
   return null;
 }
@@ -166,14 +166,28 @@ async function addNote(env, from, text, level, device) {
 async function listKeys(env, prefix) {
   const names = [];
   let cursor;
+  let complete = false;
   for (let page = 0; page < 200; page = page + 1) {
     const opts = { prefix: prefix };
     if (cursor) opts.cursor = cursor;
     const res = await env.RELAY.list(opts);
-    const keys = res.keys || [];
+    if (!res || !Array.isArray(res.keys)) {
+      const why = "KV list returned no keys array for prefix " + prefix;
+      console.log(why);
+      throw new Error(why);
+    }
+    const keys = res.keys;
     for (let i = 0; i < keys.length; i = i + 1) names.push(keys[i].name);
-    if (res.list_complete || !res.cursor) break;
+    if (res.list_complete || !res.cursor) {
+      complete = true;
+      break;
+    }
     cursor = res.cursor;
+  }
+  if (!complete) {
+    const why = "KV list stopped at the 200 page cap for prefix " + prefix + "; the result is incomplete";
+    console.log(why);
+    throw new Error(why);
   }
   return names;
 }
@@ -181,14 +195,16 @@ async function listKeys(env, prefix) {
 async function allNotes(env) {
   const names = await listKeys(env, PREFIX);
   const out = [];
+  const warnings = [];
   for (let i = 0; i < names.length; i = i + 1) {
     const raw = await env.RELAY.get(names[i]);
-    if (raw) {
-      try {
-        out.push(JSON.parse(raw));
-      } catch (e) {
-        /* skip a damaged record */
-      }
+    if (raw === null || raw === undefined) continue;
+    try {
+      out.push(JSON.parse(raw));
+    } catch (e) {
+      const why = "damaged message skipped: " + names[i] + ": " + (e && e.message ? e.message : String(e));
+      console.log(why);
+      warnings.push(why);
     }
   }
   out.sort(function (a, b) {
@@ -196,7 +212,7 @@ async function allNotes(env) {
     if (a.id > b.id) return 1;
     return 0;
   });
-  return out;
+  return { notes: out, warnings: warnings };
 }
 
 /* ------------------------------------------------------------- alerts */
@@ -204,17 +220,27 @@ async function allNotes(env) {
 // Write an alert as a normal message. A dedup key stops repeats for one hour.
 async function raiseAlert(env, text, level, dedupKey, device) {
   const key = typeof dedupKey === "string" ? dedupKey.trim().slice(0, 80) : "";
+  const warnings = [];
   if (key) {
     const store = ALERT_KEY_PREFIX + key;
     const raw = await env.RELAY.get(store);
-    const last = Number(raw || 0);
-    if (last > 0 && Date.now() - last < ALERT_DEDUP_MS) return { deduped: true };
+    let last = 0;
+    if (raw !== null && raw !== undefined && raw !== "") {
+      last = Number(raw);
+      if (!Number.isFinite(last) || last <= 0) {
+        const why = "alert dedupe record damaged: " + store + ": expected a positive epoch time";
+        console.log(why);
+        warnings.push(why);
+        last = 0;
+      }
+    }
+    if (last > 0 && Date.now() - last < ALERT_DEDUP_MS) return { deduped: true, warnings: warnings };
     await env.RELAY.put(store, String(Date.now()), { expirationTtl: 7200 });
   }
   const saved = await addNote(env, "buffy", text, level, typeof device === "string" && device.length > 0 ? device : "worker");
-  if (saved.error) return { error: saved.error };
+  if (saved.error) return { error: saved.error, warnings: warnings };
   const pushed = await notify(env, text, level);
-  return { note: saved, pushed: pushed };
+  return { note: saved, pushed: pushed, warnings: warnings };
 }
 
 /* --------------------------------------------------------------- notify */
@@ -244,8 +270,13 @@ async function notify(env, text, level) {
       },
       body: String(text).slice(0, 4000),
     });
-    return res.ok ? "sent" : "http " + res.status;
+    if (!res.ok) {
+      console.log("phone push failed: HTTP " + res.status);
+      return "http " + res.status;
+    }
+    return "sent";
   } catch (error) {
+    console.log("phone push failed: " + (error && error.message ? error.message : String(error)));
     return "error";
   }
 }
@@ -361,11 +392,16 @@ async function sendReport(env, report, idempotencyKey) {
       const data = await res.json();
       detail = data && typeof data.message === "string" ? data.message : "";
     } catch (e) {
-      detail = "";
+      detail = "response body was not JSON: " + (e && e.message ? e.message : String(e));
+      console.log("report send failed: " + hideToken(detail, key).slice(0, 300));
     }
-    return { sent: "http " + res.status, detail: hideToken(detail, key).slice(0, 300) };
+    const safeDetail = hideToken(detail, key).slice(0, 300);
+    console.log("report send failed: HTTP " + res.status + (safeDetail ? ": " + safeDetail : ""));
+    return { sent: "http " + res.status, detail: safeDetail };
   } catch (error) {
-    return { sent: "error", detail: hideToken(error && error.message ? error.message : String(error), key).slice(0, 300) };
+    const why = hideToken(error && error.message ? error.message : String(error), key).slice(0, 300);
+    console.log("report send failed: " + why);
+    return { sent: "error", detail: why };
   }
 }
 
@@ -393,13 +429,14 @@ function hostOf(url) {
   try {
     return new URL(url).host;
   } catch (e) {
+    console.log("URL host lookup failed: " + (e && e.message ? e.message : String(e)));
     return url;
   }
 }
 
 // Ask each endpoint in turn. Throw with every reason when all of them fail.
 async function rpc(method, params) {
-  let why = "";
+  const failures = [];
   for (let i = 0; i < RPC_URLS.length; i = i + 1) {
     try {
       const res = await fetch(RPC_URLS[i], {
@@ -408,20 +445,26 @@ async function rpc(method, params) {
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: method, params: params || [] }),
       });
       if (!res.ok) {
-        why = method + " -> HTTP " + res.status + " at " + hostOf(RPC_URLS[i]);
+        const why = method + " -> HTTP " + res.status + " at " + hostOf(RPC_URLS[i]);
+        failures.push(why);
+        console.log("RPC host failed: " + why);
         continue;
       }
       const data = await res.json();
       if (!data || data.error) {
-        why = method + " -> " + ((data && data.error && data.error.message) || "RPC error") + " at " + hostOf(RPC_URLS[i]);
+        const why = method + " -> " + ((data && data.error && data.error.message) || "RPC error") + " at " + hostOf(RPC_URLS[i]);
+        failures.push(why);
+        console.log("RPC host failed: " + why);
         continue;
       }
       return data.result;
     } catch (error) {
-      why = method + " -> " + (error && error.message ? error.message : error) + " at " + hostOf(RPC_URLS[i]);
+      const why = method + " -> " + (error && error.message ? error.message : error) + " at " + hostOf(RPC_URLS[i]);
+      failures.push(why);
+      console.log("RPC host failed: " + why);
     }
   }
-  throw new Error(why || method + " -> every RPC endpoint failed");
+  throw new Error(failures.join("; ") || method + " -> every RPC endpoint failed");
 }
 
 // Wei (hex) to ETH with 6 decimals, as a string. No rounding, just a cut.
@@ -451,6 +494,7 @@ async function scanLiquidations(block) {
   const from = Math.max(0, block - DAY_BLOCKS + 1);
   let liquidations = 0;
   let failed = 0;
+  const reasons = [];
   const assets = new Set();
   for (let start = from; start <= block; start = start + CHUNK_BLOCKS) {
     const end = Math.min(start + CHUNK_BLOCKS - 1, block);
@@ -464,11 +508,15 @@ async function scanLiquidations(block) {
           topics: [LIQ_TOPIC],
         },
       ]);
+      if (!Array.isArray(logs)) throw new Error("eth_getLogs returned no log list");
     } catch (error) {
       failed = failed + 1;
+      const why = error && error.message ? error.message : String(error);
+      reasons.push(why);
+      console.log("liquidation chunk failed: blocks " + start + "-" + end + ": " + why);
       continue;
     }
-    const list = Array.isArray(logs) ? logs : [];
+    const list = logs;
     for (let i = 0; i < list.length; i = i + 1) {
       if (liquidatorOf(list[i]) !== OPERATOR_LOWER) continue;
       liquidations = liquidations + 1;
@@ -476,7 +524,7 @@ async function scanLiquidations(block) {
       if (debt) assets.add(debt);
     }
   }
-  return { liquidations: liquidations, assets: assets.size, failed: failed };
+  return { liquidations: liquidations, assets: assets.size, failed: failed, reasons: reasons };
 }
 
 async function keeperCheck(env) {
@@ -495,7 +543,8 @@ async function keeperCheck(env) {
         toBlock: "0x" + block.toString(16),
       },
     ]);
-    const count = Array.isArray(logs) ? logs.length : 0;
+    if (!Array.isArray(logs)) throw new Error("eth_getLogs returned no log list");
+    const count = logs.length;
     step = "eth_getBalance";
     const operatorWei = await rpc("eth_getBalance", [KEEPER_OPERATOR, "latest"]);
     const ownerWei = await rpc("eth_getBalance", [KEEPER_OWNER, "latest"]);
@@ -504,10 +553,13 @@ async function keeperCheck(env) {
 
     // These two are nice to have, so a failure here does not fail the whole check.
     let gasGwei = "unknown";
+    let gasError = "";
     try {
       gasGwei = gwei(await rpc("eth_gasPrice", []));
     } catch (error) {
       gasGwei = "unknown";
+      gasError = error && error.message ? error.message : String(error);
+      console.log("keeper gas price read failed: " + gasError);
     }
     const scan = await scanLiquidations(block);
 
@@ -524,9 +576,12 @@ async function keeperCheck(env) {
       eth(ownerWei) +
       " ETH, gas " +
       gasGwei +
+      (gasError ? " (gas price read failed: " + gasError + ")" : "") +
       " gwei, liquidations " +
       scan.liquidations +
-      (scan.failed ? " (scan incomplete: " + scan.failed + " chunks failed)" : "");
+      (scan.failed
+        ? " (scan incomplete: " + scan.failed + " chunks failed" + (scan.reasons.length ? "; last: " + scan.reasons[scan.reasons.length - 1] : "") + ")"
+        : "");
 
     try {
       rec = {
@@ -544,7 +599,10 @@ async function keeperCheck(env) {
       };
       await env.RELAY.put(DAY_KEY_PREFIX + rec.day, JSON.stringify(rec), { expirationTtl: 7776000 });
     } catch (error) {
-      console.log("day record not saved: " + (error && error.message ? error.message : error));
+      const why = error && error.message ? error.message : String(error);
+      const line = "day record not saved: " + why;
+      console.log(line);
+      text = text + " (" + line + ")";
     }
 
     // Balance guards. A keeper with no gas earns nothing.
@@ -576,6 +634,7 @@ async function keeperCheck(env) {
     const why = error && error.message ? error.message : String(error);
     text = "keeper check failed at " + step + (block ? " (block " + block + ")" : "") + ": " + why;
     rec = null;
+    console.log("keeper check failed: " + text);
   }
   // The mail goes out before the note, so the note can say whether it went.
   // With no sender set the note text is exactly what it was before.
@@ -584,12 +643,18 @@ async function keeperCheck(env) {
   // after a failed one, is a new mail; the same run twice is one mail.
   const mailed = await sendReport(env, report, "relay-report/" + report.day + "/" + (rec ? rec.block : "failed"));
   if (mailed.sent !== "off") text = text + ", report " + mailed.sent;
+  let noteError = "";
   try {
     const saved = await addNote(env, "buffy", text, "info");
-    if (saved.error) console.log("keeper note not saved: " + saved.error);
+    if (saved.error) {
+      noteError = "keeper note not saved: " + saved.error;
+      console.log(noteError);
+    }
   } catch (error) {
-    console.log("keeper note not saved: " + (error && error.message ? error.message : error));
+    noteError = "keeper note not saved: " + (error && error.message ? error.message : String(error));
+    console.log(noteError);
   }
+  if (noteError) text = text + " | " + noteError;
   return text;
 }
 
@@ -598,17 +663,20 @@ async function watchdog(env) {
   const raw = await env.RELAY.get(BEAT_KEY);
   let last = 0;
   let note = "";
-  if (raw) {
+  let damage = "";
+  if (raw !== null && raw !== undefined && raw !== "") {
     try {
       const beat = JSON.parse(raw);
       last = Number(beat.ts || 0);
       note = String(beat.note || "");
     } catch (e) {
-      /* a damaged heartbeat counts as no heartbeat */
+      damage = e && e.message ? e.message : String(e);
+      console.log("heartbeat record damaged, treating as no heartbeat: " + damage);
     }
   }
   if (!last) {
-    await raiseAlert(env, "keeper watchdog: no heartbeat yet. Post /heartbeat from the keeper.", "alert", "beat-missing");
+    const alertText = "keeper watchdog: no heartbeat yet" + (damage ? " (stored heartbeat was damaged: " + damage + ")" : "") + ". Post /heartbeat from the keeper.";
+    await raiseAlert(env, alertText, "alert", "beat-missing");
     return "no heartbeat";
   }
   const age = Date.now() - last;
@@ -726,7 +794,8 @@ async function ethCall(meter, to, data) {
 async function hunterPicks(meter) {
   const answer = await httpJson(meter, HUNTER_SEARCH + encodeURIComponent(HUNTER_QUERY));
   const best = new Map();
-  const pairs = Array.isArray(answer.pairs) ? answer.pairs : [];
+  if (!answer || !Array.isArray(answer.pairs)) throw new Error("Dexscreener answer had no pairs list");
+  const pairs = answer.pairs;
   for (let i = 0; i < pairs.length; i = i + 1) {
     const pair = pairs[i] || {};
     if (String(pair.chainId || "").toLowerCase() !== "base") continue;
@@ -762,12 +831,15 @@ async function hunterPicks(meter) {
     let data;
     try {
       data = await httpJson(meter, HUNTER_POOLS + row.token + "/pools");
+      if (!data || !Array.isArray(data.data)) throw new Error("answer had no pools list");
     } catch (error) {
+      const why = error && error.message ? error.message : String(error);
+      console.log("GeckoTerminal pool lookup failed for " + row.symbol + ": " + why);
       refused.push(row.symbol + ":source_unavailable");
       continue;
     }
     const rows = [];
-    const items = Array.isArray(data.data) ? data.data : [];
+    const items = data.data;
     for (let j = 0; j < items.length; j = j + 1) {
       const item = items[j] || {};
       const attrs = item.attributes || {};
@@ -806,17 +878,25 @@ async function hunterPicks(meter) {
 // that does not answer is not a concentrated pool, and no row is written for it.
 async function poolMeta(env, meter, pool) {
   const key = POOL_META_PREFIX + pool.address;
+  const warnings = [];
+  let raw = null;
   try {
-    const raw = await env.RELAY.get(key);
-    if (raw) {
-      try {
-        return JSON.parse(raw);
-      } catch (error) {
-        /* a damaged record is read again */
-      }
-    }
+    raw = await env.RELAY.get(key);
   } catch (error) {
-    /* a KV fault is not a reason to skip the pool */
+    const why = "pool meta read failed, reading chain: " + key + ": " + (error && error.message ? error.message : String(error));
+    console.log(why);
+    warnings.push(why);
+  }
+  if (raw !== null && raw !== undefined) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object") throw new Error("cached pool meta is not an object");
+      return { meta: parsed, warnings: warnings };
+    } catch (error) {
+      const why = "pool meta damaged, reading again: " + key + ": " + (error && error.message ? error.message : String(error));
+      console.log(why);
+      warnings.push(why);
+    }
   }
   const t0 = String((await ethCall(meter, pool.address, SELECTOR_TOKEN0)) || "");
   const t1 = String((await ethCall(meter, pool.address, SELECTOR_TOKEN1)) || "");
@@ -834,7 +914,10 @@ async function poolMeta(env, meter, pool) {
   try {
     fee = Number(BigInt(await ethCall(meter, pool.address, SELECTOR_FEE)));
   } catch (error) {
-    fee = null; // a pool with no fee() still gives a candle, with the fee left out
+    fee = null;
+    const why = "pool fee read failed: " + pool.address + ": " + (error && error.message ? error.message : String(error));
+    console.log(why);
+    warnings.push(why);
   }
   const meta = {
     token0: token0,
@@ -846,22 +929,42 @@ async function poolMeta(env, meter, pool) {
     quoteDecimals: in0 ? d0 : d1,
     fee: fee,
   };
-  await env.RELAY.put(key, JSON.stringify(meta), { expirationTtl: POOL_META_TTL });
-  return meta;
+  try {
+    await env.RELAY.put(key, JSON.stringify(meta), { expirationTtl: POOL_META_TTL });
+  } catch (error) {
+    const why = "pool meta write failed: " + key + ": " + (error && error.message ? error.message : String(error));
+    console.log(why);
+    warnings.push(why);
+  }
+  return { meta: meta, warnings: warnings };
 }
 
 // The last good pick, kept so an outage does not leave a hole in the series.
 // It is read only when a source fails, and its time goes into the line.
 async function lastPick(env) {
+  let raw;
   try {
-    const raw = await env.RELAY.get(PICK_KEY);
-    if (!raw) return null;
-    const box = JSON.parse(raw);
-    if (!box || !Array.isArray(box.picks) || !box.picks.length) return null;
-    return box;
+    raw = await env.RELAY.get(PICK_KEY);
   } catch (error) {
-    return null;
+    const why = "pick:last read failed, no stored pick reused: " + (error && error.message ? error.message : String(error));
+    console.log(why);
+    return { box: null, error: why };
   }
+  if (raw === null || raw === undefined) return { box: null, error: "" };
+  let box;
+  try {
+    box = JSON.parse(raw);
+  } catch (error) {
+    const why = "pick:last read failed, no stored pick reused: damaged stored pick: " + (error && error.message ? error.message : String(error));
+    console.log(why);
+    return { box: null, error: why };
+  }
+  if (!box || !Array.isArray(box.picks) || !box.picks.length) {
+    const why = "pick:last read failed, no stored pick reused: stored pick is empty or damaged";
+    console.log(why);
+    return { box: null, error: why };
+  }
+  return { box: box, error: "" };
 }
 
 // One pool, one hour: open, high, low, close, volume and swap count.
@@ -887,8 +990,8 @@ async function poolCandle(meter, pool, fromBlock, toBlock) {
       },
     ]);
     calls = calls + 1;
-    const rows = Array.isArray(list) ? list : [];
-    for (let i = 0; i < rows.length; i = i + 1) logs.push(rows[i]);
+    if (!Array.isArray(list)) throw new Error("eth_getLogs returned no log list for " + pool.address);
+    for (let i = 0; i < list.length; i = i + 1) logs.push(list[i]);
   }
   logs.sort(function (a, b) {
     const x = Number(BigInt((a && a.blockNumber) || "0x0"));
@@ -924,6 +1027,9 @@ async function poolCandle(meter, pool, fromBlock, toBlock) {
     close = price;
     if (high === null || price > high) high = price;
     if (low === null || price < low) low = price;
+  }
+  if (skipped > 0) {
+    console.log("candle swaps skipped: " + skipped + " log(s) had no usable data for " + pool.address);
   }
 
   return {
@@ -968,6 +1074,7 @@ function candleNote(candle) {
     candle.swaps +
     " calls " +
     candle.calls +
+    (candle.skipped ? " skipped " + candle.skipped : "") +
     (candle.cut ? " range cut" : "") +
     (candle.pick === "reused" ? " reused pick" : "")
   );
@@ -986,6 +1093,7 @@ async function candleRun(env) {
     head = await rpcCounted(meter, "eth_getBlockByNumber", ["latest", false]);
   } catch (error) {
     why = error && error.message ? error.message : String(error);
+    console.log("candle head block read failed: " + why);
   }
 
   let hourSec;
@@ -1002,6 +1110,7 @@ async function candleRun(env) {
       if (toBlock < fromBlock) throw new Error("the hour gave an empty block range");
     } catch (error) {
       why = error && error.message ? error.message : String(error);
+      console.log("candle block lookup failed: " + why);
       head = null;
     }
   }
@@ -1032,23 +1141,39 @@ async function candleRun(env) {
     refused = found.refused;
   } catch (error) {
     pickWhy = error && error.message ? error.message : String(error);
+    console.log("candle pick lookup failed: " + pickWhy);
   }
+  const failedSources = refused.filter(function (r) { return /:source_unavailable$/.test(r); });
   if (pickWhy) {
-    const box = await lastPick(env);
-    if (!box) {
-      const text = "candle pick " + hour + " rpc_failed: " + pickWhy + " (no stored pick to reuse)";
+    const stored = await lastPick(env);
+    if (!stored.box) {
+      const text =
+        "candle pick " +
+        hour +
+        " rpc_failed: " +
+        pickWhy +
+        " (no stored pick to reuse" +
+        (stored.error ? ": " + stored.error : "") +
+        ")";
       await addNote(env, "buffy", text, "warn", "worker");
       return text;
     }
-    picks = box.picks;
-    reusedAt = String(box.at || "unknown");
+    picks = stored.box.picks;
+    reusedAt = String(stored.box.at || "unknown");
     const text = "candle pick " + hour + " reused the pick stored at " + reusedAt + ": " + pickWhy;
     await addNote(env, "buffy", text, "warn", "worker");
     out.push(text);
   } else if (picks.length) {
     // A live pick can come back with fewer pools when one token's lookup fails.
     // The fuller stored pick then stays, so the outage fallback cannot shrink.
-    const box = await lastPick(env);
+    const stored = await lastPick(env);
+    if (stored.error) {
+      const warn = "candle pick " + hour + " store_warn: " + stored.error;
+      console.log(warn);
+      await addNote(env, "buffy", warn, "warn", "worker");
+      out.push(warn);
+    }
+    const box = stored.box;
     if (box && box.picks.length > picks.length) {
       const keptAt = String(box.at || "unknown");
       const text =
@@ -1062,7 +1187,8 @@ async function candleRun(env) {
         keptAt +
         " (" +
         box.picks.length +
-        " pools)";
+        " pools)" +
+        (failedSources.length ? "; source_unavailable: " + failedSources.join(", ") : "");
       await addNote(env, "buffy", text, "warn", "worker");
       out.push(text);
       // The live pick missed a pool the stored pick has. That pool gets its row for
@@ -1084,7 +1210,21 @@ async function candleRun(env) {
           expirationTtl: PICK_TTL,
         });
       } catch (error) {
-        /* a KV fault must not stop the candles */
+        const why = "pick:last write failed, candles continue: " + (error && error.message ? error.message : String(error));
+        console.log(why);
+        const warn = "candle pick " + hour + " store_failed: " + why;
+        try {
+          await addNote(env, "buffy", warn, "warn", "worker");
+        } catch (noteError) {
+          console.log("candle store warning not saved: " + (noteError && noteError.message ? noteError.message : String(noteError)));
+        }
+        out.push(warn);
+      }
+      if (failedSources.length) {
+        const warn = "candle pick " + hour + " source_unavailable: " + failedSources.join(", ");
+        console.log(warn);
+        await addNote(env, "buffy", warn, "warn", "worker");
+        out.push(warn);
       }
     }
   }
@@ -1114,6 +1254,7 @@ async function candleRun(env) {
       seen = (await env.RELAY.get(key)) || "";
     } catch (error) {
       const text = "candle " + label + " " + hour + " store_failed: " + (error && error.message ? error.message : error);
+      console.log(text);
       await addNote(env, "buffy", text, "warn", "worker");
       out.push(text);
       continue;
@@ -1124,8 +1265,8 @@ async function candleRun(env) {
     }
 
     try {
-      const meta = await poolMeta(env, meter, pick);
-      const pool = Object.assign({ id: pick.address, address: pick.address, base: pick.symbol }, meta);
+      const metaResult = await poolMeta(env, meter, pick);
+      const pool = Object.assign({ id: pick.address, address: pick.address, base: pick.symbol }, metaResult.meta);
       const built = await poolCandle(meter, pool, fromBlock, toBlock);
       if (built.swaps === 0) {
         // No Swap log means the pool is not a concentrated pool, or it was quiet.
@@ -1141,13 +1282,20 @@ async function candleRun(env) {
       candle.pick = storedAt === null ? "live" : "reused";
       if (storedAt !== null) candle.pickStoredAt = storedAt;
       await env.RELAY.put(key, JSON.stringify(candle), { expirationTtl: CANDLE_TTL });
-      const text = candleNote(candle);
+      const text =
+        candleNote(candle) +
+        (metaResult.warnings.length ? " warnings: " + metaResult.warnings.join(" | ") : "");
       await addNote(env, "buffy", text, "info", "worker");
       out.push(text);
     } catch (error) {
       const text =
         "candle " + label + " " + hour + " rpc_failed: " + (error && error.message ? error.message : String(error));
-      await addNote(env, "buffy", text, "warn", "worker");
+      console.log(text);
+      try {
+        await addNote(env, "buffy", text, "warn", "worker");
+      } catch (noteError) {
+        console.log("candle failure note not saved: " + (noteError && noteError.message ? noteError.message : String(noteError)));
+      }
       out.push(text);
     }
   }
@@ -1298,9 +1446,16 @@ async function route(req, env) {
       const level = LEVELS.indexOf(body.level) >= 0 ? body.level : "alert";
       const key = typeof body.key === "string" ? body.key : "";
       const r = await raiseAlert(env, text, level, key, deviceOf(req));
-      if (r.deduped) return json({ ok: true, deduped: true });
+      if (r.deduped) {
+        return json(Object.assign({ ok: true, deduped: true }, r.warnings && r.warnings.length ? { partial: true, warnings: r.warnings } : {}));
+      }
       if (r.error) return json({ ok: false, error: r.error }, 400);
-      return json({ ok: true, deduped: false, id: r.note.id, ts: r.note.ts, level: r.note.level, text: r.note.text, device: r.note.device, pushed: r.pushed });
+      return json(
+        Object.assign(
+          { ok: true, deduped: false, id: r.note.id, ts: r.note.ts, level: r.note.level, text: r.note.text, device: r.note.device, pushed: r.pushed },
+          r.warnings && r.warnings.length ? { partial: true, warnings: r.warnings } : {}
+        )
+      );
     }
 
     // The keeper says it is alive. The 5 minute cron checks this.
@@ -1319,21 +1474,32 @@ async function route(req, env) {
       const sinceRaw = url.searchParams.get("since");
       const since = sinceRaw === null || sinceRaw === "" ? 0 : Number(sinceRaw);
       if (!Number.isFinite(since) || since < 0) return json({ ok: false, error: "since must be a number" }, 400);
-      const all = await allNotes(env);
-      const list = all.filter(function (m) { return m.ts > since; });
-      return json({
-        ok: true,
-        messages: list,
-        notes: list, // same list under the name older clients read
-        next: list.length ? list[list.length - 1].ts : since,
-      });
+      const found = await allNotes(env);
+      const list = found.notes.filter(function (m) { return m.ts > since; });
+      return json(
+        Object.assign(
+          {
+            ok: true,
+            messages: list,
+            notes: list, // same list under the name older clients read
+            next: list.length ? list[list.length - 1].ts : since,
+          },
+          found.warnings.length ? { partial: true, skipped: found.warnings.length, warnings: found.warnings } : {}
+        )
+      );
     }
 
     if (path === "/latest" && req.method === "GET") {
       if (await tokenOk(req, env, true) !== true) return json({ ok: false, error: "bad or missing token" }, 401);
-      const all = await allNotes(env);
+      const found = await allNotes(env);
+      const all = found.notes;
       const list = all.slice(Math.max(0, all.length - MAX_LIST));
-      return json({ ok: true, messages: list, notes: list });
+      return json(
+        Object.assign(
+          { ok: true, messages: list, notes: list },
+          found.warnings.length ? { partial: true, skipped: found.warnings.length, warnings: found.warnings } : {}
+        )
+      );
     }
 
     // The small ledger: one record per day, newest first.
@@ -1344,16 +1510,24 @@ async function route(req, env) {
       if (!Number.isFinite(want) || want < 1 || want > 30) return json({ ok: false, error: "days must be 1 to 30" }, 400);
       const names = (await listKeys(env, DAY_KEY_PREFIX)).sort().slice(-Math.floor(want));
       const records = [];
+      const warnings = [];
       for (let i = names.length - 1; i >= 0; i = i - 1) {
         const raw = await env.RELAY.get(names[i]);
-        if (!raw) continue;
+        if (raw === null || raw === undefined) continue;
         try {
           records.push(JSON.parse(raw));
         } catch (e) {
-          /* skip a damaged record */
+          const why = "damaged day record skipped: " + names[i] + ": " + (e && e.message ? e.message : String(e));
+          console.log(why);
+          warnings.push(why);
         }
       }
-      return json({ ok: true, days: records.length, records: records });
+      return json(
+        Object.assign(
+          { ok: true, days: records.length, records: records },
+          warnings.length ? { partial: true, skipped: warnings.length, warnings: warnings } : {}
+        )
+      );
     }
 
     // Send the report of the newest day record now. A send is an outward write, so the
@@ -1362,12 +1536,18 @@ async function route(req, env) {
       if (await tokenOk(req, env, false) !== true) return json({ ok: false, error: "bad or missing token" }, 401);
       const names = (await listKeys(env, DAY_KEY_PREFIX)).sort();
       if (names.length === 0) return json({ ok: false, error: "no day record yet; the daily check writes one at 15:17 UTC" }, 404);
-      const raw = await env.RELAY.get(names[names.length - 1]);
+      const newestKey = names[names.length - 1];
+      const raw = await env.RELAY.get(newestKey);
       let rec = null;
-      try {
-        rec = raw ? JSON.parse(raw) : null;
-      } catch (e) {
-        rec = null;
+      if (raw === null || raw === undefined) {
+        console.log("newest day record missing: " + newestKey);
+      } else {
+        try {
+          rec = JSON.parse(raw);
+        } catch (e) {
+          console.log("newest day record damaged: " + newestKey + ": " + (e && e.message ? e.message : String(e)));
+          rec = null;
+        }
       }
       if (!rec) return json({ ok: false, error: "the newest day record is empty or damaged" }, 500);
       const built = buildReport(rec, "");
@@ -1390,17 +1570,21 @@ async function route(req, env) {
       if (to && !hourOk(to)) return json({ ok: false, error: "to must be an hour like 2026-12-12T08:00:00Z" }, 400);
       const names = await listKeys(env, CANDLE_PREFIX);
       const rows = [];
+      const warnings = [];
       for (let i = 0; i < names.length; i = i + 1) {
         const hour = names[i].slice(CANDLE_PREFIX.length, CANDLE_PREFIX.length + 20);
         if (from && hour < from) continue;
         if (to && hour > to) continue;
         const raw = await env.RELAY.get(names[i]);
-        if (!raw) continue;
+        if (raw === null || raw === undefined) continue;
         let rec;
         try {
           rec = JSON.parse(raw);
         } catch (e) {
-          continue; /* skip a damaged row */
+          const why = "damaged candle row skipped: " + names[i] + ": " + (e && e.message ? e.message : String(e));
+          console.log(why);
+          warnings.push(why);
+          continue;
         }
         if (pool) {
           const want = pool.toLowerCase();
@@ -1409,7 +1593,12 @@ async function route(req, env) {
         }
         rows.push(rec);
       }
-      return json({ ok: true, count: rows.length, candles: rows });
+      return json(
+        Object.assign(
+          { ok: true, count: rows.length, candles: rows },
+          warnings.length ? { partial: true, skipped: warnings.length, warnings: warnings } : {}
+        )
+      );
     }
 
     if (path === "/ai/models" && req.method === "GET") {
@@ -1459,7 +1648,8 @@ async function route(req, env) {
       if (!env.AI) return json({ ok: false, error: "The AI binding is missing. Check wrangler.toml." }, 502);
       try {
         const out = await env.AI.run(EMBED_MODEL, { text: list });
-        const vectors = out && Array.isArray(out.data) ? out.data : [];
+        if (!out || !Array.isArray(out.data)) throw new Error("no vectors came back");
+        const vectors = out.data;
         if (vectors.length === 0) throw new Error("no vectors came back");
         return json({ ok: true, model: EMBED_MODEL, width: vectors[0].length, count: vectors.length, vectors: vectors });
       } catch (error) {
@@ -1483,6 +1673,7 @@ export default {
       res = await route(req, env);
     } catch (error) {
       const why = hideToken(error && error.message ? error.message : error, env && env.RELAY_TOKEN);
+      console.log("relay route error: " + why);
       res = json({ ok: false, error: "relay error: " + why }, 500);
     }
     // One line per request, in JSON. It holds no token: only the route, the status,
@@ -1497,7 +1688,7 @@ export default {
         })
       );
     } catch (error) {
-      /* a log line must never break the answer */
+      console.error("request log line failed: " + (error && error.message ? error.message : String(error)));
     }
     return res;
   },

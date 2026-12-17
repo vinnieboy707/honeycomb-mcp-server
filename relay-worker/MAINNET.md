@@ -5,7 +5,7 @@ The plain answer to "can this run against mainnet today, and what is left".
 Scope: `relay-worker/` only. The keeper, the canon cells and the Supabase trading
 tables are not in this workspace. This sheet does not clear them.
 
-## Status at the docs pass on `7b0bc2f`
+## Status at the docs pass on `afa901d`
 
 | Area | State | Evidence | Open step |
 | --- | --- | --- | --- |

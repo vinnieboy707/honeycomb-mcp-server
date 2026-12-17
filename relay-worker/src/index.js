@@ -243,29 +243,39 @@ async function pushKeeperPhone(env, text, event) {
 
 async function readKeeperPaused(store, env) {
   const raw = await store.get(KEEPER_PAUSE_KEY);
-  if (!raw) return false;
+  if (raw === null || raw === undefined) return false;
+  let parsed;
   try {
-    const parsed = JSON.parse(raw);
-    if (typeof parsed === "boolean") return parsed;
-    if (parsed && typeof parsed === "object") return parsed.paused === true;
-    keeperLog(env, { action: "store_damaged", key: KEEPER_PAUSE_KEY, error: "paused flag is not a boolean or object" });
-    return false;
+    parsed = JSON.parse(raw);
   } catch (error) {
-    keeperLog(env, { action: "store_damaged", key: KEEPER_PAUSE_KEY, error: errorText(error) });
-    return raw === "true";
+    const why = "keeper paused flag is damaged: " + errorText(error);
+    keeperLog(env, { action: "store_damaged", key: KEEPER_PAUSE_KEY, error: why });
+    throw new Error(why);
   }
+  if (typeof parsed === "boolean") return parsed;
+  if (parsed && typeof parsed === "object" && typeof parsed.paused === "boolean") return parsed.paused;
+  const why = "keeper paused flag is damaged: expected a boolean or {paused: boolean}";
+  keeperLog(env, { action: "store_damaged", key: KEEPER_PAUSE_KEY, error: why });
+  throw new Error(why);
 }
 
 async function readKeeperList(store, key, env) {
   const raw = await store.get(key);
-  if (!raw) return [];
+  if (raw === null || raw === undefined) return [];
+  let parsed;
   try {
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    parsed = JSON.parse(raw);
   } catch (error) {
-    keeperLog(env, { action: "store_damaged", key: key, error: errorText(error) });
-    return [];
+    const why = "keeper store value damaged at " + key + ": " + errorText(error);
+    keeperLog(env, { action: "store_damaged", key: key, error: why });
+    throw new Error(why);
   }
+  if (!Array.isArray(parsed)) {
+    const why = "keeper store value damaged at " + key + ": not a list";
+    keeperLog(env, { action: "store_damaged", key: key, error: why });
+    throw new Error(why);
+  }
+  return parsed;
 }
 
 async function addHistory(store, env, entry) {
@@ -342,7 +352,9 @@ async function keeperWebhook(req, env) {
   try {
     signatureOk = await keeperSignatureOk(req, env, raw);
   } catch (error) {
-    return json({ ok: false, error: "signature check failed: " + redactSecrets(env, errorText(error)) }, 503);
+    const why = redactSecrets(env, errorText(error));
+    keeperLog(env, { action: "keeper_signature_check", status: "error", error: why });
+    return json({ ok: false, error: "signature check failed: " + why }, 503);
   }
   if (!signatureOk) return json({ ok: false, error: "bad or missing signature" }, 401);
 
@@ -364,7 +376,9 @@ async function keeperWebhook(req, env) {
   try {
     dedupeId = parsed.key.length > 0 ? parsed.key : "sha256:" + (await sha256Hex(raw));
   } catch (error) {
-    return json({ ok: false, error: "body hash failed: " + redactSecrets(env, errorText(error)) }, 503);
+    const why = redactSecrets(env, errorText(error));
+    keeperLog(env, { action: "keeper_body_hash", status: "error", error: why });
+    return json({ ok: false, error: "body hash failed: " + why }, 503);
   }
   const dedupeKey = KEEPER_DEDUPE_PREFIX + dedupeId;
 
@@ -375,8 +389,16 @@ async function keeperWebhook(req, env) {
     const why = logStoreFailure(env, "keeper_dedupe_read", error);
     return json({ ok: false, error: "relay store read failed: " + why }, 503);
   }
-  const seen = Number(seenRaw || 0);
-  if (Number.isFinite(seen) && seen > 0 && at - seen < KEEPER_DEDUPE_MS) {
+  let seen = 0;
+  if (seenRaw !== null && seenRaw !== undefined && seenRaw !== "") {
+    seen = Number(seenRaw);
+    if (!Number.isFinite(seen) || seen <= 0) {
+      const why = "keeper dedupe mark is damaged at " + dedupeKey + ": expected a positive epoch time";
+      keeperLog(env, { action: "store_damaged", key: dedupeKey, error: why });
+      return json({ ok: false, error: "relay store read failed: " + why }, 503);
+    }
+  }
+  if (seen > 0 && at - seen < KEEPER_DEDUPE_MS) {
     return json({ ok: true, deduped: true, pushed: "off", event: parsed.event, key: dedupeId, ts: at });
   }
 
@@ -389,14 +411,22 @@ async function keeperWebhook(req, env) {
     const why = logStoreFailure(env, "keeper_rate_read", error);
     return json({ ok: false, error: "relay store read failed: " + why }, 503);
   }
-  const counted = Number(countedRaw || 0);
-  if (Number.isFinite(counted) && counted >= KEEPER_MAX_PER_HOUR) {
+  let counted = 0;
+  if (countedRaw !== null && countedRaw !== undefined && countedRaw !== "") {
+    counted = Number(countedRaw);
+    if (!Number.isFinite(counted) || counted < 0) {
+      const why = "keeper rate counter is damaged at " + rateKey + ": expected a non-negative number";
+      keeperLog(env, { action: "store_damaged", key: rateKey, error: why });
+      return json({ ok: false, error: "relay store read failed: " + why }, 503);
+    }
+  }
+  if (counted >= KEEPER_MAX_PER_HOUR) {
     return json(
       { ok: false, error: "rate limited: " + KEEPER_MAX_PER_HOUR + " message(s) this hour", pushed: "off" },
       429
     );
   }
-  const next = (Number.isFinite(counted) ? counted : 0) + 1;
+  const next = counted + 1;
   const historyTime = new Date(at).toISOString();
   const historyId = keeperId(at);
 
@@ -521,11 +551,12 @@ async function keeperWebhook(req, env) {
     return json(
       {
         ok: false,
-        error: storeError,
+        error: storeError + " (phone push also failed: " + push.error + ")",
         deduped: false,
         pushed: "pending",
         event: parsed.event,
         key: dedupeId,
+        error_push: push.error,
         ts: at,
       },
       503
@@ -597,7 +628,11 @@ async function processKeeperPending(env) {
   for (const item of pending) {
     if (!item || typeof item.event !== "string" || typeof item.text !== "string") {
       changed = true;
-      keeperLog(env, { event: "pending", status: "dropped_damaged" });
+      keeperLog(env, {
+        event: "pending",
+        status: "dropped_damaged",
+        error: "pending row is not an object with event and text",
+      });
       continue;
     }
     if (item.held === true || item.status === "held") {
@@ -916,12 +951,14 @@ async function keeperPause(req, env) {
   const keep = [];
   let resumed = 0;
   let failed = 0;
+  let damaged = 0;
   for (const item of pending) {
     if (!item || !(item.held === true || item.status === "held")) {
       keep.push(item);
       continue;
     }
     if (typeof item.event !== "string" || typeof item.text !== "string") {
+      damaged += 1;
       keeperLog(env, { event: "pause", status: "resume_damaged", key: typeof item.key === "string" ? item.key : "" });
       keep.push(item);
       continue;
@@ -973,20 +1010,27 @@ async function keeperPause(req, env) {
     const why = logStoreFailure(env, "keeper_resume_write", error);
     return json({ ok: false, paused: false, resumed: resumed, failed: failed, error: "relay store write failed: " + why }, 503);
   }
-  if (failed > 0) {
+  if (failed > 0 || damaged > 0) {
+    const why =
+      failed > 0 && damaged > 0
+        ? "one or more held pushes failed and one or more held items are damaged; kept in pending"
+        : failed > 0
+          ? "one or more held pushes failed; kept in pending"
+          : "one or more held items are damaged; kept in pending";
     return json(
       {
         ok: false,
         paused: false,
         resumed: resumed,
         failed: failed,
-        error: "one or more held pushes failed; kept in pending",
+        damaged: damaged,
+        error: why,
         ts: at,
       },
       503
     );
   }
-  return json({ ok: true, paused: false, resumed: resumed, failed: 0, ts: at });
+  return json({ ok: true, paused: false, resumed: resumed, failed: 0, damaged: 0, ts: at });
 }
 
 async function loadCore() {
@@ -1019,65 +1063,6 @@ async function loadCore() {
 
 const core = await loadCore();
 
-// The original core catches damaged KV values and continues. Wrap the KV binding
-// for core calls so those paths still report a console.log line and stay loud.
-function loggedCoreEnv(env) {
-  const store = env && env.RELAY;
-  if (!store || typeof store.get !== "function" || typeof store.put !== "function") return env;
-  const why = (error) => (error && error.message ? error.message : String(error));
-  const labelFor = (key) => {
-    if (key.startsWith("msg:")) return "damaged message skipped: ";
-    if (key === "beat:last") return "heartbeat record damaged, treating as no heartbeat: ";
-    if (key.startsWith("poolmeta:")) return "pool meta damaged, reading again: ";
-    if (key === "pick:last") return "pick:last read failed, no stored pick reused: ";
-    if (key.startsWith("day:")) return "damaged day record skipped: ";
-    if (key.startsWith("candle:")) return "damaged candle row skipped: ";
-    return "";
-  };
-  const guarded = new Proxy(store, {
-    get(target, prop, receiver) {
-      if (prop === "get") {
-        return async function (key, opts) {
-          const name = typeof key === "string" ? key : String(key || "");
-          try {
-            const raw = await target.get(key, opts);
-            const label = labelFor(name);
-            if (label && raw && typeof raw === "string") {
-              try {
-                JSON.parse(raw);
-              } catch (error) {
-                console.log(label + name + ": " + why(error));
-              }
-            }
-            return raw;
-          } catch (error) {
-            if (name.startsWith("poolmeta:")) console.log("pool meta read failed, reading chain: " + name + ": " + why(error));
-            if (name === "pick:last") console.log("pick:last read failed, no stored pick reused: " + why(error));
-            throw error;
-          }
-        };
-      }
-      if (prop === "put") {
-        return async function (key, value, opts) {
-          try {
-            return await target.put(key, value, opts);
-          } catch (error) {
-            if (key === "pick:last") console.log("pick:last write failed, candles continue: " + why(error));
-            throw error;
-          }
-        };
-      }
-      const value = Reflect.get(target, prop, receiver);
-      return typeof value === "function" ? value.bind(target) : value;
-    },
-  });
-  return new Proxy(env, {
-    get(target, prop, receiver) {
-      if (prop === "RELAY") return guarded;
-      return Reflect.get(target, prop, receiver);
-    },
-  });
-}
 
 export default {
   async fetch(req, env, ctx) {
@@ -1129,16 +1114,17 @@ export default {
       }
       return json({ ok: false, error: "method not allowed" }, 405);
     }
-    return core.fetch(req, loggedCoreEnv(env), ctx);
+    return core.fetch(req, env, ctx);
   },
   async scheduled(event, env, ctx) {
     const cron = event && event.cron ? String(event.cron) : "*/5 * * * *";
     let result;
     let coreError = null;
     try {
-      result = await core.scheduled(event, loggedCoreEnv(env), ctx);
+      result = await core.scheduled(event, env, ctx);
     } catch (error) {
       coreError = error;
+      console.log("core cron failed: " + redactSecrets(env, errorText(error)));
     }
     if (cron === "*/5 * * * *") {
       try {

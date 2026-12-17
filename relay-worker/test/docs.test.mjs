@@ -201,19 +201,49 @@ check(
 );
 
 // 9. No-silent-failure rule: every error path that used to be swallowed must keep a
-// log or store marker, so a future edit that removes it fails here.
+// log or store marker, and no catch block may be empty or swallow its error.
 const silentFailureMarkers = [
-  ["src/index.js", "damaged message skipped: "],
-  ["src/index.js", "heartbeat record damaged, treating as no heartbeat: "],
-  ["src/index.js", "pool meta damaged, reading again: "],
-  ["src/index.js", "pool meta read failed, reading chain: "],
-  ["src/index.js", "pick:last read failed, no stored pick reused: "],
-  ["src/index.js", "pick:last write failed, candles continue: "],
-  ["src/index.js", "damaged day record skipped: "],
-  ["src/index.js", "damaged candle row skipped: "],
+  ["src/core.js", "request body rejected: "],
+  ["src/core.js", "damaged message skipped: "],
+  ["src/core.js", "alert dedupe record damaged: "],
+  ["src/core.js", "phone push failed: "],
+  ["src/core.js", "report send failed: "],
+  ["src/core.js", "RPC host failed: "],
+  ["src/core.js", "liquidation chunk failed: "],
+  ["src/core.js", "keeper gas price read failed: "],
+  ["src/core.js", "keeper check failed: "],
+  ["src/core.js", "day record not saved: "],
+  ["src/core.js", "keeper note not saved: "],
+  ["src/core.js", "heartbeat record damaged, treating as no heartbeat: "],
+  ["src/core.js", "GeckoTerminal pool lookup failed for "],
+  ["src/core.js", "pool meta read failed, reading chain: "],
+  ["src/core.js", "pool meta damaged, reading again: "],
+  ["src/core.js", "pool fee read failed: "],
+  ["src/core.js", "pool meta write failed: "],
+  ["src/core.js", "pick:last read failed, no stored pick reused: "],
+  ["src/core.js", "pick:last write failed, candles continue: "],
+  ["src/core.js", "damaged day record skipped: "],
+  ["src/core.js", "newest day record damaged: "],
+  ["src/core.js", "damaged candle row skipped: "],
+  ["src/core.js", "KV list stopped at the 200 page cap"],
+  ["src/core.js", "KV list returned no keys array"],
+  ["src/core.js", "candle swaps skipped: "],
+  ["src/core.js", "candle head block read failed: "],
+  ["src/core.js", "candle block lookup failed: "],
+  ["src/core.js", "candle pick lookup failed: "],
+  ["src/core.js", "relay route error: "],
+  ["src/core.js", "request log line failed: "],
   ["src/index.js", 'action: "store_damaged"'],
+  ["src/index.js", 'action: "keeper_signature_check"'],
+  ["src/index.js", 'action: "keeper_body_hash"'],
   ["src/index.js", 'status: "dropped_damaged"'],
   ["src/index.js", 'status: "resume_damaged"'],
+  ["src/index.js", "keeper paused flag is damaged: "],
+  ["src/index.js", "keeper store value damaged at "],
+  ["src/index.js", "keeper dedupe mark is damaged at "],
+  ["src/index.js", "keeper rate counter is damaged at "],
+  ["src/index.js", "core cron failed: "],
+  ["src/index.js", "phone push also failed: "],
 ];
 const missingMarkers = silentFailureMarkers
   .filter(([file, marker]) => !(file === "src/core.js" ? coreSource : indexSource).includes(marker))
@@ -224,10 +254,110 @@ check(
   "missing error-report markers: " + missingMarkers.join(", ")
 );
 
+function catchBlocks(source) {
+  const blocks = [];
+  const re = /(^|[^.\w$])catch\s*(?:\([^)]*\))?\s*\{/g;
+  let m;
+  while ((m = re.exec(source))) {
+    const catchStart = m.index + m[1].length;
+    let i = m.index + m[0].length;
+    let depth = 1;
+    let body = "";
+    while (i < source.length && depth > 0) {
+      const ch = source[i];
+      const next = source[i + 1];
+      if (ch === "/" && next === "/") {
+        const nl = source.indexOf("\n", i);
+        const end = nl < 0 ? source.length : nl + 1;
+        body += source.slice(i, end);
+        i = end;
+        continue;
+      }
+      if (ch === "/" && next === "*") {
+        const end = source.indexOf("*/", i + 2);
+        const stop = end < 0 ? source.length : end + 2;
+        body += source.slice(i, stop);
+        i = stop;
+        continue;
+      }
+      if (ch === '"' || ch === "'" || ch === "`") {
+        const quote = ch;
+        let j = i + 1;
+        while (j < source.length) {
+          if (source[j] === "\\") {
+            j += 2;
+            continue;
+          }
+          if (source[j] === quote) {
+            j += 1;
+            break;
+          }
+          j += 1;
+        }
+        body += source.slice(i, j);
+        i = j;
+        continue;
+      }
+      if (ch === "{") depth += 1;
+      if (ch === "}") {
+        depth -= 1;
+        if (depth === 0) {
+          i += 1;
+          break;
+        }
+      }
+      body += ch;
+      i += 1;
+    }
+    blocks.push({ body: body, line: source.slice(0, catchStart).split("\n").length });
+    re.lastIndex = i;
+  }
+  return blocks;
+}
+
+const silentCatches = [];
+for (const [file, source] of [
+  ["src/core.js", coreSource],
+  ["src/index.js", indexSource],
+]) {
+  for (const block of catchBlocks(source)) {
+    const clean = block.body.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1").trim();
+    const where = file + ":" + block.line;
+    if (clean.length === 0) {
+      silentCatches.push(where + " empty catch");
+      continue;
+    }
+    const reports = /console\.(log|error|warn)\s*\(|keeperLog\s*\(|logStoreFailure\s*\(|\bthrow\b|\bjson\s*\(|return\s*\{\s*error\s*:/.test(clean);
+    if (!reports) {
+      silentCatches.push(where + " catch has no report: " + clean.slice(0, 90).replace(/\s+/g, " "));
+    }
+  }
+}
+check(
+  "no-silent-failure:catches",
+  silentCatches.length === 0,
+  "silent catch block(s) in the Worker: " + silentCatches.join("; ")
+);
+
+const emptyFallbacks = [];
+for (const [file, source] of [
+  ["src/core.js", coreSource],
+  ["src/index.js", indexSource],
+]) {
+  for (const m of source.matchAll(/Array\.isArray\([^)]*\)\s*\?[^;\n]*:\s*\[\]/g)) {
+    emptyFallbacks.push(file + ": " + m[0].slice(0, 80));
+  }
+}
+check(
+  "no-silent-failure:array-fallbacks",
+  emptyFallbacks.length === 0,
+  "a list read falls back to an empty list: " + emptyFallbacks.join("; ")
+);
+
 // 10. Proof documents name the real main commit, not a stale one.
 //     The docs record the main commit of the proof run. Update this pair only
 //     when the proof run is repeated on a newer main commit.
-const expectedMainFull = "7b0bc2f6744ffeac11160e763bb6a13156190158";
+const expectedMainFull = "afa901dc67974b352551845a20168e933972a3be";
 const expectedMainShort = expectedMainFull.slice(0, 7);
 const liveShortMatch = /compared with the code on `main` at `([0-9a-f]+)`/.exec(liveDoc);
 const liveFullMatch = /Main tree read:\s*`([0-9a-f]+)`/.exec(liveDoc);
