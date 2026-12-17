@@ -1,8 +1,25 @@
-// Small check for the read-only Quoter preflight pass and refuse paths.
+// Small check for the read-only Quoter preflight pass, refuse, mocked quote,
+// SKIPPED and FAILED paths.
 //
 //   node test/quoter-preflight.test.mjs
 
-import { evaluatePreflight, formatPreflight, loadCaps } from "../scripts/quoter-preflight.mjs";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { dirname, join } from "node:path";
+import {
+  CHAINS,
+  DEFAULT_ROUTE_ID,
+  evaluatePreflight,
+  formatAllResults,
+  formatPreflight,
+  loadCaps,
+  priceImpactBps,
+  ROUTE_IDS,
+  ROUTES,
+  routeConfigIssue,
+  runAllRoutes,
+  runPreflight,
+} from "../scripts/quoter-preflight.mjs";
 
 let pass = 0;
 let fail = 0;
@@ -44,6 +61,211 @@ check("refuse: printed first line is REFUSE", lossText.startsWith("REFUSE cbBTC>
 
 const capResult = evaluatePreflight({ ...base, amountUsd: 51, quoteOutUsd: 52.7 });
 check("refuse: size above $50 cap", capResult.decision === "REFUSE" && capResult.reasons.some((r) => r.includes("MAX_TRADE_USD")), "got " + capResult.decision + " reasons=" + capResult.reasons.join("; "));
+
+// Reviewed route settings and documented sources.
+const expectedIds = [
+  "base:cbBTC>cbZEC",
+  "base:cbBTC>WETH",
+  "base:WETH>cbBTC",
+  "base:WETH>USDC",
+  "base:cbBTC>USDC",
+  "arbitrum:WETH>USDC",
+  "arbitrum:WETH>WBTC",
+  "arbitrum:ARB>WETH",
+];
+check("routes: all eight requested routes are listed", ROUTE_IDS.join(",") === expectedIds.join(","), "got " + ROUTE_IDS.join(","));
+check("routes: default route is the unchanged cbBTC>cbZEC", DEFAULT_ROUTE_ID === "base:cbBTC>cbZEC" && ROUTES[DEFAULT_ROUTE_ID].label === "cbBTC>cbZEC", "default=" + DEFAULT_ROUTE_ID);
+const configIssues = ROUTE_IDS.map((id) => [id, routeConfigIssue(ROUTES[id])]).filter(([, issue]) => issue);
+check("routes: every route has a sourced router, token and pool fee", configIssues.length === 0, JSON.stringify(configIssues));
+
+// Mocked quoter for Base and Arbitrum, and for the legacy route.
+const PRICE_ROWS = [
+  ["base", "0x4200000000000000000000000000000000000006", "2000"],
+  ["base", "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", "1"],
+  ["base", "0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf", "50000"],
+  ["base", "0xb2000000000000000000008501b13360000cb2ec", "500"],
+  ["arbitrum", "0x82af49447d8a07e3bd95bd0d56f35241523fbab1", "2000"],
+  ["arbitrum", "0xaf88d065e77c8cc2239327c5edb3a432268e5831", "1"],
+  ["arbitrum", "0x2f2a2543b76a4166549f7aab2e75bef0aefc5b0f", "50000"],
+  ["arbitrum", "0x912ce59144191c1204e64559fe8253a0e49e6548", "0.5"],
+];
+const w = (v) => BigInt(v).toString(16).padStart(64, "0");
+const jsonReply = (value) => ({ ok: true, status: 200, json: async () => value });
+const rpcReply = (result) => jsonReply({ jsonrpc: "2.0", id: 1, result });
+const sqrtFromPrice = (price0, price1, dec0, dec1) => {
+  const rawRatio = (price0 / price1) * 10 ** (dec1 - dec0);
+  return BigInt(Math.floor(Math.sqrt(rawRatio) * 2 ** 96));
+};
+const BASE_WETH = "0x4200000000000000000000000000000000000006";
+const BASE_USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
+const BASE_CBBTC = "0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf";
+const BASE_CBZEC = "0xB2000000000000000000008501b13360000cb2EC";
+const ARB_WETH = "0x82aF49447D8a07e3bd95BD0d56f35241523fBab1";
+const ARB_USDC = "0xaf88d065e77c8cC2239327C5EDb3A432268e5831";
+
+function mockFetch(opts) {
+  const sqrtByPool = {};
+  for (const [pool, sqrt] of Object.entries(opts.sqrtByPool || {})) sqrtByPool[pool.toLowerCase()] = sqrt;
+  return async (input, init) => {
+    const target = String(input);
+    if (target.includes("api.dexscreener.com/latest/dex/tokens/")) {
+      const addr = target.split("/").pop().toLowerCase();
+      const row = PRICE_ROWS.find(([, a]) => a.toLowerCase() === addr);
+      if (!row) throw new Error("mock price has no row for " + addr);
+      return jsonReply({
+        pairs: [
+          {
+            chainId: row[0],
+            baseToken: { address: row[1] },
+            priceUsd: row[2],
+            liquidity: { usd: 1000000 },
+            pairAddress: "0x00000000000000000000000000000000000000aa",
+          },
+        ],
+      });
+    }
+    const body = JSON.parse(init.body);
+    if (body.method === "eth_getBlockByNumber") {
+      return rpcReply({ number: "0x64", timestamp: "0x68bc0000" });
+    }
+    if (body.method === "eth_gasPrice") return rpcReply("0x" + BigInt(opts.gasPriceWei || 1000000).toString(16));
+    if (body.method === "eth_call") {
+      const [{ to, data }] = body.params;
+      const toLower = String(to).toLowerCase();
+      if (toLower === CHAINS.base.quoter.toLowerCase() || toLower === CHAINS.arbitrum.quoter.toLowerCase()) {
+        const outRaw = opts.quoteOutByQuoter && opts.quoteOutByQuoter[toLower]
+          ? opts.quoteOutByQuoter[toLower]
+          : opts.quoteOutRaw;
+        return rpcReply("0x" + w(outRaw || 0n) + w(0x80) + w(0xc0) + w(opts.gasEstimate || 96430));
+      }
+      if (toLower === CHAINS.base.gasOracle.toLowerCase()) {
+        return rpcReply("0x" + w(opts.l1Wei || 0n));
+      }
+      if (toLower === CHAINS.arbitrum.nodeInterface.toLowerCase()) {
+        const c = opts.components || [140602n, 2859n, 20002000n, 10447030n];
+        return rpcReply("0x" + c.map((v) => w(v)).join(""));
+      }
+      if (sqrtByPool[toLower] !== undefined) {
+        return rpcReply("0x" + w(sqrtByPool[toLower]) + w(0) + w(0) + w(0) + w(0) + w(0) + w(0));
+      }
+      if (data && String(data).startsWith("0x3850c7bd")) {
+        return rpcReply("0x" + w(0) + w(0) + w(0) + w(0) + w(0) + w(0) + w(0));
+      }
+      throw new Error("mock RPC unexpected eth_call to " + to);
+    }
+    throw new Error("mock RPC unexpected method " + body.method);
+  };
+}
+
+const baseSqrt = sqrtFromPrice(2000, 50000, 18, 8);
+const arbWethUsdcSqrt = sqrtFromPrice(2000, 1, 18, 6);
+const baseMock = mockFetch({
+  quoteOutRaw: 24980000000000000n, // 0.02498 WETH at $2,000 = $49.96
+  sqrtByPool: { "0x7aea2e8a3843516afa07293a10ac8e49906dabd1": baseSqrt },
+  gasPriceWei: 1000000,
+  l1Wei: 0n,
+});
+const baseResult = await runPreflight({
+  amountUsd: 50,
+  routeId: "base:cbBTC>WETH",
+  fetchImpl: baseMock,
+  readAt: "2026-12-17T00:00:00Z",
+});
+check("mock base: quote and cost fields are measured", baseResult.decision === "REFUSE" && Math.abs(baseResult.quoteOutUsd - 49.96) < 0.01 && baseResult.poolFeeLabel === "0.05%", "decision=" + baseResult.decision + " out=" + baseResult.quoteOutUsd + " label=" + baseResult.poolFeeLabel);
+check("mock base: price impact is a number in bps", Number.isFinite(baseResult.priceImpactBps) && baseResult.priceImpactBps > 0, "impact=" + baseResult.priceImpactBps);
+check("mock base: floor comparison is reported", baseResult.floorBps === 30 && baseResult.clearsFloor === false, "floor=" + baseResult.floorBps + " clears=" + baseResult.clearsFloor);
+check("mock base: source URL and read time are printed", baseResult.sourceUrl === "https://basescan.org/block/100" && baseResult.readAt === "2026-12-17T00:00:00Z", baseResult.sourceUrl + " " + baseResult.readAt);
+const baseRow = formatAllResults([{ status: baseResult.decision, routeId: baseResult.routeId, label: baseResult.tableRoute, result: baseResult }]);
+check("mock base: table row holds every required field", /Base cbBTC>WETH \| \$50\.00 \| .* WETH \(\$49\.96\) \| .* bps \| \$0\.0250 \(0\.05%/.test(baseRow) && baseRow.includes("clears MIN_EDGE_BPS 30") && baseRow.includes("https://basescan.org/block/100") && baseRow.includes("2026-12-17T00:00:00Z"), baseRow);
+
+const arbResult = await runPreflight({
+  amountUsd: 50,
+  routeId: "arbitrum:WETH>USDC",
+  fetchImpl: mockFetch({
+    quoteOutRaw: 49960000n, // 49.96 USDC
+    sqrtByPool: { "0xc6962004f452be9203591991d15f6b388e09e8d0": arbWethUsdcSqrt },
+    components: [140602n, 2859n, 20002000n, 10447030n],
+  }),
+  readAt: "2026-12-17T00:00:00Z",
+});
+check("mock arbitrum: quote and network fee are measured", arbResult.decision === "REFUSE" && Math.abs(arbResult.quoteOutUsd - 49.96) < 0.01 && arbResult.networkFeeUsd > 0 && arbResult.l1Usd > 0, "decision=" + arbResult.decision + " out=" + arbResult.quoteOutUsd + " netFee=" + arbResult.networkFeeUsd + " l1=" + arbResult.l1Usd);
+check("mock arbitrum: price impact uses the Arbitrum pool", Number.isFinite(arbResult.priceImpactBps) && arbResult.priceImpactBps > 0, "impact=" + arbResult.priceImpactBps);
+check("mock arbitrum: source URL is Arbitrum block explorer", arbResult.sourceUrl === "https://arbiscan.io/block/100", arbResult.sourceUrl);
+
+const legacyResult = await runPreflight({
+  amountUsd: 50,
+  fetchImpl: mockFetch({
+    quoteOutRaw: 9800000n, // 0.098 cbZEC at $500 = $49
+    gasPriceWei: 1000000,
+    l1Wei: 0n,
+  }),
+  readAt: "2026-12-17T00:00:00Z",
+});
+const legacyText = formatPreflight(legacyResult);
+check("legacy: cbBTC>cbZEC keeps its old REFUSE output shape", legacyText.startsWith("REFUSE cbBTC>cbZEC $50.00") && legacyText.includes("pool fees $0.52 (0.05% + 1.00%, inside router quote)") && legacyText.includes("net $48.85 | edge -229.5 bps"), legacyText);
+check("legacy: default output does not add new lines", !legacyText.includes("price impact") && !legacyText.includes("clears MIN_EDGE_BPS") && !legacyText.includes("read time UTC"), legacyText);
+
+// Price impact accepts a multi-hop route with both legs at the same block.
+const multiHop = ROUTES["base:cbBTC>cbZEC"];
+const multiSpot = priceImpactBps(
+  multiHop,
+  CHAINS.base,
+  100000n, // 0.001 cbBTC
+  9800000n, // 0.098 cbZEC
+  {
+    "0xfbb6eed8e7aa03b138556eedaf5d271a5e1e43ef": sqrtFromPrice(1, 50000, 6, 8),
+    "0x824ed9d2f9ca65636eba5a89d3bc3c9fe7cc3f9a": sqrtFromPrice(1, 500, 6, 8),
+  }
+);
+check("impact: multi-hop price impact is finite", Number.isFinite(multiSpot) && multiSpot > 0, "impact=" + multiSpot);
+
+// SKIPPED when a pool has no confirmed source. No network call is made.
+const unconfirmed = JSON.parse(JSON.stringify(ROUTES["base:cbBTC>WETH"]));
+unconfirmed.hops[0].pool = null;
+const skipped = await runAllRoutes({
+  amountUsd: 50,
+  routeIds: ["base:cbBTC>WETH"],
+  routeDefs: { "base:cbBTC>WETH": unconfirmed },
+  fetchImpl: async () => {
+    throw new Error("should not fetch an unconfirmed route");
+  },
+});
+const skippedText = formatAllResults(skipped);
+check("skip: unconfirmed pool prints SKIPPED with the reason, never zero", skipped[0].status === "SKIPPED" && skippedText.includes("SKIPPED Base cbBTC>WETH: pool for cbBTC>WETH fee 500 is not confirmed from a source"), skippedText);
+
+// FAILED on a read error: runPreflight rejects instead of returning zero.
+let readError = null;
+try {
+  await runPreflight({
+    amountUsd: 50,
+    routeId: "base:cbBTC>WETH",
+    fetchImpl: async () => {
+      throw new Error("mock read failed");
+    },
+  });
+} catch (e) {
+  readError = e;
+}
+check("failed read: runPreflight rejects with the reason", Boolean(readError) && readError.message.includes("mock read failed"), String(readError));
+
+// Red proof: the real CLI with a failed read prints FAILED and exits non-zero.
+const here = dirname(fileURLToPath(import.meta.url));
+const relayRoot = join(here, "..");
+const script = join(relayRoot, "scripts/quoter-preflight.mjs");
+const failPreload = pathToFileURL(join(here, "quoter-preflight-fail-fetch.mjs")).href;
+const redLegacy = spawnSync(process.execPath, ["--import", failPreload, script, "50"], { encoding: "utf8", cwd: relayRoot });
+check(
+  "red proof: failed read prints FAILED and exits non-zero, not zero",
+  redLegacy.status !== 0 && /^FAILED /.test(redLegacy.stdout.trim()) && redLegacy.stdout.includes("red-proof forced read failure") && !redLegacy.stdout.includes("PASS") && !redLegacy.stdout.includes("REFUSE"),
+  `status=${redLegacy.status} stdout=${JSON.stringify(redLegacy.stdout)} stderr=${JSON.stringify(redLegacy.stderr)}`
+);
+const redAll = spawnSync(process.execPath, ["--import", failPreload, script, "50", "--all"], { encoding: "utf8", cwd: relayRoot });
+const failedLines = (redAll.stdout.match(/^FAILED /gm) || []).length;
+check(
+  "red proof: --all failed read prints FAILED for each route and exits non-zero",
+  redAll.status !== 0 && failedLines === ROUTE_IDS.length && !redAll.stdout.includes("| $50.00 |"),
+  `status=${redAll.status} failedLines=${failedLines} stdout=${JSON.stringify(redAll.stdout)}`
+);
 
 console.log(pass + " pass, " + fail + " fail");
 process.exit(fail === 0 ? 0 : 1);

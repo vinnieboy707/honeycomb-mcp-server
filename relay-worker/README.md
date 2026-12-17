@@ -239,13 +239,15 @@ This Worker records. It never moves money. The arbitrage plan, the three parts i
 needs, and the caps a signer must obey live in [TRADING.md](TRADING.md), frozen in the
 `trading` row of `contract.json` and checked by `node test/trading.test.mjs`. No
 always-on quoter service and no signer exist. A read-only preflight script,
-`scripts/quoter-preflight.mjs`, quotes one route and checks four frozen caps; it has no
-key and no send path. `test/quoter-preflight.test.mjs` checks its pass and refuse paths
-in the deploy gate. `src/intent-gate.js` is the pure rule gate for a passed proposal:
-it enforces `MIN_EDGE_BPS` 30, `MAX_TRADE_USD` 50, the 15-minute `VOTE_WINDOW_MS`
-(900000 ms), the main VP release, and Base chain and checksum checks. It has no avenue
-for a send; `test/intent-gate.test.mjs` checks its pass and refuse paths in the deploy
-gate. See `../docs/TRADE-INTENT-EXECUTOR.md`. No key is stored, and no
+`scripts/quoter-preflight.mjs`, quotes the reviewed Base and Arbitrum routes (and keeps
+the legacy Base `cbBTC>cbZEC` default) at `cbBTC`/`WETH`/`USDC` pairs and checks four
+frozen caps; it has no key and no send path. Run `node scripts/quoter-preflight.mjs 50
+--all` for the full table. `test/quoter-preflight.test.mjs` checks its pass, refuse,
+skipped and failed paths in the deploy gate. `src/intent-gate.js` is the pure rule gate
+for a passed proposal: it enforces `MIN_EDGE_BPS` 30, `MAX_TRADE_USD` 50, the 15-minute
+`VOTE_WINDOW_MS` (900000 ms), the main VP release, and Base chain and checksum checks.
+It has no avenue for a send; `test/intent-gate.test.mjs` checks its pass and refuse
+paths in the deploy gate. See `../docs/TRADE-INTENT-EXECUTOR.md`. No key is stored, and no
 transaction has been built, signed, or sent. POLICY R12 holds the line.
 
 ## Supabase (Chronos)

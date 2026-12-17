@@ -32,9 +32,14 @@ No always-on Quoter service and no Signer are built. This file describes the sha
 they must have. It does not build them.
 
 A read-only, no-key preflight script exists at `scripts/quoter-preflight.mjs`. It reads
-one Base block, asks the router quote for `cbBTC>cbZEC`, subtracts estimated gas, L1,
-slippage and revert reserve, and checks four caps from `contract.json`. It prints
-`PASS` or `REFUSE` and exits 0 or 1. It has no key, no signer, no send path, and is not
+one block per route on Base or Arbitrum, asks the router quote, reads the pool for price
+impact, subtracts estimated gas, L1, slippage and revert reserve, and checks four caps
+from `contract.json`. Its default run keeps the Base `cbBTC>cbZEC` output; `--all`
+quotes the reviewed Base and Arbitrum routes with documented router, token and
+pool-fee sources and prints route, notional, quoted out, price impact, pool fee,
+network fee, net gap, net edge, floor comparison, block, source URL and read time UTC.
+It prints `PASS`, `REFUSE`, `FAILED` for a read error, or `SKIPPED` when a pool has no
+confirmed source, and exits 0 or 1. It has no key, no signer, no send path, and is not
 part of the deploy gate. Its test is `node test/quoter-preflight.test.mjs`.
 
 ## Why the Worker cannot trade
@@ -68,10 +73,11 @@ Each step is a rule for the quoter and the signer. The full loop does not run to
    in raw token units and wei. Convert with an explicit, dated price. That is R9
    applied to profit: no invented number.
 
-The preflight script covers a read-only part of steps 1 to 4 for one route: it reads a
-block, quotes through the router at that block, subtracts the cost estimates, and checks
-the caps. It does not simulate a transaction, sign, or send. Steps 5 to 7 apply to a
-signer that does not exist.
+The preflight script covers a read-only part of steps 1 to 4 for the reviewed routes:
+it reads a block, quotes through the router at that block, reads the pools at the same
+block for price impact, subtracts the cost estimates, and checks the caps. It does not
+simulate a transaction, sign, or send. Steps 5 to 7 apply to a signer that does not
+exist.
 
 ## The caps
 
@@ -117,8 +123,9 @@ Say it plainly:
 
 - No always-on quoter service. No signer. No key. No transaction has been built,
   signed or sent.
-- A read-only preflight script exists at `scripts/quoter-preflight.mjs`. It only
-  quotes one route and prints `PASS` or `REFUSE`. It has no key and no send path.
+- A read-only preflight script exists at `scripts/quoter-preflight.mjs`. It quotes
+  the reviewed Base and Arbitrum routes, or the legacy Base `cbBTC>cbZEC` default,
+  and prints `PASS`, `REFUSE`, `FAILED` or `SKIPPED`. It has no key and no send path.
 - The pure rule gate in `src/intent-gate.js` is tested but not wired to a route, a
   signer or a send path. See `../docs/TRADE-INTENT-EXECUTOR.md`.
 - No profit has been measured by the checked tests. No trade has been simulated or sent.
@@ -126,7 +133,8 @@ Say it plainly:
   running process enforces them at a signing boundary.
 - `test/trading.test.mjs` checks the boundary and the documents. It does not test a
   trade, because there is no trade to test. `test/quoter-preflight.test.mjs` checks
-  the read-only decision logic against fixed numbers, not a live quote.
+  the read-only decision logic with fixed numbers and a mocked quoter, not a live
+  quote.
 
 ## What this plan does not promise
 
