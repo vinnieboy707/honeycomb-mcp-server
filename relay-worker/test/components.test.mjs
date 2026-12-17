@@ -110,6 +110,55 @@ if (routes.size > 0 && missingRoutes.length === 0) {
   bad("routes:docs-COMPONENTS", "missing from docs/COMPONENTS.md: " + (missingRoutes.join(", ") || "no routes found"));
 }
 
+// The proof table must have no duplicate commit proof row, and every commit
+// hash in each Source cell must be 40 lowercase hex characters.
+const proofsText = readFileSync(join(root, "..", "docs", "PROOFS.md"), "utf8");
+const proofRows = [];
+let inProofTable = false;
+for (const line of proofsText.split("\n")) {
+  const t = line.trim();
+  if (t === "| Proof | Result | Source | Read time |") {
+    inProofTable = true;
+    continue;
+  }
+  if (!inProofTable) continue;
+  if (!t.startsWith("|")) break;
+  if (t.startsWith("| ---") || t.startsWith("|---")) continue;
+  const cells = t.slice(1, t.length - 1).split("|").map((c) => c.trim());
+  if (cells.length !== 4) {
+    bad("proofs:commit-rows", "a PROOFS.md row has " + cells.length + " cells, want 4: " + t.slice(0, 60));
+    continue;
+  }
+  proofRows.push(cells);
+}
+
+const badProofHashes = [];
+const duplicateProofRows = [];
+const seenProofRows = new Set();
+for (const cells of proofRows) {
+  const proofName = cells[0];
+  const source = cells[2];
+  for (const m of source.matchAll(/`([0-9a-fA-F]{7,})`/g)) {
+    const hash = m[1];
+    if (!/^[0-9a-f]{40}$/.test(hash)) badProofHashes.push(hash + " in " + proofName);
+    else {
+      const key = proofName + "|" + hash;
+      if (seenProofRows.has(key)) duplicateProofRows.push(hash + " (" + proofName + ")");
+      seenProofRows.add(key);
+    }
+  }
+}
+
+if (proofRows.length > 0 && badProofHashes.length === 0 && duplicateProofRows.length === 0) {
+  ok("proofs:commit-rows");
+} else {
+  const why = [];
+  if (proofRows.length === 0) why.push("no proof rows found");
+  if (badProofHashes.length > 0) why.push("commit hash is not 40 lowercase hex: " + badProofHashes.join(", "));
+  if (duplicateProofRows.length > 0) why.push("duplicate commit proof row: " + duplicateProofRows.join(", "));
+  bad("proofs:commit-rows", why.join("; "));
+}
+
 console.log("");
 console.log(pass + " pass, " + fail + " fail");
 process.exit(fail === 0 ? 0 : 1);
