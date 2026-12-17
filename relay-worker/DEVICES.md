@@ -62,7 +62,7 @@ Then run the gate before any work, exactly as on the laptop:
 sh scripts/gate.sh
 ```
 
-The gate runs the syntax pass and eight checks. A red check means stop.
+The gate runs the syntax pass and nine checks. A red check means stop.
 
 `scripts/termux-setup.sh` does the first three steps for you. Run it with the device
 name as the one argument:

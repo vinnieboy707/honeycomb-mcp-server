@@ -31,7 +31,7 @@ skills/
 
 ## The gate
 
-`node skills/check.mjs` is the fifth check of the deploy gate, in `scripts/gate.sh`. It
+`node skills/check.mjs` is the ninth check of the deploy gate, in `scripts/gate.sh`. It
 fails when a skill has no folder name match, no description, no trigger word, a body
 over 300 lines, a path that does not exist, or no row in this table. The same rule as
 the rest of the folder: a claim has a check, or it is labelled (POLICY R11).

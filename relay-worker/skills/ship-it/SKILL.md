@@ -13,8 +13,8 @@ A red check means no deploy (POLICY R7). The order is fixed.
 sh scripts/gate.sh
 ```
 
-It runs the syntax pass and eight checks in order and stops on the first red. The
-eight checks by hand:
+It runs the syntax pass and nine checks in order and stops on the first red. The
+nine checks by hand:
 
 ```
 node test/fake-kv.test.mjs
@@ -24,6 +24,7 @@ node test/regression.test.mjs
 node test/components.test.mjs
 node test/trading.test.mjs
 node test/docs.test.mjs
+node test/quoter-preflight.test.mjs
 node skills/check.mjs
 ```
 

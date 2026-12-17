@@ -15,7 +15,7 @@ the latest live route check.
 [skills/README.md](skills/README.md) holds six working rules, one per area: the candle
 pipeline, the Worker runtime, chain reads, the deploy and cron work, the rule layer, and
 the test harness. Read the one that matches the area before you edit it.
-`node skills/check.mjs` checks the folder. It is the eighth check in the deploy gate.
+`node skills/check.mjs` checks the folder. It is the ninth check in the deploy gate.
 
 ## Source layout
 
@@ -231,7 +231,8 @@ needs, and the caps a signer must obey live in [TRADING.md](TRADING.md), frozen 
 `trading` row of `contract.json` and checked by `node test/trading.test.mjs`. No
 always-on quoter service and no signer exist. A read-only preflight script,
 `scripts/quoter-preflight.mjs`, quotes one route and checks four frozen caps; it has no
-key, no send path, and is not part of the deploy gate. No key is stored, and no
+key and no send path. `test/quoter-preflight.test.mjs` checks its pass and refuse paths
+in the deploy gate. No key is stored, and no
 transaction has been built, signed, or sent. POLICY R12 holds the line.
 
 ## Supabase (Chronos)
@@ -243,13 +244,13 @@ called or applied in this docs pass. See `supabase/README.md` for that side.
 ## Deploy (run from the repo root, one line each)
 
 Run the gate first. A red check means no deploy (see [POLICY.md](POLICY.md)). One
-command runs the syntax pass and eight checks in order and stops at the first red:
+command runs the syntax pass and nine checks in order and stops at the first red:
 
 ```
 sh relay-worker/scripts/gate.sh
 ```
 
-Or, inside `relay-worker/`, `sh scripts/gate.sh`. The eight checks by hand are:
+Or, inside `relay-worker/`, `sh scripts/gate.sh`. The nine checks by hand are:
 
 ```
 node test/fake-kv.test.mjs
@@ -259,12 +260,11 @@ node test/regression.test.mjs
 node test/components.test.mjs
 node test/trading.test.mjs
 node test/docs.test.mjs
+node test/quoter-preflight.test.mjs
 node skills/check.mjs
 ```
 
-`node test/quoter-preflight.test.mjs` is also run by GitHub Actions. It is not part of
-the deploy gate because it checks a read-only external quote helper, not the Worker.
-The eight gate checks and the quoter preflight run in GitHub Actions on every push
+The nine gate checks run in GitHub Actions on every push
 that touches `relay-worker/`, on pull requests, and once a day at 15:20 UTC
 (`.github/workflows/relay.yml`). That workflow is a signal, not a stop. The Cloudflare
 deploy is manual.

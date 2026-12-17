@@ -2,11 +2,12 @@
 //
 //   node test/docs.test.mjs
 //
-// It reads the Worker source, wrangler.toml, README, live-vs-main, and the two
-// COMPONENTS files. It fails when a route, cron, KV key, config value, read time,
-// or deploy command is missing or wrong.
+// It reads the Worker source, wrangler.toml, README, live-vs-main, PROOFS,
+// MAINNET, the two COMPONENTS files, and gate.sh. It fails when a route, cron,
+// KV key, config value, read time, deploy command, proof commit, or gate check is
+// missing or wrong.
 
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
@@ -46,6 +47,7 @@ const livePath = join(repo, "docs/RELAY-LIVE-VS-MAIN.md");
 const liveDoc = existsSync(livePath) ? read(livePath) : "";
 const rootReadme = read(join(repo, "README.md"));
 const proofs = read(join(repo, "docs/PROOFS.md"));
+const mainnet = read(join(root, "MAINNET.md"));
 
 // 1. Route list, read from the code.
 const routes = new Set();
@@ -220,6 +222,54 @@ check(
   "no-silent-failure:markers",
   missingMarkers.length === 0,
   "missing error-report markers: " + missingMarkers.join(", ")
+);
+
+// 10. Proof documents name the real main commit, not a stale one.
+//     The docs record the main commit of the proof run. Update this pair only
+//     when the proof run is repeated on a newer main commit.
+const expectedMainFull = "7b0bc2f6744ffeac11160e763bb6a13156190158";
+const expectedMainShort = expectedMainFull.slice(0, 7);
+const liveShortMatch = /compared with the code on `main` at `([0-9a-f]+)`/.exec(liveDoc);
+const liveFullMatch = /Main tree read:\s*`([0-9a-f]+)`/.exec(liveDoc);
+const proofBaseHashes = [...proofs.matchAll(/working tree based on\s*`([0-9a-f]+)`/g)].map((m) => m[1]);
+const mainnetMatch = /Status at the docs pass on `([0-9a-f]+)`/.exec(mainnet);
+const staleCommitClaims = [];
+if (!liveShortMatch || liveShortMatch[1] !== expectedMainShort) {
+  staleCommitClaims.push("RELAY-LIVE-VS-MAIN main at " + (liveShortMatch ? liveShortMatch[1] : "missing"));
+}
+if (!liveFullMatch || liveFullMatch[1] !== expectedMainFull) {
+  staleCommitClaims.push("RELAY-LIVE-VS-MAIN main tree read " + (liveFullMatch ? liveFullMatch[1] : "missing"));
+}
+if (proofBaseHashes.length === 0) staleCommitClaims.push("PROOFS working tree base missing");
+for (const hash of proofBaseHashes) {
+  if (hash !== expectedMainFull) staleCommitClaims.push("PROOFS working tree base " + hash);
+}
+if (!mainnetMatch || mainnetMatch[1] !== expectedMainShort) {
+  staleCommitClaims.push("MAINNET docs pass " + (mainnetMatch ? mainnetMatch[1] : "missing"));
+}
+const uniqueStaleClaims = [...new Set(staleCommitClaims)];
+check(
+  "proofs:main-commit-current",
+  uniqueStaleClaims.length === 0,
+  "docs must name the real main commit " + expectedMainShort + " (" + expectedMainFull + "): " + uniqueStaleClaims.join("; ")
+);
+
+// 11. The deploy gate syntax pass and check list cover every test file in test/.
+const gateScript = read(join(root, "scripts/gate.sh"));
+const testFiles = readdirSync(join(root, "test")).filter((name) => name.endsWith(".test.mjs")).sort();
+const syntaxLine = (/for f in ([^\n]*)\ndo/.exec(gateScript) || [])[1] || "";
+const runLine = (/for cmd in ([^\n]*)\ndo/.exec(gateScript) || [])[1] || "";
+const missingSyntaxTests = testFiles.filter((name) => !syntaxLine.split(/\s+/).includes("test/" + name));
+const missingRunTests = testFiles.filter((name) => !runLine.includes('"node test/' + name + '"'));
+check(
+  "gate:syntax-covers-tests",
+  testFiles.length > 0 && missingSyntaxTests.length === 0,
+  "scripts/gate.sh syntax pass misses test files: " + (missingSyntaxTests.join(", ") || "none found")
+);
+check(
+  "gate:runs-every-test-file",
+  testFiles.length > 0 && missingRunTests.length === 0,
+  "scripts/gate.sh check list misses test files: " + (missingRunTests.join(", ") || "none found")
 );
 
 console.log("");
