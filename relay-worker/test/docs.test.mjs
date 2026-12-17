@@ -189,7 +189,8 @@ check(
   "proofs:current",
   proofs.includes("relay-worker/test/docs.test.mjs") &&
     proofs.includes("relay-worker/scripts/gate.sh") &&
-    proofs.includes("relay-worker/test/quoter-preflight.test.mjs"),
+    proofs.includes("relay-worker/test/quoter-preflight.test.mjs") &&
+    proofs.includes("relay-worker/test/intent-preflight.test.mjs"),
   "docs/PROOFS.md must name the docs check, the gate, and the quoter preflight test"
 );
 check(

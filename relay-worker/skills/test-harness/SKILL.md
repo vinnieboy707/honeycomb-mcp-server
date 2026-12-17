@@ -19,6 +19,7 @@ No dependency, no network, no account. A check is the only proof a reviewer acce
 | `test/docs.test.mjs` | README, live-vs-main, PROOFS, MAINNET, COMPONENTS, gate.sh, `wrangler.toml`, both Worker source files | does every route, cron, KV key, config value, read time, deploy command, and proof commit match the code, does the gate run every test file, and does any catch or array fallback hide a failure? |
 | `test/quoter-preflight.test.mjs` | `scripts/quoter-preflight.mjs` and `contract.json` | does the read-only quote decision pass and refuse correctly? |
 | `test/intent-gate.test.mjs` | `src/intent-gate.js`, `contract.json`, `TRADING.md`, `honeycomb/council.py` | does the pure trade-intent gate pass and refuse every rule? |
+| `test/intent-preflight.test.mjs` | `../scripts/intent-preflight.mjs`, the fixtures, and a GET-only fake Supabase | does the read-only preflight pass, refuse each rule, and fail closed? |
 
 ## How the fake world is built
 
@@ -54,7 +55,7 @@ check('a rerun of one hour writes no second row', countKeys() === before, 'keys 
   same commit, or the other two files fail.
 - A new route, cron, KV key, or config value also goes into `README.md`,
   `docs/RELAY-LIVE-VS-MAIN.md`, and `docs/COMPONENTS.md`, or `test/docs.test.mjs` fails.
-- The gate runs ten checks in this order after the syntax pass: behaviour, keeper,
+- The gate runs eleven checks in this order after the syntax pass: behaviour, keeper,
   relay-agent, contract, components, trading, docs, quoter preflight, intent gate,
-  skills. See `skills/ship-it/SKILL.md`.
+  skills, intent preflight. See `skills/ship-it/SKILL.md`.
 - Run one file while you work: `node test/fake-kv.test.mjs`. Read the exit code.

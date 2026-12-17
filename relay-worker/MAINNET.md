@@ -9,7 +9,7 @@ tables are not in this workspace. This sheet does not clear them.
 
 | Area | State | Evidence | Open step |
 | --- | --- | --- | --- |
-| Local Worker checks | GREEN | `sh relay-worker/scripts/gate.sh` exits 0 and runs the syntax pass plus ten checks, including `test/quoter-preflight.test.mjs` and `test/intent-gate.test.mjs`. Counts and read time are in `docs/PROOFS.md`. | Re-run before the next deploy. |
+| Local Worker checks | GREEN | `sh relay-worker/scripts/gate.sh` exits 0 and runs the syntax pass plus eleven checks, including `test/quoter-preflight.test.mjs`, `test/intent-gate.test.mjs`, and `test/intent-preflight.test.mjs`. Counts and read time are in `docs/PROOFS.md`. | Re-run before the next deploy. |
 | Live route reachability | PARTIAL | Plain probes at `2026-12-17T06:45:22Z`: `/health` 200; 16 of 19 built method and path pairs answer with the expected 200 or 401; `GET /keeper/history`, `POST /keeper/replay`, and `POST /keeper/pause` return 404. See `docs/RELAY-LIVE-VS-MAIN.md`. | Deploy the current `main` with Chenzo's token. |
 | Live behind-auth features | NOT CHECKED | HMAC, dedupe, 24 hour retention, 503 on failure, retries, history, replay, pause, and the pause flag act after the keeper token check. No token was used in this pass. | Run an authenticated smoke test after deploy. |
 | Live phone push | NOT CHECKED | `POST /alert` and `POST /keeper` answer 401 without a token. With `NTFY_TOPIC` unset the code returns `pushed:"off"`. | Set `NTFY_TOPIC` and send one test alert. |

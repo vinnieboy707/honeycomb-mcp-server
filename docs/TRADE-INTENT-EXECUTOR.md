@@ -136,10 +136,67 @@ This gate is not wired into the Worker and has no route, cron, KV key, key,
 signer or send path. The executor still needs its own service, reviewed key
 store, dry-run default and Chenzo's approval for each send.
 
+## Read-only preflight script
+
+`scripts/intent-preflight.mjs` is the read-only bridge from the real ledger to the
+pure gate. It runs from the repo root:
+
+```sh
+SUPABASE_URL=<url> SUPABASE_SERVICE_KEY=<service-key> node scripts/intent-preflight.mjs
+node scripts/intent-preflight.mjs --fixture relay-worker/test/fixtures/intent-preflight/pass.json
+```
+
+In real mode it reads the newest `public.chain_trade_intents` row ordered by
+`written_at desc`, then its `public.council_proposals` row by `proposal_id`, using
+HTTPS GET requests only. It never writes to Supabase, never signs and never sends.
+It maps `proposal.closed_at` to `proposal.decidedAt`; a missing time stays missing and
+the gate refuses `MISSING_VALUE`.
+
+For the fresh-quote rule it calls `runPreflight()` from
+`relay-worker/scripts/quoter-preflight.mjs` on every run. It does not read
+`price_at_proposal` or `candle_ts` from the intent row. The router quote already
+includes the pool fee, so the preflight adds `poolFeesUsd` back once to `outUsd` and
+passes `poolFeesUsd`, `slippageUsd`, `revertReserveUsd` (`revertUsd`), `gasUsd`, and
+`networkFeeUsd` (`l1Usd`) to the gate. The net edge matches the quoter preflight and
+no fee is counted twice. The quote timestamp is recorded at run time and the source is
+`quoter-preflight`. If the quote read throws or returns an invalid or non-positive
+number, the script prints `FAILED quote read failed: <reason>` and exits 1, never zero.
+
+Real mode has no main VP release source yet, so it passes no release and the gate
+refuses `NO_RELEASE` if earlier rules pass. A fixture may hold `intent`, `proposal`,
+`mainVpRelease`, an optional fixed `quote`, and an optional fixed `now` for tests. If a
+fixture has no quote, the script still calls the live quote function at run time.
+
+Output is one of:
+
+- `PASS ...` with an `inputs:` JSON block holding every gate input, exit 0;
+- one `REFUSE <CODE>: <one reason>` line, exit 1;
+- `FAILED <reason>`, exit 1, with the service key redacted if a response echoes it.
+
+## Preflight tests and red proof
+
+`node relay-worker/test/intent-preflight.test.mjs` uses fixture files for every refusal
+code and one pass, plus a fake GET-only Supabase fetch and a fake live quote function.
+It passed `23 pass, 0 fail`.
+
+The red proof ran the script on fixtures and then broke one gate constant at a time:
+
+- With the coded rules, the stale-quote fixture printed
+  `REFUSE STALE_QUOTE: quote is 960000 ms old, above VOTE_WINDOW_MS 900000 ms` and
+  exited 1. With `VOTE_WINDOW_MS` set to one hour the same fixture printed `PASS` and
+  exited 0, and the test file gave `21 pass, 2 fail`, exit 1. Restored: `23 pass, 0 fail`.
+- With the coded rules, the edge-floor fixture printed
+  `REFUSE EDGE_FLOOR: net edge 10.00 bps after $0.592 costs is below MIN_EDGE_BPS 30`
+  and exited 1. With `MIN_EDGE_BPS` set to zero the same fixture printed `PASS` and
+  exited 0, and the test file gave `22 pass, 1 fail`, exit 1. Restored: `23 pass, 0 fail`.
+
+The source is restored after each mutation and the full gate passes.
+
 ## Refusal tests
 
 `node test/intent-gate.test.mjs` covers every refusal path and the one pass
-path:
+path. `node test/intent-preflight.test.mjs` covers the same codes through fixture
+rows and the read-only script:
 
 - proposal missing, open, blocked, vetoed, expired, wrong kind, or missing id;
 - quote missing, missing timestamp, missing source, stale by more than 15
@@ -174,8 +231,9 @@ The source is restored after each mutation and the full gate passes.
 ## What is not built
 
 - No executor process, no signer, no private key, no wallet and no send path.
-- No live quote fetch, chain read, Supabase write or KV write.
+- No Supabase write and no KV write. The preflight reads Supabase and a live quote.
 - No route or cron calls this gate yet.
+- No main VP release source is stored or read yet.
 - No live trade has been built, signed or sent. No money moved.
 - Wiring the gate to a signer needs a separate reviewed change and Chenzo's
   approval for each live send.
@@ -184,5 +242,6 @@ The source is restored after each mutation and the full gate passes.
 
 ```sh
 node relay-worker/test/intent-gate.test.mjs
+node relay-worker/test/intent-preflight.test.mjs
 sh relay-worker/scripts/gate.sh
 ```

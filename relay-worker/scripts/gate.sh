@@ -3,7 +3,7 @@
 #
 #   sh scripts/gate.sh
 #
-# Step 1 is the syntax pass. Steps 2 to 11 are the ten checks.
+# Step 1 is the syntax pass. Steps 2 to 12 are the eleven checks.
 # Exit 0 means everything passed. Any other number names the step that failed.
 
 set -eu
@@ -13,7 +13,7 @@ cd "$here"
 
 n=1
 printf 'gate %s: syntax\n' "$n"
-for f in src/index.js src/core.js src/intent-gate.js test/fake-kv.test.mjs test/keeper.test.mjs test/relay-agent.test.mjs test/regression.test.mjs test/components.test.mjs test/trading.test.mjs test/docs.test.mjs test/quoter-preflight.test.mjs test/intent-gate.test.mjs scripts/report.mjs skills/check.mjs
+for f in src/index.js src/core.js src/intent-gate.js test/fake-kv.test.mjs test/keeper.test.mjs test/relay-agent.test.mjs test/regression.test.mjs test/components.test.mjs test/trading.test.mjs test/docs.test.mjs test/quoter-preflight.test.mjs test/intent-gate.test.mjs ../scripts/intent-preflight.mjs test/intent-preflight.test.mjs scripts/report.mjs skills/check.mjs
 do
   node --check "$f"
   printf '  ok %s\n' "$f"
@@ -23,7 +23,7 @@ sh -n scripts/gate.sh
 sh -n scripts/prove-live.sh
 printf '  ok scripts/termux-setup.sh scripts/gate.sh scripts/prove-live.sh\n'
 
-for cmd in "node test/fake-kv.test.mjs" "node test/keeper.test.mjs" "node test/relay-agent.test.mjs" "node test/regression.test.mjs" "node test/components.test.mjs" "node test/trading.test.mjs" "node test/docs.test.mjs" "node test/quoter-preflight.test.mjs" "node test/intent-gate.test.mjs" "node skills/check.mjs"
+for cmd in "node test/fake-kv.test.mjs" "node test/keeper.test.mjs" "node test/relay-agent.test.mjs" "node test/regression.test.mjs" "node test/components.test.mjs" "node test/trading.test.mjs" "node test/docs.test.mjs" "node test/quoter-preflight.test.mjs" "node test/intent-gate.test.mjs" "node skills/check.mjs" "node test/intent-preflight.test.mjs"
 do
   n=$((n + 1))
   printf 'gate %s: %s\n' "$n" "$cmd"

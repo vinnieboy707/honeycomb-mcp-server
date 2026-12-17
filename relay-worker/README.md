@@ -27,6 +27,9 @@ the test harness. Read the one that matches the area before you edit it.
   line, and the three cron jobs.
 - `src/intent-gate.js` is the pure trade-intent rule gate. It has no network, key,
   signer or send path and is not wired to a route. See `../docs/TRADE-INTENT-EXECUTOR.md`.
+- `../scripts/intent-preflight.mjs` reads the newest intent row and its council proposal
+  from Supabase with GET only, fetches a fresh quote through `scripts/quoter-preflight.mjs`,
+  and runs the pure gate. It has no write, key, signer or send path.
 - `wrangler.toml` holds the bindings and the three cron strings.
 - `contract.json` holds frozen facts for the contract and trading checks.
 
@@ -247,25 +250,33 @@ skipped and failed paths in the deploy gate. `src/intent-gate.js` is the pure ru
 for a passed proposal: it enforces `MIN_EDGE_BPS` 30, `MAX_TRADE_USD` 50, the 15-minute
 `VOTE_WINDOW_MS` (900000 ms), the main VP release, and Base chain and checksum checks.
 It has no avenue for a send; `test/intent-gate.test.mjs` checks its pass and refuse
-paths in the deploy gate. See `../docs/TRADE-INTENT-EXECUTOR.md`. No key is stored, and no
+paths in the deploy gate. `../scripts/intent-preflight.mjs` reads the newest
+`chain_trade_intents` row and its proposal from Supabase with `SUPABASE_URL` and
+`SUPABASE_SERVICE_KEY`, GET only, fetches a fresh quote through
+`scripts/quoter-preflight.mjs`, and runs the pure gate. It prints PASS with all inputs,
+one REFUSE line with exit 1, or FAILED on a read failure;
+`test/intent-preflight.test.mjs` checks its fixtures and red proofs in the deploy gate.
+See `../docs/TRADE-INTENT-EXECUTOR.md`. No key is stored, and no
 transaction has been built, signed, or sent. POLICY R12 holds the line.
 
 ## Supabase (Chronos)
 
 The Worker holds no Supabase key and does not call Supabase. The edge function
 `relay-agent` and the SQL files in `supabase/` are separate artifacts. They were not
-called or applied in this docs pass. See `supabase/README.md` for that side.
+called or applied in this docs pass. The read-only `../scripts/intent-preflight.mjs`
+reads the newest intent and proposal with GET only through `SUPABASE_URL` and
+`SUPABASE_SERVICE_KEY` and never writes. See `supabase/README.md` for the edge function.
 
 ## Deploy (run from the repo root, one line each)
 
 Run the gate first. A red check means no deploy (see [POLICY.md](POLICY.md)). One
-command runs the syntax pass and ten checks in order and stops at the first red:
+command runs the syntax pass and eleven checks in order and stops at the first red:
 
 ```
 sh relay-worker/scripts/gate.sh
 ```
 
-Or, inside `relay-worker/`, `sh scripts/gate.sh`. The ten checks by hand are:
+Or, inside `relay-worker/`, `sh scripts/gate.sh`. The eleven checks by hand are:
 
 ```
 node test/fake-kv.test.mjs
@@ -278,9 +289,10 @@ node test/docs.test.mjs
 node test/quoter-preflight.test.mjs
 node test/intent-gate.test.mjs
 node skills/check.mjs
+node test/intent-preflight.test.mjs
 ```
 
-The ten gate checks run in GitHub Actions on every push
+The eleven gate checks run in GitHub Actions on every push
 that touches `relay-worker/`, on pull requests, and once a day at 15:20 UTC
 (`.github/workflows/relay.yml`). That workflow is a signal, not a stop. The Cloudflare
 deploy is manual.

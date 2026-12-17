@@ -1,0 +1,36 @@
+{
+  "now": 1797525000000,
+  "intent": {
+    "trade_hash": "f6c91cfecdbd6182b095d2b41043dde595c0895f649f3c13140ae6ae9bbc0a0f",
+    "chain": "base",
+    "target": "0xb2000000000000000000008501b13360000cb2ec",
+    "amount_usd": "45.00",
+    "route": "cbBTC>cbZEC",
+    "state": "proposed",
+    "proposal_id": 42,
+    "written_at": "2026-12-17T16:29:00Z"
+  },
+  "proposal": {
+    "id": 42,
+    "ts": "2026-12-17T16:25:00Z",
+    "kind": "trade",
+    "state": "passed",
+    "closed_at": "2026-12-17T16:25:00Z",
+    "closes_at": "2026-12-17T17:25:00Z"
+  },
+  "mainVpRelease": {
+    "proposalId": 42,
+    "issuedBy": "main-vp",
+    "expiresAt": 1797525000000
+  },
+  "quote": {
+    "takenAt": 1797524940000,
+    "source": "quoter-preflight",
+    "outUsd": 46.0,
+    "poolFeesUsd": 0.45,
+    "slippageUsd": 0.1,
+    "revertReserveUsd": 0.02,
+    "gasUsd": 0.02,
+    "networkFeeUsd": 0.002
+  }
+}

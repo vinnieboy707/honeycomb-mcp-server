@@ -42,6 +42,14 @@ It prints `PASS`, `REFUSE`, `FAILED` for a read error, or `SKIPPED` when a pool 
 confirmed source, and exits 0 or 1. It has no key, no signer, no send path, and is not
 part of the deploy gate. Its test is `node test/quoter-preflight.test.mjs`.
 
+A read-only trade-intent preflight exists at `../scripts/intent-preflight.mjs`. It reads
+the newest `chain_trade_intents` row and its `council_proposals` row from Supabase with
+GET only (`SUPABASE_URL` and `SUPABASE_SERVICE_KEY`), fetches a fresh quote through
+`scripts/quoter-preflight.mjs` at run time, and calls the pure gate in
+`src/intent-gate.js`. It prints `PASS` with all inputs, one `REFUSE <CODE>: <reason>`
+line with exit 1, or `FAILED <reason>` on a failed read. It has no Supabase write, key,
+signer or send path. Its test is `node test/intent-preflight.test.mjs`.
+
 ## Why the Worker cannot trade
 
 - The candle run is one cron an hour, at minute 7. Arbitrage on Base lives for about
@@ -127,7 +135,8 @@ Say it plainly:
   the reviewed Base and Arbitrum routes, or the legacy Base `cbBTC>cbZEC` default,
   and prints `PASS`, `REFUSE`, `FAILED` or `SKIPPED`. It has no key and no send path.
 - The pure rule gate in `src/intent-gate.js` is tested but not wired to a route, a
-  signer or a send path. See `../docs/TRADE-INTENT-EXECUTOR.md`.
+  signer or a send path. The read-only `../scripts/intent-preflight.mjs` runs it on the
+  newest Supabase intent and a fresh quote. See `../docs/TRADE-INTENT-EXECUTOR.md`.
 - No profit has been measured by the checked tests. No trade has been simulated or sent.
 - The caps above are numbers in a file. The preflight script reads four of them. No
   running process enforces them at a signing boundary.
@@ -164,6 +173,7 @@ All of these come first, and none of them is optional:
 
 ```
 node test/intent-gate.test.mjs
+node test/intent-preflight.test.mjs
 node test/trading.test.mjs
 node test/quoter-preflight.test.mjs
 ```
