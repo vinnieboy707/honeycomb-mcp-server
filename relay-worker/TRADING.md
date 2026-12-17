@@ -45,10 +45,19 @@ part of the deploy gate. Its test is `node test/quoter-preflight.test.mjs`.
 A read-only trade-intent preflight exists at `../scripts/intent-preflight.mjs`. It reads
 the newest `chain_trade_intents` row and its `council_proposals` row from Supabase with
 GET only (`SUPABASE_URL` and `SUPABASE_SERVICE_KEY`), fetches a fresh quote through
-`scripts/quoter-preflight.mjs` at run time, and calls the pure gate in
-`src/intent-gate.js`. It prints `PASS` with all inputs, one `REFUSE <CODE>: <reason>`
-line with exit 1, or `FAILED <reason>` on a failed read. It has no Supabase write, key,
-signer or send path. Its test is `node test/intent-preflight.test.mjs`.
+`scripts/quoter-preflight.mjs` at run time, loads the main VP release through
+`../scripts/main-vp-release.mjs`, and calls the pure gate in `src/intent-gate.js`. It
+prints `PASS` with all inputs, one `REFUSE <CODE>: <reason>` line with exit 1, or
+`FAILED <reason>` on a failed read. It has no Supabase write, key, signer or send path.
+Its test is `node test/intent-preflight.test.mjs`.
+
+The main VP release loader is `../scripts/main-vp-release.mjs`. It reads one JSON file
+(`MAIN_VP_RELEASE_FILE`) or an env JSON record (`MAIN_VP_RELEASE_JSON`), checks the
+issuer, chain, route and expiry, and returns the three fields the gate needs. It refuses
+`NO_RELEASE_SOURCE`, `RELEASE_SOURCE_CONFLICT`, `RELEASE_MISSING`, `RELEASE_MALFORMED`,
+`RELEASE_WRONG_CHAIN`, `RELEASE_WRONG_ROUTE`, or `RELEASE_EXPIRED` with one line and exit
+1. It has no key, signer, send or Supabase write. Its test is
+`node test/main-vp-release.test.mjs`.
 
 ## Why the Worker cannot trade
 
@@ -136,7 +145,10 @@ Say it plainly:
   and prints `PASS`, `REFUSE`, `FAILED` or `SKIPPED`. It has no key and no send path.
 - The pure rule gate in `src/intent-gate.js` is tested but not wired to a route, a
   signer or a send path. The read-only `../scripts/intent-preflight.mjs` runs it on the
-  newest Supabase intent and a fresh quote. See `../docs/TRADE-INTENT-EXECUTOR.md`.
+  newest Supabase intent, a fresh quote, and a main VP release from
+  `../scripts/main-vp-release.mjs`. The release loader reads a local JSON file or env
+  JSON only; it has no signature or hash field to check and no release creator service.
+  See `../docs/TRADE-INTENT-EXECUTOR.md`.
 - No profit has been measured by the checked tests. No trade has been simulated or sent.
 - The caps above are numbers in a file. The preflight script reads four of them. No
   running process enforces them at a signing boundary.
@@ -174,6 +186,7 @@ All of these come first, and none of them is optional:
 ```
 node test/intent-gate.test.mjs
 node test/intent-preflight.test.mjs
+node test/main-vp-release.test.mjs
 node test/trading.test.mjs
 node test/quoter-preflight.test.mjs
 ```

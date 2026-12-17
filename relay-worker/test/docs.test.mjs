@@ -190,8 +190,9 @@ check(
   proofs.includes("relay-worker/test/docs.test.mjs") &&
     proofs.includes("relay-worker/scripts/gate.sh") &&
     proofs.includes("relay-worker/test/quoter-preflight.test.mjs") &&
-    proofs.includes("relay-worker/test/intent-preflight.test.mjs"),
-  "docs/PROOFS.md must name the docs check, the gate, and the quoter preflight test"
+    proofs.includes("relay-worker/test/intent-preflight.test.mjs") &&
+    proofs.includes("relay-worker/test/main-vp-release.test.mjs"),
+  "docs/PROOFS.md must name the docs check, the gate, the preflight and release loader tests"
 );
 check(
   "components:docs-check",

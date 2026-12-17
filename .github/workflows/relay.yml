@@ -7,11 +7,13 @@ on:
   push:
     paths:
       - "relay-worker/**"
+      - "scripts/main-vp-release.mjs"
       - "scripts/intent-preflight.mjs"
       - ".github/workflows/relay.yml"
   pull_request:
     paths:
       - "relay-worker/**"
+      - "scripts/main-vp-release.mjs"
       - "scripts/intent-preflight.mjs"
   schedule:
     - cron: "20 15 * * *"
@@ -36,7 +38,7 @@ jobs:
         working-directory: relay-worker
         run: |
           set -eu
-          for f in src/index.js src/core.js src/intent-gate.js test/fake-kv.test.mjs test/keeper.test.mjs test/relay-agent.test.mjs test/regression.test.mjs test/components.test.mjs test/trading.test.mjs test/docs.test.mjs test/quoter-preflight.test.mjs test/intent-gate.test.mjs ../scripts/intent-preflight.mjs test/intent-preflight.test.mjs scripts/report.mjs skills/check.mjs; do
+          for f in src/index.js src/core.js src/intent-gate.js test/fake-kv.test.mjs test/keeper.test.mjs test/relay-agent.test.mjs test/regression.test.mjs test/components.test.mjs test/trading.test.mjs test/docs.test.mjs test/quoter-preflight.test.mjs test/intent-gate.test.mjs ../scripts/main-vp-release.mjs ../scripts/intent-preflight.mjs test/intent-preflight.test.mjs test/main-vp-release.test.mjs scripts/report.mjs skills/check.mjs; do
             node --check "$f"
             echo "ok $f"
           done
@@ -88,3 +90,7 @@ jobs:
       - name: Intent preflight, read only
         working-directory: relay-worker
         run: node test/intent-preflight.test.mjs
+
+      - name: Main VP release loader, read only
+        working-directory: relay-worker
+        run: node test/main-vp-release.test.mjs

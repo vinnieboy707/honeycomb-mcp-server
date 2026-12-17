@@ -39,15 +39,15 @@ A new column needs a line in `supabase/README.md` first. (III.3.1)
 R6. A change is disclosed. A change to a frozen fact needs the reason in the commit
 message and a line in `README.md`. A silent change is a regression. (VIII.8.1)
 
-R7. The check runs before the deploy. All eleven checks must pass, and
-`sh scripts/gate.sh` runs the syntax pass and all eleven in one command:
+R7. The check runs before the deploy. All twelve checks must pass, and
+`sh scripts/gate.sh` runs the syntax pass and all twelve in one command:
 `node test/fake-kv.test.mjs`, `node test/keeper.test.mjs`,
 `node test/relay-agent.test.mjs`, `node test/regression.test.mjs`,
 `node test/components.test.mjs`, `node test/trading.test.mjs`,
 `node test/docs.test.mjs`, `node test/quoter-preflight.test.mjs`,
-`node test/intent-gate.test.mjs`, `node skills/check.mjs`, and
-`node test/intent-preflight.test.mjs`. A deploy with a red
-check is not allowed. (V.5.1, VIII.8.2)
+`node test/intent-gate.test.mjs`, `node skills/check.mjs`,
+`node test/intent-preflight.test.mjs`, and `node test/main-vp-release.test.mjs`. A
+deploy with a red check is not allowed. (V.5.1, VIII.8.2)
 
 R8. Documentation is part of the product. A route with no README line is an
 undocumented route. A word with two meanings gets a row in `GLOSSARY.md`. Every
@@ -85,7 +85,7 @@ holds a key is never in this folder. (III.3.1, X.10.1)
 | R4 | review, plus the token scrub in `src/core.js` and `src/index.js` | a token could reach a log or an error body |
 | R5 | `supabase/functions/relay-agent/index.ts` allowlist | a column outside the list is sent |
 | R6 | this file and the commit rule | a frozen fact changes with no reason |
-| R7 | `scripts/gate.sh`, the syntax pass and eleven checks, run before the deploy | a check is red |
+| R7 | `scripts/gate.sh`, the syntax pass and twelve checks, run before the deploy | a check is red |
 | R8 | `test/regression.test.mjs`, check `docs:*`; `test/docs.test.mjs` | README lost a route, or a route, cron, key, config value, or deploy command is missing |
 | R9 | review of `src/core.js`, plus the known-price check in `test/fake-kv.test.mjs` | a USD number is invented, or the candle price stops matching the square root it reads |
 | R10 | `src/core.js` and `src/index.js` guards and logs, review | a missing binding or RPC stops the mailbox silently |
@@ -128,7 +128,7 @@ reader is misled.
 | Gate | Requirement (framework X.10.1) | Here | Evidence |
 | --- | --- | --- | --- |
 | Security | External audit complete | NO | No audit. One reviewer only. |
-| Testing | Coverage thresholds achieved | PARTLY | Eleven relay checks pass. No coverage number is measured. |
+| Testing | Coverage thresholds achieved | PARTLY | Twelve relay checks pass. No coverage number is measured. |
 | Deployment | Rollback validated | NO | Deploy is manual and no rollback was tested. |
 | Observability | Monitoring operational | PARTLY | One JSON line per core request. Keeper routes log delivery events. No dashboard, no uptime alert in this folder. |
 | Governance | Approvals documented | PARTLY | R1 to R12 are written. No approval record exists. |
@@ -146,13 +146,13 @@ row set first, not the framework.
 Say it plainly:
 
 - The Supabase rows are a record, not a gate. Nothing blocks a deploy on them.
-- The eleven checks run in GitHub Actions on every push to `relay-worker/`, on pull
+- The twelve checks run in GitHub Actions on every push to `relay-worker/`, on pull
   requests, and once a day at 15:20 UTC (`.github/workflows/relay.yml`). They report;
   they do not stop anything. The Cloudflare deploy is a manual command on one laptop,
   so the gate is a signal you must read, not a lock.
 - The Cloudflare deploy is manual. There is no canary and no staged rollout, because
   the Worker is one bundle on the free plan.
 - "Synchronous 100 percent of the time" is not a thing a script can promise. What we
-  can promise: one frozen contract, eleven checks, one rule table, and a hash check of
+  can promise: one frozen contract, twelve checks, one rule table, and a hash check of
   each pushed file (`git hash-object` against the GitHub blob sha). Anything more is a
   claim, not a control.

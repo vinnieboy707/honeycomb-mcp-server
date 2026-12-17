@@ -20,6 +20,7 @@ No dependency, no network, no account. A check is the only proof a reviewer acce
 | `test/quoter-preflight.test.mjs` | `scripts/quoter-preflight.mjs` and `contract.json` | does the read-only quote decision pass and refuse correctly? |
 | `test/intent-gate.test.mjs` | `src/intent-gate.js`, `contract.json`, `TRADING.md`, `honeycomb/council.py` | does the pure trade-intent gate pass and refuse every rule? |
 | `test/intent-preflight.test.mjs` | `../scripts/intent-preflight.mjs`, the fixtures, and a GET-only fake Supabase | does the read-only preflight pass, refuse each rule, and fail closed? |
+| `test/main-vp-release.test.mjs` | `../scripts/main-vp-release.mjs`, its fixtures, and the real preflight path | does the main VP release loader pass one record and refuse each release case? |
 
 ## How the fake world is built
 
@@ -55,7 +56,7 @@ check('a rerun of one hour writes no second row', countKeys() === before, 'keys 
   same commit, or the other two files fail.
 - A new route, cron, KV key, or config value also goes into `README.md`,
   `docs/RELAY-LIVE-VS-MAIN.md`, and `docs/COMPONENTS.md`, or `test/docs.test.mjs` fails.
-- The gate runs eleven checks in this order after the syntax pass: behaviour, keeper,
+- The gate runs twelve checks in this order after the syntax pass: behaviour, keeper,
   relay-agent, contract, components, trading, docs, quoter preflight, intent gate,
-  skills, intent preflight. See `skills/ship-it/SKILL.md`.
+  skills, intent preflight, main VP release loader. See `skills/ship-it/SKILL.md`.
 - Run one file while you work: `node test/fake-kv.test.mjs`. Read the exit code.

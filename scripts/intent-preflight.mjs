@@ -1,14 +1,16 @@
 // Read-only trade-intent preflight. No Supabase write, no signer, no send.
 //
 // Run:
-//   SUPABASE_URL=... SUPABASE_SERVICE_KEY=... node scripts/intent-preflight.mjs
+//   SUPABASE_URL=... SUPABASE_SERVICE_KEY=... MAIN_VP_RELEASE_FILE=/path/to/release.json node scripts/intent-preflight.mjs
+//   SUPABASE_URL=... SUPABASE_SERVICE_KEY=... MAIN_VP_RELEASE_JSON='<record>' node scripts/intent-preflight.mjs
 //   node scripts/intent-preflight.mjs --fixture relay-worker/test/fixtures/intent-preflight/pass.json
 //
 // The real mode reads the newest public.chain_trade_intents row and its
 // public.council_proposals row with GET only. It fetches a fresh quote through
-// relay-worker/scripts/quoter-preflight.mjs at run time. It never reads a
-// stored price from the intent row. The pure gate in
-// relay-worker/src/intent-gate.js makes the decision.
+// relay-worker/scripts/quoter-preflight.mjs at run time and loads the main VP
+// release through scripts/main-vp-release.mjs. It never reads a stored price
+// from the intent row. The pure gate in relay-worker/src/intent-gate.js makes
+// the decision.
 
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -18,6 +20,7 @@ import {
   evaluateIntent,
   formatIntentDecision,
 } from "../relay-worker/src/intent-gate.js";
+import { loadMainVpRelease } from "./main-vp-release.mjs";
 import { runPreflight } from "../relay-worker/scripts/quoter-preflight.mjs";
 
 function messageOf(error) {
@@ -262,7 +265,20 @@ export async function runIntentPreflight(options = {}) {
     }
 
     const gateNow = fixtureNow !== undefined ? fixtureNow : nowFn();
-    const release = fixture ? fixture.mainVpRelease || fixture.release : undefined;
+    let release;
+    let releaseFailure = null;
+    if (fixture) {
+      release = fixture.mainVpRelease || fixture.release;
+    } else {
+      const loaded = loadMainVpRelease({
+        env,
+        now: gateNow,
+        chain: intentRow && intentRow.chain,
+        route: intentRow && intentRow.route,
+      });
+      if (loaded.ok === true) release = loaded.release;
+      else releaseFailure = loaded;
+    }
     const input = buildGateInput({ now: gateNow, intentRow, proposalRow, quote, release });
     const result = evaluateIntent(input);
     if (result.ok === true && result.decision === "PASS") {
@@ -270,6 +286,11 @@ export async function runIntentPreflight(options = {}) {
         exitCode: 0,
         output: `${formatIntentDecision(result)}\ninputs:\n${JSON.stringify(input, null, 2)}`,
       };
+    }
+    // Keep the gate rule order. A release loader refusal is reported only when
+    // the gate reaches its release rule; an earlier vote or quote refusal wins.
+    if (releaseFailure && result.reasonCode === "NO_RELEASE") {
+      return { exitCode: 1, output: formatIntentDecision(releaseFailure) };
     }
     return { exitCode: 1, output: formatIntentDecision(result) };
   } catch (error) {

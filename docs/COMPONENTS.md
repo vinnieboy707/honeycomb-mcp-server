@@ -79,7 +79,7 @@ Do not read `partial` as working live.
 
 | ID | Component | Path | Owner cell | Verify | Status |
 | --- | --- | --- | --- | --- | --- |
-| C-025 | Relay checks | `.github/workflows/relay.yml` | `CELL GITHUB` | One run on a real push, conclusion on record; gate has eleven checks, and the workflow runs the same eleven checks | `partial` — no run checked in this pass |
+| C-025 | Relay checks | `.github/workflows/relay.yml` | `CELL GITHUB` | One run on a real push, conclusion on record; gate has twelve checks, and the workflow runs the same twelve checks | `partial` — no run checked in this pass |
 | C-026 | Python checks | `.github/workflows/verify.yml` | `CELL GITHUB` | One run, and it fails on a broken test | `absent` — added in S-05 |
 | C-027 | Deploy workflow | none | `CELL DEPLOY` | A tagged release deploys and is checked | `absent` — S-13 |
 | C-028 | Branch protection | repo settings | `CELL GITHUB` | A direct push without CI is refused | `absent` — S-03 |
@@ -121,7 +121,7 @@ Do not read `partial` as working live.
 | C-044 | Honeycomb tests | `tests/test_honeycomb.py` | `CELL MAINT` | The suite runs | `partial` — not run this session |
 | C-045 | Secret tests | `tests/test_secrets.py` | `CELL CORE-SECRETS` | 21 tests pass | `complete` 2026-12-12 |
 | C-046 | Log tests | `tests/test_cell_log.py` | `CELL LOGS` | 35 tests pass | `complete` 2026-12-12 |
-| C-047 | Relay tests | `relay-worker/test/*.mjs` | `CELL GATEWAY` | `sh relay-worker/scripts/gate.sh` runs eleven checks, including the quoter preflight, intent gate, and intent preflight tests; see `docs/PROOFS.md` for the counts and read time | `complete` 2026-12-17 |
+| C-047 | Relay tests | `relay-worker/test/*.mjs` | `CELL GATEWAY` | `sh relay-worker/scripts/gate.sh` runs twelve checks, including the quoter preflight, intent gate, intent preflight, and main VP release loader tests; see `docs/PROOFS.md` for the counts and read time | `complete` 2026-12-17 |
 | C-048 | Queue check | `scripts/check_queue.py` | `CELL MAINT` | Fails on four broken copies | `complete` 2026-12-12 |
 | C-049 | Governance check | `scripts/check_governance.py` | `CELL COMPLIANCE` | Fails on a banned phrase and a missing gate | `complete` 2026-12-12 |
 | C-050 | Cron `7 * * * *` | `relay-worker/wrangler.toml` | `CELL MAINT` | Hourly candle row exists for the last full hour; live state not checked (token required) | `partial` — live behavior not checked (token required) |

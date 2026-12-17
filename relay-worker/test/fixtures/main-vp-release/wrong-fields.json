@@ -1,0 +1,7 @@
+{
+  "proposalId": 42,
+  "issuedBy": "cell-vp",
+  "expiresAt": 1797525600000,
+  "chain": "base",
+  "route": "cbBTC>cbZEC"
+}

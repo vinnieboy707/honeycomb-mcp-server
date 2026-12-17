@@ -264,7 +264,8 @@ const readRun = await runIntentPreflight({
 check(
   "Supabase mode reads newest intent and its proposal with GET only",
   readRun.exitCode === 1 &&
-    readRun.output.startsWith("REFUSE NO_RELEASE: ") &&
+    readRun.output.startsWith("REFUSE NO_RELEASE_SOURCE: ") &&
+    readRun.output.includes("no main VP release is configured") &&
     calls.length === 2 &&
     calls.every((call) => call.method === "GET") &&
     calls[0].url.includes("chain_trade_intents?select=*&order=written_at.desc&limit=1") &&
