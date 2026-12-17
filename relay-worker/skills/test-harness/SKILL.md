@@ -5,15 +5,19 @@ description: Add or fix a check in the relay test folder with the fake KV, the f
 
 # Test harness
 
-Four files, no dependency, no network, no account. A check is the only proof a reviewer
-accepts (see `skills/rules-and-claims/SKILL.md`).
+No dependency, no network, no account. A check is the only proof a reviewer accepts
+(see `skills/rules-and-claims/SKILL.md`).
 
 | File | Reads | Answers |
 | --- | --- | --- |
-| `test/fake-kv.test.mjs` | `src/index.js` | does the Worker behave? |
-| `test/regression.test.mjs` | `contract.json`, the code, `wrangler.toml`, `README.md` | did a frozen fact drift? |
-| `test/components.test.mjs` | `COMPONENTS.md` | does every part name its failure? |
-| `test/trading.test.mjs` | `TRADING.md`, the contract, the code | is the money line intact? |
+| `test/fake-kv.test.mjs` | `src/core.js` through `src/index.js` | does the Worker behave? |
+| `test/keeper.test.mjs` | `src/index.js` | do keeper auth, HMAC, dedupe, retry, history, replay, and pause hold? |
+| `test/relay-agent.test.mjs` | `supabase/functions/relay-agent/index.ts` | does the edge function hold its token and allowlist? |
+| `test/regression.test.mjs` | `contract.json`, `src/index.js`, `src/core.js`, `wrangler.toml`, `README.md` | did a frozen fact drift? |
+| `test/components.test.mjs` | `COMPONENTS.md` and `docs/COMPONENTS.md` | does every part name its failure and every route appear? |
+| `test/trading.test.mjs` | `TRADING.md`, the contract, both Worker source files | is the money line intact? |
+| `test/docs.test.mjs` | README, live-vs-main, COMPONENTS, `wrangler.toml`, both Worker source files | does every route, cron, KV key, config value, read time, and deploy command match the code? |
+| `test/quoter-preflight.test.mjs` | `scripts/quoter-preflight.mjs` and `contract.json` | does the read-only quote decision pass and refuse correctly? |
 
 ## How the fake world is built
 
@@ -47,6 +51,10 @@ check('a rerun of one hour writes no second row', countKeys() === before, 'keys 
 - Never weaken an assertion to make a deploy pass. Fix the cause.
 - A new frozen fact goes into `contract.json` and a new row into `COMPONENTS.md` in the
   same commit, or the other two files fail.
-- The gate runs five checks in this order: behaviour, contract, components, trading,
-  skills. See `skills/ship-it/SKILL.md`.
+- A new route, cron, KV key, or config value also goes into `README.md`,
+  `docs/RELAY-LIVE-VS-MAIN.md`, and `docs/COMPONENTS.md`, or `test/docs.test.mjs` fails.
+- The gate runs eight checks in this order after the syntax pass: behaviour, keeper,
+  relay-agent, contract, components, trading, docs, skills. See
+  `skills/ship-it/SKILL.md`. The quoter preflight test runs separately and in GitHub
+  Actions.
 - Run one file while you work: `node test/fake-kv.test.mjs`. Read the exit code.

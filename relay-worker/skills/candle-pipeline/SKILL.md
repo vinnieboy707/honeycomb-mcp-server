@@ -21,8 +21,11 @@ not compute.
    `HUNTER_MIN_VOLUME`, GeckoTerminal deepest pool where the token is the base, and
    that pool must be the pair Dexscreener showed. At most `CANDLE_MAX_POOLS` pools,
    so one run stays under the 50 subrequest limit of the free plan.
-4. **The fallback.** A failed source reads `pick:last`. The row then holds
-   `pick: "reused"` and `pickStoredAt`, and its line ends `reused pick`.
+4. **The fallback.** A failed Dexscreener pick request reads `pick:last`. The row then
+   holds `pick: "reused"` and `pickStoredAt`, and its line ends `reused pick`.
+   A GeckoTerminal lookup that fails for one candidate is refused as
+   `source_unavailable`; the run continues with the other candidates. When no pick
+   passes, the run writes `candle pick <hour> none: <reasons>` and no row.
    A live pick with fewer pools than the stored pick does not replace it: the fuller
    pick stays, and the pool the live pick missed still gets its row from the stored
    pick. The series must not shrink and must not have a hole.

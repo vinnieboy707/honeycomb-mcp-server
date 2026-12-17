@@ -1,0 +1,227 @@
+// Checks that the relay docs match the code and the live route document.
+//
+//   node test/docs.test.mjs
+//
+// It reads the Worker source, wrangler.toml, README, live-vs-main, and the two
+// COMPONENTS files. It fails when a route, cron, KV key, config value, read time,
+// or deploy command is missing or wrong.
+
+import { readFileSync, existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = join(here, "..");
+const repo = join(root, "..");
+
+let pass = 0;
+let fail = 0;
+
+function ok(name) {
+  pass += 1;
+  console.log("  ok   " + name);
+}
+
+function bad(name, why) {
+  fail += 1;
+  console.log("  FAIL " + name + " -> " + why);
+}
+
+function check(name, condition, why) {
+  if (condition) ok(name);
+  else bad(name, why);
+}
+
+function read(path) {
+  return readFileSync(path, "utf8");
+}
+
+const indexSource = read(join(root, "src/index.js"));
+const coreSource = read(join(root, "src/core.js"));
+const toml = read(join(root, "wrangler.toml"));
+const readme = read(join(root, "README.md"));
+const relayComponents = read(join(root, "COMPONENTS.md"));
+const docsComponents = read(join(repo, "docs/COMPONENTS.md"));
+const livePath = join(repo, "docs/RELAY-LIVE-VS-MAIN.md");
+const liveDoc = existsSync(livePath) ? read(livePath) : "";
+const rootReadme = read(join(repo, "README.md"));
+const proofs = read(join(repo, "docs/PROOFS.md"));
+
+// 1. Route list, read from the code.
+const routes = new Set();
+for (const m of indexSource.matchAll(/if \(path === "([^"]+)"\) \{([\s\S]*?)\n    \}/g)) {
+  const routePath = m[1];
+  const methods = [...m[2].matchAll(/if \(req\.method === "([A-Z]+)"\)/g)].map((x) => x[1]);
+  for (const method of methods) routes.add(method + " " + routePath);
+}
+for (const m of coreSource.matchAll(/if \(path === "([^"]+)"(?: && req\.method === "([A-Z]+)")?\)/g)) {
+  routes.add((m[2] || "GET") + " " + m[1]);
+}
+const routeList = [...routes].sort();
+check("routes:count", routeList.length === 19, "found " + routeList.length + " routes: " + routeList.join(", "));
+
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function missingRoutes(text) {
+  return routeList.filter((route) => {
+    const pattern = new RegExp("(^|[^A-Za-z0-9_/-])" + escapeRegExp(route) + "(?![A-Za-z0-9_/-])");
+    return !pattern.test(text);
+  });
+}
+
+for (const [name, text] of [
+  ["readme", readme],
+  ["live-vs-main", liveDoc],
+  ["relay-components", relayComponents],
+  ["docs-components", docsComponents],
+]) {
+  const missing = missingRoutes(text);
+  check(
+    "routes:" + name,
+    missing.length === 0,
+    "missing from " + name + ": " + (missing.join(", ") || "no route found")
+  );
+}
+
+// 2. Cron list, read from wrangler.toml.
+const cronBlock = toml.match(/crons\s*=\s*\[([^\]]*)\]/);
+const crons = cronBlock ? [...cronBlock[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]) : [];
+check("crons:count", crons.length === 3, "found " + crons.length + " crons: " + crons.join(", "));
+for (const [name, text] of [
+  ["readme", readme],
+  ["live-vs-main", liveDoc],
+  ["relay-components", relayComponents],
+  ["docs-components", docsComponents],
+]) {
+  const missing = crons.filter((cron) => !text.includes(cron));
+  check("crons:" + name, missing.length === 0, "missing from " + name + ": " + missing.join(", "));
+}
+
+// 3. KV key constants, read from both Worker source files.
+const keyConstants = new Map();
+for (const source of [coreSource, indexSource]) {
+  for (const m of source.matchAll(/const\s+([A-Z0-9_]*(?:KEY|PREFIX))\s*=\s*"([^"]+)"/g)) {
+    const value = m[2];
+    if (/^(msg:|beat:|alert:|day:|candle:|pick:|poolmeta:|keeper:)/.test(value)) {
+      keyConstants.set(value, m[1]);
+    }
+  }
+}
+const keys = [...keyConstants.keys()].sort();
+check("kv:count", keys.length === 12, "found " + keys.length + " keys: " + keys.join(", "));
+const missingKeys = keys.filter((key) => !readme.includes(key));
+check("kv:readme", missingKeys.length === 0, "missing KV keys in README: " + missingKeys.join(", "));
+
+// 4. Environment and secret names, read from both Worker source files.
+const envNames = new Set();
+for (const source of [coreSource, indexSource]) {
+  for (const m of source.matchAll(/env(?:\s*&&\s*env)?\.([A-Z][A-Z0-9_]*)/g)) {
+    envNames.add(m[1]);
+  }
+}
+const envList = [...envNames].sort();
+check("config:env-count", envList.length === 9, "found " + envList.length + " env names: " + envList.join(", "));
+const missingEnv = envList.filter((name) => !readme.includes(name));
+check("config:env-readme", missingEnv.length === 0, "missing env names in README: " + missingEnv.join(", "));
+
+// 5. Wrangler values, read from wrangler.toml and checked in README.
+const nameMatch = toml.match(/^name\s*=\s*"([^"]+)"/m);
+const mainMatch = toml.match(/^main\s*=\s*"([^"]+)"/m);
+const dateMatch = toml.match(/^compatibility_date\s*=\s*"([^"]+)"/m);
+const workersDev = /^workers_dev\s*=\s*(true|false)\s*$/m.exec(toml);
+const kvMatch = toml.match(/\[\[kv_namespaces\]\][\s\S]*?binding\s*=\s*"([^"]+)"[\s\S]*?id\s*=\s*"([^"]+)"/);
+const aiMatch = toml.match(/\[ai\][\s\S]*?binding\s*=\s*"([^"]+)"/);
+const facts = [];
+if (nameMatch) facts.push(["name", nameMatch[1]]);
+if (mainMatch) facts.push(["main", mainMatch[1]]);
+if (dateMatch) facts.push(["compatibility_date", dateMatch[1]]);
+if (workersDev) facts.push(["workers_dev", workersDev[1]]);
+if (kvMatch) {
+  facts.push(["kv binding", kvMatch[1]]);
+  facts.push(["kv id", kvMatch[2]]);
+}
+if (aiMatch) facts.push(["ai binding", aiMatch[1]]);
+for (const cron of crons) facts.push(["cron", cron]);
+check("config:wrangler-count", facts.length === 10, "found " + facts.length + " wrangler facts");
+const missingFacts = facts.filter(([, value]) => !readme.includes(value)).map(([label, value]) => label + "=" + value);
+check("config:wrangler-readme", missingFacts.length === 0, "missing wrangler values in README: " + missingFacts.join(", "));
+
+// 6. Live-vs-main document: read time and exact deploy command.
+const readTime = /Read time \(UTC\):\s*`(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)`/.exec(liveDoc);
+check("live:read-time", Boolean(readTime), "RELAY-LIVE-VS-MAIN.md needs an ISO UTC Read time line");
+const deployCommand = "npx --yes wrangler@4 deploy --name honeycomb-relay";
+const liveDeployLine = liveDoc.split("\n").find((line) => line.includes(deployCommand)) || "";
+check(
+  "live:deploy-command",
+  liveDeployLine.trim().endsWith(deployCommand) &&
+    /CLOUDFLARE_API_TOKEN=<[^>\s]+>/.test(liveDeployLine) &&
+    liveDeployLine.includes("&&"),
+  "RELAY-LIVE-VS-MAIN.md needs one line with cd relay-worker, CLOUDFLARE_API_TOKEN=<token>, and the exact deploy command: " + liveDeployLine
+);
+const readmeDeployLine = readme.split("\n").find((line) => line.includes(deployCommand)) || "";
+check(
+  "readme:deploy-command",
+  readmeDeployLine.trim().endsWith(deployCommand) &&
+    /CLOUDFLARE_API_TOKEN=<[^>\s]+>/.test(readmeDeployLine),
+  "README.md needs the same one-line deploy command with a token placeholder"
+);
+check(
+  "live:no-token-probe",
+  /no token/i.test(liveDoc) && liveDoc.includes("404") && liveDoc.includes("https://honeycomb-relay.chronos707.workers.dev"),
+  "RELAY-LIVE-VS-MAIN.md must name the live URL, the no-token method, and 404 missing routes"
+);
+
+// 7. Root README points at the relay docs and live state.
+check(
+  "root-readme:relay-links",
+  rootReadme.includes("relay-worker/README.md") &&
+    rootReadme.includes("docs/RELAY-LIVE-VS-MAIN.md") &&
+    rootReadme.includes("https://honeycomb-relay.chronos707.workers.dev"),
+  "root README.md must link relay-worker/README.md, docs/RELAY-LIVE-VS-MAIN.md, and the live URL"
+);
+
+// 8. Proof sheet and no-silent-failure rule names the docs check.
+check(
+  "proofs:current",
+  proofs.includes("relay-worker/test/docs.test.mjs") &&
+    proofs.includes("relay-worker/scripts/gate.sh") &&
+    proofs.includes("relay-worker/test/quoter-preflight.test.mjs"),
+  "docs/PROOFS.md must name the docs check, the gate, and the quoter preflight test"
+);
+check(
+  "components:docs-check",
+  relayComponents.includes("test/docs.test.mjs") &&
+    relayComponents.includes("Feedback when it fails") &&
+    relayComponents.includes("fails in silence"),
+  "relay-worker/COMPONENTS.md must keep the feedback rule and map the docs check"
+);
+
+// 9. No-silent-failure rule: every error path that used to be swallowed must keep a
+// log or store marker, so a future edit that removes it fails here.
+const silentFailureMarkers = [
+  ["src/index.js", "damaged message skipped: "],
+  ["src/index.js", "heartbeat record damaged, treating as no heartbeat: "],
+  ["src/index.js", "pool meta damaged, reading again: "],
+  ["src/index.js", "pool meta read failed, reading chain: "],
+  ["src/index.js", "pick:last read failed, no stored pick reused: "],
+  ["src/index.js", "pick:last write failed, candles continue: "],
+  ["src/index.js", "damaged day record skipped: "],
+  ["src/index.js", "damaged candle row skipped: "],
+  ["src/index.js", 'action: "store_damaged"'],
+  ["src/index.js", 'status: "dropped_damaged"'],
+  ["src/index.js", 'status: "resume_damaged"'],
+];
+const missingMarkers = silentFailureMarkers
+  .filter(([file, marker]) => !(file === "src/core.js" ? coreSource : indexSource).includes(marker))
+  .map(([file, marker]) => file + ": " + marker);
+check(
+  "no-silent-failure:markers",
+  missingMarkers.length === 0,
+  "missing error-report markers: " + missingMarkers.join(", ")
+);
+
+console.log("");
+console.log(pass + " pass, " + fail + " fail");
+process.exit(fail === 0 ? 0 : 1);

@@ -1,246 +1,303 @@
 # Honeycomb relay (Cloudflare Worker)
 
-A small message mailbox on the Cloudflare free plan. It is not an AI and it does not
-reach vdizzle. Chenzo writes on a phone page, buffy reads from the cloud, both share
-one KV namespace.
+A small mailbox and alert relay on Cloudflare Workers. It serves the phone page, stores
+messages in KV, sends optional phone alerts through ntfy, sends optional daily mail
+through Resend, reads Base chain data on a schedule, and exposes keeper webhook routes.
+It does not sign or send transactions. It is not an autonomous agent.
 
-See [GLOSSARY.md](GLOSSARY.md) for the words used here and [POLICY.md](POLICY.md) for
-the rules and the checks that hold them.
+See [GLOSSARY.md](GLOSSARY.md) for the words used here, [POLICY.md](POLICY.md) for
+the rules and checks, [WEBHOOKS-RELAY.md](../../docs/WEBHOOKS-RELAY.md) for the keeper
+webhook detail, and [RELAY-LIVE-VS-MAIN.md](../../docs/RELAY-LIVE-VS-MAIN.md) for
+the latest live route check.
 
 ## Skills (read one before you change that area)
 
 [skills/README.md](skills/README.md) holds six working rules, one per area: the candle
 pipeline, the Worker runtime, chain reads, the deploy and cron work, the rule layer, and
 the test harness. Read the one that matches the area before you edit it.
-`node skills/check.mjs` checks the folder, and it is the fifth check in the gate.
+`node skills/check.mjs` checks the folder. It is the eighth check in the deploy gate.
 
-## Endpoints
+## Source layout
 
-- `GET /health` - `{ok:true}`, no token.
-- `POST /note` body `{from, text}` - `from` is `chenzo` or `buffy`. Text is trimmed
-  and cut to 4000 characters.
-- `POST /reply` body `{text}` - same as `/note`, `from` forced to `buffy`.
-- `POST /alert` body `{text, level?, key?}` - a red message. `level` is `alert`
-  (default), `warn` or `info`. If you send the same `key` again inside one hour, the
-  message is dropped and the answer is `{ok:true, deduped:true}`. One `key` per
-  borrower is the way to stop a flood.
-- `POST /heartbeat` body `{note?}` - the keeper says it is alive. The 5 minute cron
-  reads this.
-- `GET /notes?since=<ms>` - messages newer than `since`, oldest first.
-- `GET /latest` - the last 50 messages, oldest first.
-- `GET /stats?days=7` - the small ledger, one record per day, newest first. `days`
-  is 1 to 30, default 7. Each
-  record has the block, the keeper log count, both balances, the nonce, the gas
-  price, the liquidation count of this operator, and how many scan chunks failed.
-- `POST /report` - send the daily report of the newest `day:` record now, through
-  Resend, to `REPORT_TO`. Bearer token in the header only. `200 {ok:true,sent:"sent",day}`;
-  `502` with `sent` and Resend's reason when the send is refused; `503 sent:"off"`
-  when `RESEND_API_KEY` or `REPORT_TO` is not set; `404` before the first daily run.
-  It writes nothing to KV.
-- `GET /candles?pool=&from=&to=` - the hourly swap candles, oldest first. `pool` is
-  the pool address, in any case, such as `0xe7030be388b8e247abe0c9fa876673e83fbcbd3c`.
-  `from` and `to` are
-  hours such as `2026-12-12T07:00:00Z`. A bad token is `401`. A bad `from` or `to`
-  is `400` with the shape to send.
-- `GET /?token=...` - the phone page, title "Honeycomb relay". It has a note box, an
-  "Ask AI" box, red alerts and a title that changes to `(!)` when an alert is there.
-- `POST /ai` body `{prompt, model?, system?}` - asks a Workers AI model. Default
-  `@cf/meta/llama-3.3-70b-instruct-fp8-fast`. Prompt cut to 8000 characters, answer
-  cut to 1200 tokens. Answers `{ok:true, model, text}`. A model error is `502` with
-  `{ok:false, error}`.
-- `POST /embed` body `{text}` or `{texts:[...]}` - `@cf/baai/bge-base-en-v1.5`
-  returns `{ok:true, model, width, count, vectors}`. At most 20 texts per call,
-  4000 characters each.
-- `GET /ai/models` - the model ids this Worker uses, with a one-line note each, and
-  `default` set to the model `/ai` picks when you send none.
+- `src/index.js` is the module entry point. It handles the five keeper route method
+  pairs (`GET /keeper`, `POST /keeper`, `GET /keeper/history`, `POST /keeper/replay`,
+  `POST /keeper/pause`), runs keeper pending retries on the 5 minute cron, and sends
+  every other request to `src/core.js`.
+- `src/core.js` handles the other 14 route method pairs, the core request guard and log
+  line, and the three cron jobs.
+- `wrangler.toml` holds the bindings and the three cron strings.
+- `contract.json` holds frozen facts for the contract and trading checks.
 
-### Chat models that work here
+## Routes (19 method and path pairs, read from the code)
+
+`GET /health` answers without a token. The core write routes need `RELAY_TOKEN` in the
+`Authorization: Bearer <token>` header. The core read routes accept `RELAY_TOKEN` in
+that header or in `?token=<token>`. The keeper routes need `KEEPER_TOKEN` in
+`Authorization: Bearer <token>`, in the `keeper_token` header, or in the `x-keeper-token`
+header. A wrong or missing token is `401 {"ok":false,"error":"bad or missing token"}`.
+A known path other than `/health` with the wrong method is
+`405 {"ok":false,"error":"method not allowed"}`. An unknown path is
+`404 {"ok":false,"error":"not found"}`. `/health` accepts any method and returns
+`200 {"ok":true}`. Trailing slashes are removed before the route match.
+
+| Route | Auth | Input | Success answer | Error answers and notes |
+| --- | --- | --- | --- | --- |
+| `GET /health` | none | none | `200 {ok:true}` | Any method on `/health` returns this answer. |
+| `GET /` | `RELAY_TOKEN` header or query | `?token=` | HTML page, title `Honeycomb relay` | 401; the page retries every 15 seconds on a load failure. |
+| `POST /note` | Bearer `RELAY_TOKEN` header only | JSON `{from,text}`; `from` is `chenzo` or `buffy`; text cut to 4000 characters | `200 {ok,id,from,text,ts,level,device}` | 401, 400 `body must be JSON`, `text must be a string`, `text is empty`, or `from must be "chenzo" or "buffy"`; 500 JSON on a core crash or KV failure. |
+| `POST /reply` | Bearer `RELAY_TOKEN` header only | JSON `{text}`; text cut to 4000 characters | Same shape as `/note`, with `from` forced to `buffy` and level `info` | Same 401 and 400 answers as `/note`; 500 JSON on a core crash or KV failure. |
+| `POST /alert` | Bearer `RELAY_TOKEN` header only | JSON `{text,level?,key?}`; level is `alert`, `warn`, or `info`; default `alert`; text cut to 4000 characters | `200 {ok,deduped,id,ts,level,text,device,pushed}`; `deduped` is `false` or a repeat inside one hour returns `200 {ok:true,deduped:true}` | 401, 400 `text is empty`; 500 JSON on a core crash or KV failure. `pushed` is `sent`, `off`, `http <code>`, or `error`. |
+| `POST /heartbeat` | Bearer `RELAY_TOKEN` header only | JSON `{note?}`; note cut to 200 characters | `200 {ok,ts,note,device}`; stored as `beat:last` for 7 days | 401; 500 JSON on a KV failure. A bad or missing JSON body still stores a heartbeat with an empty note. |
+| `GET /notes` | `RELAY_TOKEN` header or query | `since` in epoch milliseconds; default 0 | `200 {ok,messages,notes,next}`; messages newer than `since`, oldest first | 401, 400 `since must be a number`, 500 JSON on a core crash or KV failure. |
+| `GET /latest` | `RELAY_TOKEN` header or query | none | `200 {ok,messages,notes}`; last 50 messages, oldest first | 401, 500 JSON on a core crash or KV failure. |
+| `GET /stats` | `RELAY_TOKEN` header or query | `days` 1 to 30; default 7 | `200 {ok,days,records}`; newest first; `days` is the count returned | 401, 400 `days must be 1 to 30`, 500 JSON on a core crash or KV failure. |
+| `POST /report` | Bearer `RELAY_TOKEN` header only | none; sends the newest `day:` record | `200 {ok:true,sent:"sent",day}` | 401, 404 before the first day record, 500 `the newest day record is empty or damaged`, 503 `sent:"off"` when `RESEND_API_KEY` or `REPORT_TO` is not valid, 502 with `sent` and Resend detail when the send fails. Writes no KV key. |
+| `GET /candles` | `RELAY_TOKEN` header or query | `pool`, `from`, `to`; `pool` matches `pool` or `poolAddress` in any case; `from` and `to` are hour text such as `2026-12-12T07:00:00Z` | `200 {ok,count,candles}`; oldest first | 401, 400 with the hour shape for a bad `from` or `to`, 500 JSON on a core crash or KV failure. A damaged row is skipped with a log line. |
+| `GET /ai/models` | `RELAY_TOKEN` header or query | none | `200 {ok,default,models}` with four model entries | 401, 500 JSON on a core crash. |
+| `POST /ai` | Bearer `RELAY_TOKEN` header only | JSON `{prompt,model?,system?}`; prompt cut to 8000 characters; default model is the first chat model below; answer limit 1200 tokens | `200 {ok,model,text}` | 400 `prompt is empty`, 502 `AI call failed: <reason>` or `The AI binding is missing. Check wrangler.toml.`; `RELAY_TOKEN` is hidden in the reason. |
+| `POST /embed` | Bearer `RELAY_TOKEN` header only | JSON `{text}` or `{texts:[...]}`; at most 20 texts; each cut to 4000 characters | `200 {ok,model,width,count,vectors}` | 400 for an empty or oversized call, 502 `embedding call failed: <reason>` or `The AI binding is missing. Check wrangler.toml.`; `RELAY_TOKEN` is hidden in the reason. |
+| `GET /keeper` | `KEEPER_TOKEN` header or Bearer | none | `200 {ok:true}` | 401; 405 for any other method. |
+| `POST /keeper` | `KEEPER_TOKEN` header or Bearer; optional HMAC signature | JSON `{event,text,key?}`; see [WEBHOOKS-RELAY.md](../../docs/WEBHOOKS-RELAY.md) | `200` with accept, dedupe, or held answers; see the webhook document | 400, 401, 405, 429 after 60 accepted events in an hour, 503 on a store, signature-work, or phone push failure; see the webhook document. |
+| `GET /keeper/history` | `KEEPER_TOKEN` header or Bearer | none | `200 {ok:true,count,history}` newest first; at most 100 rows | 401, 405, 503 on a store read failure. |
+| `POST /keeper/replay` | `KEEPER_TOKEN` header or Bearer | JSON `{key}` or `{id}`; `historyId` and `history_id` are also read as an id | `200` with `ok:true`, `replayed:true`, `id`, `event`, `key`, `originalKey`, `pushed`, `status`, `ts` | 400, 401, 404, 405, 503; see the webhook document. Replay does not check the pause flag, dedupe, or flood limit. |
+| `POST /keeper/pause` | `KEEPER_TOKEN` header or Bearer | JSON `{"paused":true}` or `{"paused":false}` | `200 {ok:true,paused,resumed,failed,ts}` | 400, 401, 405, 503. Resume pushes held events in arrival order and returns 503 if any held push fails. |
+
+### Chat and embedding models in the code
 
 - `@cf/meta/llama-3.3-70b-instruct-fp8-fast` - default chat model.
 - `@cf/meta/llama-4-scout-17b-16e-instruct` - bigger Meta model, slower.
-- `@cf/qwen/qwen2.5-coder-32b-instruct` - good at code.
+- `@cf/qwen/qwen2.5-coder-32b-instruct` - Qwen chat model.
 - `@cf/baai/bge-base-en-v1.5` - embeddings, used by `/embed`.
 
-The old id `@cf/meta/llama-3.1-8b-instruct` is retired: Cloudflare deprecated it on
-2026-05-30 and a call to it now fails with error 5028. `@cf/openai/gpt-oss-120b`
-answers, but it returns a JSON envelope in its text, so it is not the default.
+`POST /ai` accepts any model id string. It does not check the id against this list.
 
-Writes need the token in the `Authorization: Bearer <token>` header. Reads accept the
-header or `?token=`.
+### Devices
 
-Every write may also send `X-Relay-Device: phone-a`. The Worker stores that name on the
-message as `device`, and on the heartbeat. A name with a space or a symbol becomes
-`unknown`. An alert with no name is stamped `worker`. See [DEVICES.md](DEVICES.md).
+`/note`, `/reply`, `/alert`, and `/heartbeat` read the optional header
+`X-Relay-Device: phone-a`. A value outside lowercase letters, digits, and hyphens
+becomes `unknown`. A missing header is `unknown` for these four routes. An alert raised
+inside a cron (`watchdog`, `keeperCheck`) is stamped `worker`. See [DEVICES.md](DEVICES.md).
 
-## Cron jobs
+## Cron jobs (three, read from `wrangler.toml`)
 
-`[triggers] crons = ["17 15 * * *", "*/5 * * * *", "7 * * * *"]`. The scheduled
-handler reads `event.cron`, so each run does only its own work.
+`[triggers] crons = ["17 15 * * *", "*/5 * * * *", "7 * * * *"]`. The handler reads
+`event.cron`, so each string runs its own work. An unknown cron string falls to the
+watchdog in `src/core.js`.
+
+| Cron | UTC schedule | Work | Writes | Failure feedback |
+| --- | --- | --- | --- | --- |
+| `17 15 * * *` | 15:17 every day | Daily read-only keeper check | One `buffy` note in `msg:` and one `day:<YYYY-MM-DD>` record | A failed core call writes a `buffy` note at level `info` naming the step and reason. A failed day record write logs `day record not saved`. A failed mail send adds `, report <status>` to the note. Low balances raise `alert`; gas at or under 0.01 gwei raises `info`. |
+| `*/5 * * * *` | Every 5 minutes | Core watchdog, then keeper pending retry in `src/index.js` | `alert:` dedupe marks and alert notes only when the heartbeat is missing or older than 10 minutes; updates to `keeper:pending` and `keeper:history` when a retry is due | A heartbeat older than 10 minutes raises `keeper watchdog: last heartbeat N minutes ago`; a missing heartbeat raises `keeper watchdog: no heartbeat yet`; both are level `alert` with one hour dedupe. Retry store or push errors write a `keeper_webhook` JSON log line. |
+| `7 * * * *` | Minute 7 of every hour | Hourly swap candle run for the last full hour | One `candle:<hour>:<pool>` record per pool, one `msg:` note per pool, `pick:last`, and `poolmeta:<pool>` | A failed read writes `candle <pool> <hour> rpc_failed: <reason>` at level `warn` and stores no row. A failed Dexscreener pick reuses `pick:last` and says `reused pick`; with no stored pick it writes one `rpc_failed` line and no row. A failed GeckoTerminal lookup refuses that candidate as `source_unavailable`; if no pick passes, the run writes one `none` line and no row. A stored-pick write failure logs `pick:last write failed`. A damaged stored record logs a skip line. |
+
+### Daily keeper check detail
 
 The 15:17 UTC run reads Base through `https://base-rpc.publicnode.com` and, if that
-fails, `https://mainnet.base.org`: the block number, the logs on
-`0xb157626af1afc4438222895540fad665d97c807d` over the last 3000 blocks, the ETH
-balance of the operator and the owner, the operator nonce, the gas price, and the
-operator's `LiquidationCall` events on the Aave V3 Pool
-`0xA238Dd80C259a72e81d7e4664a9801593F98d1c5` over about one day. It writes one
-`buffy` message and one `day:` record. If a core call fails, it writes a message that
-names the call.
+fails, `https://mainnet.base.org`. It reads the block number, the logs on
+`0xb157626af1afc4438222895540fad665d97c807d` over the last 3000 blocks, the ETH balance
+of the operator `0x7e0E77002DDb8482707086F9e3d97c8F9cd1350f` and the owner
+`0xbdf5cC5F73e81E5BE2d495f04BAc1A864372407a`, the operator nonce, the gas price, and
+the operator's `LiquidationCall` events on the Aave V3 Pool
+`0xA238Dd80C259a72e81d7e4664a9801593F98d1c5` over the last 43200 blocks in 2000-block
+chunks. A failed liquidation chunk is skipped and counted in `chunksFailed`; the note
+then says `scan incomplete: <N> chunks failed`. The gas price read is optional; a
+failure stores `gasGwei: "unknown"` and does not fail the check.
 
-When `RESEND_API_KEY` and `REPORT_TO` are Worker secrets, the same run mails the daily
-report through Resend before it writes the note, and the note ends with
-`, report sent`, `, report duplicate`, `, report http <code>` or `, report error`. A
-failed check still mails a report that says it failed. The send carries
-`Idempotency-Key: relay-report/<day>/<block>` (`failed` in place of the block when the
-check failed), so the same run twice is one mail, a later good run on the same day is
-a new mail, and no KV write is spent. With either secret missing, nothing is sent and the note is unchanged.
+The day record holds `day`, `block`, `logs`, `operatorEth`, `ownerEth`, `nonce`,
+`gasGwei`, `liquidations`, `assets`, `chunksFailed`, and `ts`. It lives 90 days. The
+ledger counts liquidations and distinct debt assets. It prints no USD value.
 
-The 7 minute run (minute 7 of every hour) writes one swap candle per pool for the
-last full hour. The pool list is not fixed: the Worker makes the same pick the
-hunter (`honeycomb/hunt.py`) makes, from the same two public sources, in the same
-order. Dexscreener search `USDC base` gives the Base pairs; the Worker keeps a pair
-with liquidity at or over 100000 and a 24 hour price change, keeps the deepest pair
-per token, and ranks by the change. GeckoTerminal gives the token's pools; the
-Worker keeps the pools where the token is the base and takes the deepest one. It
-refuses that pool when it is not the pair Dexscreener showed, or its reserve is
-under 100000, or its 24 hour volume is under 250000. The top 3 picks are candled,
-so one run stays under 50 subrequests on the free plan.
+When `RESEND_API_KEY` and a valid `REPORT_TO` are set, the run mails a plain text report
+through Resend before it writes the note. The `Idempotency-Key` is
+`relay-report/<day>/<block>`, or `relay-report/<day>/failed` when the check failed. The
+note ends with `, report sent`, `, report duplicate`, `, report http <code>`, or
+`, report error`. With either secret missing or invalid, nothing is sent and the note
+text is unchanged. `REPORT_FROM` is optional; an invalid value falls back to
+`Honeycomb relay <onboarding@resend.dev>`.
 
-The pick is kept under `pick:last` with its time. If Dexscreener or GeckoTerminal
-fails, the Worker uses that stored pick for the hour and writes one line,
-`candle pick <hour> reused the pick stored at <time>: <reason>`. Each row then holds
-`pick: "reused"` and `pickStoredAt`, and its line ends `reused pick`. With no stored
-pick, the run writes one `rpc_failed` line and no row. The stored pick lives 90 days,
-so an outage cannot bring back a pool that is long gone.
+### Watchdog and retry detail
 
-A live pick can come back shorter, when one token's lookup fails while the other one
-answers. The stored pick is then not replaced: the fuller one stays, and the run
-writes one line, `candle pick <hour> live pick has 1 pool, kept the fuller pick
-stored at <time> (2 pools)`. The pool the live pick missed still gets its row for
-that hour, taken from the stored pick: the row holds `pick: "reused"` and
-`pickStoredAt`, and its line ends `reused pick`. So the hour has a row for both
-tokens and the series has no hole.
+The 5 minute run reads `beat:last`. A heartbeat is stale when it is older than
+`BEAT_STALE_MS` (10 minutes). The watchdog dedupe window is one hour, but the
+`alert:<key>` mark is stored with a 2 hour TTL. The same 5 minute tick also runs the
+keeper pending retries in `src/index.js`: a failed phone push is retried after about
+1, 5, 30, and 120 minutes, up to 4 retries (5 attempts total). While `keeper:paused` is
+true, the cron does not push. The full retry and pause rules are in
+[WEBHOOKS-RELAY.md](../../docs/WEBHOOKS-RELAY.md).
 
-The hunter also needs 24 filled candle hours. The Worker cannot pay that many calls,
-so its copy of the rule stops at the pool pick. It reads the last hour and writes
-no row when the pool wrote no `Swap` log; the line then says `no swaps`. A pool that
-does not answer `token0` is skipped the same way.
+### Candle pick detail
 
-token0, token1, decimals and fee are read once per pool and kept 90 days under
-`poolmeta:<address>`, so a later run costs 3 chunk calls per pool. The quote is the
-USDC side, whichever side that is, and the price is turned over when USDC is token0.
-Aerodrome Slipstream emits the same `Swap` event as Uniswap V3.
+The pool list is not fixed. The Worker makes the same pick as the hunter
+(`honeycomb/hunt.py`) from two public sources. Dexscreener search `USDC base` supplies
+Base pairs. The Worker keeps a pair with liquidity at or over 100000 and a finite 24
+hour price change, keeps the deepest pair per token, and ranks by the 24 hour change.
+GeckoTerminal supplies the token pools. The Worker keeps pools where the token is the
+base, takes the deepest one, and refuses it when it is not the pair Dexscreener showed,
+when its reserve is under 100000, or when its 24 hour volume is under 250000. The top 3
+picks are candled.
 
-The block range comes from the time window: the chain timestamp gives the hour, and
-a 2 second block step gives the block near each edge. Each row holds open, high,
-low, close in USDC per token, the summed USDC volume, the swap count and the number
-of calls it took. The price is computed from the pool's own `sqrtPriceX96` and the
-two known decimals. It is a pool ratio, not an oracle quote. One line per pool goes
-to the mailbox. A failed read writes `candle <pool> <hour> rpc_failed: <reason>` and
-stores no row, so there is never a half candle. A run for an hour that already has
-a row writes nothing, so a rerun cannot add a second row with other numbers.
+`pick:last` holds the last good pick for 90 days. If the Dexscreener pick request
+fails, the run reuses it and writes `candle pick <hour> reused the pick stored at
+<time>: <reason>`. A GeckoTerminal lookup that fails for one candidate is refused as
+`source_unavailable`; the run continues with the other candidates. When no pick
+passes, the run writes `candle pick <hour> none: <reasons>` and stores no row. A live
+pick with fewer pools than the stored pick keeps the fuller stored pick; the stored
+pool the live pick missed still gets a row marked `pick: "reused"` and
+`pickStoredAt`. The Worker stops at the pool pick; it does not apply the hunter's 24
+filled candle hours rule. It writes no row when the pool wrote no `Swap` log; the line
+says `no swaps`.
 
-Chunks are 6000 blocks, at most 6 per run, so 36000 blocks are read. A wider window
-is cut to the newest 6 chunks and the note says `range cut`. The block rate is read
-from the chain, not assumed: Base makes about five blocks a second today, so an hour
-is about 18000 blocks, three chunks per pool. A run normally costs about 15 calls:
-one head block, up to eight block lookups, then the chunks. If no block lands within
-2 seconds of an hour edge after four tries, the run writes `rpc_failed` and stores
-no row, so a candle never carries the wrong hour.
+`poolmeta:<pool>` caches token0, token1, decimals, and fee for 90 days. The quote is
+the USDC side, whichever token that is; the price is turned over when USDC is token0.
+Aerodrome Slipstream emits the same `Swap` event as Uniswap V3. The block range comes
+from the chain timestamps near the hour edges. The block rate starts from a 2 second
+guess and is corrected from fetched blocks; the run needs a block within 2 seconds of
+each edge after at most 4 lookups. Chunks are 6000 blocks, at most 6 chunks per run
+(36000 blocks); a wider window is cut and the note says `range cut`. Each candle holds
+`pool`, `poolAddress`, `pair`, `fee`, `unit`, `fromBlock`, `toBlock`, `open`, `high`,
+`low`, `close`, `volume`, `swaps`, `skipped`, `calls`, `cut`, `hour`, `ts`, `pick`, and
+optional `pickStoredAt`. The price is a pool ratio, not an oracle quote. A key that
+already has a row is not rewritten.
 
-The 5 minute run reads `beat:last`. If the last heartbeat is older than 10 minutes, or
-missing, it writes an `alert` message. It does not repeat the same alert inside an
-hour. Send a heartbeat from the keeper every few minutes, with any note you like.
+## Configuration (every value used by this Worker)
 
-Balance guards: the daily run raises an alert when the operator or the owner is under
-0.0002 ETH. It also sends an `info` message when gas is at or under 0.01 gwei. The
-thresholds are constants at the top of `src/index.js`.
+### `wrangler.toml`
 
-The ledger counts liquidations and distinct debt assets. It does not price them: a
-price needs token decimals and an oracle, so no USD number is invented here.
+| Setting | Value | Meaning |
+| --- | --- | --- |
+| `name` | `honeycomb-relay` | Cloudflare Worker name. |
+| `main` | `src/index.js` | Entry module. |
+| `compatibility_date` | `2025-01-01` | Workers compatibility date. |
+| `workers_dev` | `true` | The workers.dev address is enabled. |
+| KV binding | `RELAY` = `2974d33f0a2046e7b26d4fc2d3991939` | One KV namespace holds every key in the table below. |
+| AI binding | `AI` | Workers AI binding; no API key is stored. |
+| `crons` | `17 15 * * *`, `*/5 * * * *`, `7 * * * *` | The three cron strings above. |
 
-Nothing in this Worker signs anything, holds a key, or sends a transaction.
+### Worker environment and secrets
+
+Secrets are set in Cloudflare and are not stored in this repo. A missing secret changes
+the answer; it never appears in a log or response.
+
+| Name | Kind | If missing or invalid | Used by |
+| --- | --- | --- | --- |
+| `RELAY_TOKEN` | Secret | Core token checks answer 401; AI and Resend error reasons hide it. | Core routes and error scrubbing. |
+| `KEEPER_TOKEN` | Secret | Keeper routes answer 401. | `GET`, `POST` `/keeper`, history, replay, pause. |
+| `KEEPER_HMAC_SECRET` | Optional secret | `POST /keeper` accepts requests without a signature. When set, `X-Keeper-Signature: sha256=<hex>` over the raw body is required. | `POST /keeper`. |
+| `NTFY_TOPIC` | Optional secret | Phone push returns `pushed: "off"`. Must match `^[A-Za-z0-9_-]{4,64}$`. | Core alerts and `POST /keeper`. |
+| `RESEND_API_KEY` | Optional secret | Daily mail and `POST /report` return `sent: "off"`. | Daily report and `POST /report`. |
+| `REPORT_TO` | Optional secret | Mail is off unless this is a valid address of at most 254 characters. | Daily report and `POST /report`. |
+| `REPORT_FROM` | Optional secret | Falls back to `Honeycomb relay <onboarding@resend.dev>`. Must be a valid address or `Name <address>` of at most 120 characters. | Daily report and `POST /report`. |
+| `CLOUDFLARE_API_TOKEN` | Deploy only | Deploy cannot run. This is not a Worker runtime secret. | The deploy command below. |
+
+### Limits and fixed values
+
+| Area | Values |
+| --- | --- |
+| Messages | `MAX_TEXT` 4000 characters; `MAX_LIST` 50; message id is 13-digit epoch milliseconds + `-` + 6 random hex characters. |
+| Alerts | `ALERT_DEDUP_MS` 1 hour; `alert:` key TTL 2 hours; `alert:<key>` key value is cut to 80 characters. |
+| Heartbeat | `BEAT_STALE_MS` 10 minutes; `beat:last` TTL 7 days; note cut to 200 characters. |
+| AI | `MAX_PROMPT` 8000 characters; `MAX_TOKENS` 1200; `MAX_EMBED_TEXTS` 20; `MAX_EMBED_CHARS` 4000 per text. |
+| Keeper webhook | Text 400 characters; key 80 characters; dedupe 24 hours; limit 60 events per hour; history 100 rows; retry delays 60 seconds, 5 minutes, 30 minutes, 120 minutes. |
+| Daily check | `KEEPER_DEPTH` 3000 blocks; `DAY_BLOCKS` 43200; `CHUNK_BLOCKS` 2000; low balance under 0.0002 ETH on both wallets; low gas at or under 0.01 gwei. |
+| Candles | `CANDLE_MAX_POOLS` 3; `CANDLE_CHUNK_BLOCKS` 6000; `CANDLE_MAX_CHUNKS` 6; liquidity floor 100000 USD; 24 hour volume floor 250000 USD; candle, day, pick, and poolmeta TTL 90 days (`7776000` seconds). |
+
+## Storage (every KV key)
+
+KV is the only store. The binding is `RELAY`.
+
+| Key | Written by | Value | TTL |
+| --- | --- | --- | --- |
+| `msg:<13-digit ms>-<6 hex>` | Core notes, replies, alerts, keeper notes, candle notes | JSON message `{id,from,text,ts,level,device}` | None |
+| `alert:<key>` | Core `raiseAlert` dedupe | Epoch milliseconds as text | 7200 seconds (2 hours) |
+| `beat:last` | `POST /heartbeat` | JSON `{ts,note,device}` | 604800 seconds (7 days) |
+| `day:<YYYY-MM-DD>` | Daily keeper check | JSON day record | 7776000 seconds (90 days) |
+| `candle:<YYYY-MM-DDTHH:00:00Z>:<pool address>` | Hourly candle run | JSON candle | 7776000 seconds (90 days) |
+| `pick:last` | Hourly candle run | JSON `{at,picks}` | 7776000 seconds (90 days) |
+| `poolmeta:<pool address>` | Hourly candle run | JSON token0, token1, decimals0, decimals1, quoteIsToken0, baseDecimals, quoteDecimals, fee | 7776000 seconds (90 days) |
+| `keeper:dedupe:<id>` | `POST /keeper` | Epoch milliseconds as text; `id` is the sent key or `sha256:<hex>` of the raw body | 86400 seconds (24 hours) |
+| `keeper:rate:<hour>` | `POST /keeper` | Count as text; `hour` is `floor(epoch ms / 3600000)` | 7200 seconds (2 hours) |
+| `keeper:pending` | `POST /keeper`, replay, pause, retry cron | JSON array of pending or held deliveries | None; no size cap |
+| `keeper:history` | `POST /keeper`, replay, pause, retry cron | JSON array, newest first, at most 100 rows | None |
+| `keeper:paused` | `POST /keeper/pause` | JSON `{paused,ts}` | None |
+
+`listKeys` follows KV pagination for up to 200 pages, then stops. It does not report a
+hit on that page cap. Messages have no TTL and accumulate. Cloudflare sets KV and request
+quotas outside this repository; check the Cloudflare plan before high-volume use.
 
 ## Trading boundary
 
 This Worker records. It never moves money. The arbitrage plan, the three parts it
-needs and the caps a signer must obey live in [TRADING.md](TRADING.md), frozen in the
-`trading` row of `contract.json` and checked by `node test/trading.test.mjs`.
-No quoter and no signer exist, no key is stored, and no transaction has been built,
-signed or sent. POLICY R12 holds the line.
+needs, and the caps a signer must obey live in [TRADING.md](TRADING.md), frozen in the
+`trading` row of `contract.json` and checked by `node test/trading.test.mjs`. No
+always-on quoter service and no signer exist. A read-only preflight script,
+`scripts/quoter-preflight.mjs`, quotes one route and checks four frozen caps; it has no
+key, no send path, and is not part of the deploy gate. No key is stored, and no
+transaction has been built, signed, or sent. POLICY R12 holds the line.
 
 ## Supabase (Chronos)
 
-The records of the Chronos project live in Supabase. This folder holds the one piece of
-code that writes to them: the edge function `relay-agent`, in `supabase/`. The Worker
-holds no Supabase key. The function holds it and writes only a short allowlist of
-columns.
+The Worker holds no Supabase key and does not call Supabase. The edge function
+`relay-agent` and the SQL files in `supabase/` are separate artifacts. They were not
+called or applied in this docs pass. See `supabase/README.md` for that side.
 
-Status: the function and its documentation are ready. The Worker does not call it yet.
-That call is the next step. Until then the Worker works from KV alone, and nothing in
-this folder needs Supabase to run.
+## Deploy (run from the repo root, one line each)
 
-## Deploy (run on vdizzle, one line each, inside `relay-worker/`)
-
-Run all five checks first. A red check means no deploy (see [POLICY.md](POLICY.md)).
-One command runs them in order and stops at the first red:
+Run the gate first. A red check means no deploy (see [POLICY.md](POLICY.md)). One
+command runs the syntax pass and eight checks in order and stops at the first red:
 
 ```
-sh scripts/gate.sh
+sh relay-worker/scripts/gate.sh
 ```
 
-The five by hand:
+Or, inside `relay-worker/`, `sh scripts/gate.sh`. The eight checks by hand are:
 
 ```
 node test/fake-kv.test.mjs
+node test/keeper.test.mjs
+node test/relay-agent.test.mjs
 node test/regression.test.mjs
 node test/components.test.mjs
 node test/trading.test.mjs
+node test/docs.test.mjs
 node skills/check.mjs
 ```
 
-The same five run in GitHub Actions on every push that touches `relay-worker/`, and
-once a day at 15:20 UTC (`.github/workflows/relay.yml`). That workflow is a signal, not
-a stop: the Cloudflare deploy is manual, so it never blocks a deploy by itself.
+`node test/quoter-preflight.test.mjs` is also run by GitHub Actions. It is not part of
+the deploy gate because it checks a read-only external quote helper, not the Worker.
+The eight gate checks and the quoter preflight run in GitHub Actions on every push
+that touches `relay-worker/`, on pull requests, and once a day at 15:20 UTC
+(`.github/workflows/relay.yml`). That workflow is a signal, not a stop. The Cloudflare
+deploy is manual.
 
-Then deploy:
-
-```
-npx wrangler deploy
-```
-
-The KV id and the `RELAY_TOKEN` secret are already set, so a deploy keeps them.
-
-The daily mail needs two more secrets, set once (`REPORT_FROM` is optional and only
-for a verified Resend domain):
+Then deploy with your token in the environment. Never put the token in a file, a commit,
+or chat. The placeholder `<token>` is not a real value:
 
 ```
-npx wrangler secret put RESEND_API_KEY
-npx wrangler secret put REPORT_TO
+cd relay-worker && CLOUDFLARE_API_TOKEN=<token> npx --yes wrangler@4 deploy --name honeycomb-relay
 ```
 
-With no verified domain, Resend delivers only to the address of the Resend account,
-so `REPORT_TO` must be that address. Prove the live send after the deploy with
-`POST /report` and the token in the header. The
-AI binding comes from `wrangler.toml`, so no API key is needed.
+If wrangler asks for an account, set `CLOUDFLARE_ACCOUNT_ID` in the shell too. The KV
+id is in `wrangler.toml`. Secrets are not in the repo; set them once with wrangler
+(`npx wrangler secret put <NAME>`) and a deploy keeps them.
 
-The address looks like `https://honeycomb-relay.<subdomain>.workers.dev`. Free plan:
-100,000 requests per day.
+After deploy, run `sh scripts/prove-live.sh`. It requires `/health` 200 and
+`/keeper/history` 401 without a token. A 404 on `/keeper/history` means the older build
+is still live. An authenticated smoke test is still needed for HMAC, dedupe, push, mail,
+history, replay, and pause.
 
 ## Strict mode
 
-`src/index.js` and the test are ES modules. ES modules always run in strict mode, so
-the Worker is strict with no directive at the top. The test proves it: a module that
-assigns to an undeclared name must throw a `ReferenceError`.
+`src/index.js`, `src/core.js`, and the tests are ES modules. ES modules always run in
+strict mode, so the Worker is strict with no directive at the top. The test proves it: a
+module that assigns to an undeclared name must throw a `ReferenceError`.
 
-## Storage and limits
+## Logs and redaction
 
-Each message is one KV key `msg:<13-digit ms>-<6 hex>`, value
-`{id, from, text, ts, level}`. Listing follows KV pagination. Heartbeats live in `beat:last`, alert dedup in `alert:<key>`, day records in `day:<YYYY-MM-DD>`,
-candles in `candle:<YYYY-MM-DDTHH:00:00Z>:<pool address>`, the last good pick in
-`pick:last`, and the pool token data in `poolmeta:<pool address>`. The candle key starts with the
-hour, so a list of keys is a list in time order. A candle lives 90 days, like a day
-record.
-
-The free plan gives 100,000 KV reads and 1,000 writes per day. The watchdog adds 288
-reads per day. The daily scan reads about 22 block ranges and writes one record. A
-busy alert channel can reach the write limit, so keep the dedup keys in use.
+Core routes log one JSON line per request through the guard in `src/core.js`:
+`{route, status, ms, device}`. It holds no token and no message text. A log failure does
+not replace the answer. Keeper routes are handled before the core guard, so they log
+`keeper_webhook` JSON lines for delivery, retry, store failure, and replay/pause events;
+they do not log one line for every request. Keeper logs redact `KEEPER_HMAC_SECRET`,
+`KEEPER_TOKEN`, `RELAY_TOKEN`, and `NTFY_TOPIC` as `[hidden]`. Resend error detail
+hides `RESEND_API_KEY`; AI and embed errors hide `RELAY_TOKEN`. A damaged stored record
+is skipped with a `console.log` line, not silently dropped.

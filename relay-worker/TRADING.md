@@ -4,16 +4,17 @@ What this folder records, what a real trader would need, and where the line is b
 the two. Read this before anybody adds a quote call, a signer or a key.
 
 The frozen facts of this file live in `contract.json` under `trading`. The check
-`test/trading.test.mjs` reads both and fails when they disagree.
+`test/trading.test.mjs` reads this file, the frozen row, and both Worker source files
+`src/index.js` and `src/core.js`. It fails when they disagree.
 
 ## The rule
 
 The relay records. It never moves money.
 
-- `src/index.js` holds no private key and no signing library.
-- It never signs a transaction and never sends one. POLICY R3 and the `forbid:*`
+- `src/index.js` and `src/core.js` hold no private key and no signing library.
+- They never sign a transaction and never send one. POLICY R3 and the `forbid:*`
   checks hold that.
-- It reads. It writes to KV. It raises an alert. That is all.
+- The Worker reads. It writes to KV. It raises an alert. That is all.
 - A trade needs a different process, a different key store and a different review.
 
 A record tells you what happened. It does not make money. Nobody should read the
@@ -27,8 +28,14 @@ candles, the ledger or the heartbeat and think a trade ran.
 | Quoter | one small server, always on, near the Base RPC | block reads, quotes, cost model, the candidate list | no |
 | Signer | the same server, separate process and separate user | nonce, caps, simulate, sign, send, receipt check | yes, a small hot wallet |
 
-The quoter and the signer are **not built**. This file describes the shape they must
-have. It does not build them.
+No always-on Quoter service and no Signer are built. This file describes the shape
+they must have. It does not build them.
+
+A read-only, no-key preflight script exists at `scripts/quoter-preflight.mjs`. It reads
+one Base block, asks the router quote for `cbBTC>cbZEC`, subtracts estimated gas, L1,
+slippage and revert reserve, and checks four caps from `contract.json`. It prints
+`PASS` or `REFUSE` and exits 0 or 1. It has no key, no signer, no send path, and is not
+part of the deploy gate. Its test is `node test/quoter-preflight.test.mjs`.
 
 ## Why the Worker cannot trade
 
@@ -44,7 +51,7 @@ the history in one place.
 
 ## The trading loop
 
-Each step is a rule for the quoter and the signer. None of it runs today.
+Each step is a rule for the quoter and the signer. The full loop does not run today.
 
 1. Read everything at one block number. A second read at `latest` mixes two states and
    gives a false spread.
@@ -61,11 +68,18 @@ Each step is a rule for the quoter and the signer. None of it runs today.
    in raw token units and wei. Convert with an explicit, dated price. That is R9
    applied to profit: no invented number.
 
+The preflight script covers a read-only part of steps 1 to 4 for one route: it reads a
+block, quotes through the router at that block, subtracts the cost estimates, and checks
+the caps. It does not simulate a transaction, sign, or send. Steps 5 to 7 apply to a
+signer that does not exist.
+
 ## The caps
 
 The numbers are frozen in `contract.json`. A change to one is a reviewed change, not a
-setting. Enforced by: the frozen row and `test/trading.test.mjs` today; by the signer
-when it exists.
+setting. Enforced by the frozen row and `test/trading.test.mjs` today. The preflight
+script reads `MAX_TRADE_USD`, `MIN_EDGE_BPS`, `SLIPPAGE_BPS`, and `MAX_GAS_GWEI` from
+the same row and refuses a quote outside them. No signer enforces them at send time,
+because no signer exists.
 
 | Cap | Start value | Why |
 | --- | --- | --- |
@@ -99,11 +113,16 @@ not a cap. A cap that lives in a config file, with an override flag, is not a ca
 
 Say it plainly:
 
-- No quoter. No signer. No key. No transaction has been built, signed or sent.
-- No profit has been measured. No trade has been simulated.
-- The caps above are numbers in a file. No running process reads them yet.
+- No always-on quoter service. No signer. No key. No transaction has been built,
+  signed or sent.
+- A read-only preflight script exists at `scripts/quoter-preflight.mjs`. It only
+  quotes one route and prints `PASS` or `REFUSE`. It has no key and no send path.
+- No profit has been measured by the checked tests. No trade has been simulated or sent.
+- The caps above are numbers in a file. The preflight script reads four of them. No
+  running process enforces them at a signing boundary.
 - `test/trading.test.mjs` checks the boundary and the documents. It does not test a
-  trade, because there is no trade to test.
+  trade, because there is no trade to test. `test/quoter-preflight.test.mjs` checks
+  the read-only decision logic against fixed numbers, not a live quote.
 
 ## What this plan does not promise
 
@@ -133,8 +152,10 @@ All of these come first, and none of them is optional:
 
 ```
 node test/trading.test.mjs
+node test/quoter-preflight.test.mjs
 ```
 
-Exit 0 means the boundary still holds: the documents and the frozen caps agree, and
-the relay code still holds no trading or signing text. Exit 1 names the line that
-broke.
+Exit 0 from `trading.test.mjs` means the boundary still holds: the documents and the
+frozen caps agree, and the Worker source holds no trading or signing text. Exit 1 names
+the line that broke. The preflight test checks the read-only pass and refuse paths; it
+does not call the network.

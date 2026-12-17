@@ -19,8 +19,10 @@ Known behavior:
   it. For a probe from a laptop, use `base-rpc.publicnode.com`.
 - GeckoTerminal rate-limits a cloud VM with `429`. A probe that hits `429` proves
   nothing about the Worker; say so instead of reporting a failure.
-- Dexscreener search and GeckoTerminal pools are public sources with no key. A read
-  that fails is a `warn` line, never a silent zero.
+- Dexscreener search and GeckoTerminal pools are public sources with no key. A failed
+  Dexscreener pick becomes a `pick` error line. A failed GeckoTerminal lookup is
+  recorded in `refused` and appears in a `none` line when no pick passes. A failed
+  pool read is a `warn` line, never a silent zero.
 
 ## The shapes
 

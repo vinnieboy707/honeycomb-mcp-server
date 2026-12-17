@@ -25,18 +25,24 @@ is the bus between them: pull before you work, push after.
 
 ## How a device says who it is
 
-Every write adds one header:
+Every mailbox write can add one header:
 
 ```
 X-Relay-Device: phone-a
 ```
 
-The Worker reads it and stores it on the message. If the header is missing, the
-message is stored with `device: "unknown"`. A message with no device is never counted
-as proof that a device is alive.
+The Worker reads the header on `/note`, `/reply`, `/alert`, and `/heartbeat`. The value
+is lowercased, cut to 32 characters, and must match lowercase letters, digits, and
+hyphens starting with a letter or digit. Any other value, or a missing header, becomes
+`unknown` on those four routes. An alert raised inside a cron (`watchdog` or
+`keeperCheck`) is stamped `worker` because no request header exists there.
 
 The same name goes into `agent_events.agent` when the edge function writes a record,
 so a row in Supabase also says where it came from.
+
+The keeper routes do not store `X-Relay-Device`. `src/core.js` logs the device field on
+each core request log line; keeper routes write `keeper_webhook` log lines without a
+device field.
 
 ## Termux setup (each phone, once)
 
@@ -50,12 +56,13 @@ echo phone-a > .device          # phone-b on the other phone
 export RELAY_TOKEN=...          # your secret; do not paste it in a chat
 ```
 
-Then run the two checks before any work, exactly as on the laptop:
+Then run the gate before any work, exactly as on the laptop:
 
 ```
-node test/fake-kv.test.mjs
-node test/regression.test.mjs
+sh scripts/gate.sh
 ```
+
+The gate runs the syntax pass and eight checks. A red check means stop.
 
 `scripts/termux-setup.sh` does the first three steps for you. Run it with the device
 name as the one argument:
@@ -70,14 +77,14 @@ The script does not ask for the token. Set `RELAY_TOKEN` yourself, in the shell 
 ## The limits of a phone
 
 - Termux has no `npx wrangler` deploy from a phone in this setup. The deploy stays on
-  the laptop, one command, after both checks pass.
+  the laptop, one command, after the gate passes.
 - A phone cannot run the daily cron. Cloudflare runs it.
 - A phone is a reader and a writer of notes, not a keeper of keys.
 
 ## Global sync, in plain steps
 
 1. `git pull` on the device before you work.
-2. Run both checks. Red means stop.
+2. Run the gate. Red means stop.
 3. Write. Add `X-Relay-Device`.
 4. `git push`. Then compare the pushed file with the local one:
    `git hash-object <file>` must equal the blob sha that GitHub returns.
@@ -88,8 +95,9 @@ out of sync, and out of sync is a defect, not a state.
 
 ## What is not built yet
 
-- The Worker reads `X-Relay-Device` only after you apply
-  `patches/001-device-header.patch`. The live code catches up when you push. Until
-  then every note says `device: "unknown"`.
-- `relay_devices` (see `supabase/sql/devices.sql`) is written but not run.
-- There is no push notification. A phone sees a note when the page is open.
+- Phone push works only when `NTFY_TOPIC` is set as a Worker secret. With no valid
+  topic the answer is `pushed:"off"` and the page still shows the alert when open.
+- The live Worker is older than `main`. See `../docs/RELAY-LIVE-VS-MAIN.md` for the
+  routes that are built but not live. `X-Relay-Device` is in `src/core.js` on `main`.
+- `relay_devices` (see `supabase/sql/devices.sql`) was not applied in this pass. The
+  Worker does not call Supabase.

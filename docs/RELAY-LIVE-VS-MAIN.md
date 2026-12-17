@@ -1,0 +1,72 @@
+# Relay live Worker versus `main`
+
+This file records what the live Worker answers with plain HTTP requests and no token,
+compared with the code on `main` at `6fd3c17`. No token, key, or secret was used.
+
+- Live base URL: `https://honeycomb-relay.chronos707.workers.dev`
+- Main tree read: `6fd3c17fdb1f7af6c6d82b5fdfc120d544013624`
+- Read time (UTC): `2026-12-17T06:45:22Z`
+- Method: plain `GET` and `POST` requests with no token and no secrets; `POST` bodies
+  were `{}` and every POST was refused before any write. Read-only check.
+
+## Live routes now (16 of 19 built method and path pairs)
+
+| Route | Built answer with no token | Live answer at the read time | State |
+| --- | --- | --- | --- |
+| `GET /health` | 200 `{ok:true}` | 200 `{ok:true}` | live |
+| `GET /` | 401 | 401 | live |
+| `POST /note` | 401 | 401 | live |
+| `POST /reply` | 401 | 401 | live |
+| `POST /alert` | 401 | 401 | live |
+| `POST /heartbeat` | 401 | 401 | live |
+| `GET /notes` | 401 | 401 | live |
+| `GET /latest` | 401 | 401 | live |
+| `GET /stats` | 401 | 401 | live |
+| `POST /report` | 401 | 401 | live |
+| `GET /candles` | 401 | 401 | live |
+| `GET /ai/models` | 401 | 401 | live |
+| `POST /ai` | 401 | 401 | live |
+| `POST /embed` | 401 | 401 | live |
+| `GET /keeper` | 401 | 401 | live |
+| `POST /keeper` | 401 | 401 | live |
+
+The live Worker also returned 404 `{ok:false,error:"not found"}` for unknown paths such
+as `/unknown-path`, `/keeper/events`, and `/webhook`.
+
+## Built on main but not live (3 routes)
+
+These routes return 404 on the live Worker. They exist in `relay-worker/src/index.js` on
+`main`. Built with no token they return 401 through the keeper token check.
+
+| Route | Built answer with no token | Live answer at the read time | State |
+| --- | --- | --- | --- |
+| `GET /keeper/history` | 401 | 404 | built, not live |
+| `POST /keeper/replay` | 401 | 404 | built, not live |
+| `POST /keeper/pause` | 401 | 404 | built, not live |
+
+Not observable from outside without a token: HMAC signature checks (`KEEPER_HMAC_SECRET`),
+24 hour dedupe, 503 on store or push failure, retry on the 5 minute cron, and the pause
+flag all run after the keeper token check. The missing history, replay, and pause routes
+show that the live build is older than route-adding commit `6fd3c17`. A token-based smoke
+test is needed to prove the behind-auth features on the live build after deploy.
+
+## Built code that is on main
+
+`src/index.js` wraps `src/core.js`. Built on main: the 14 core routes plus the five
+keeper route method pairs above, optional HMAC, 24 hour dedupe, 60 events per hour
+flood limit, 503 on store or push failure, pending retry with waits of about 1, 5, 30,
+and 120 minutes, 100 row delivery history, replay, and pause with held and resumed
+delivery. Three crons are configured: `17 15 * * *`, `*/5 * * * *`, and `7 * * * *`.
+See `relay-worker/README.md` for the full route, cron, KV key, and configuration tables.
+
+## One-line deploy command (not run in this pass)
+
+Run from the repo root with Chenzo's Cloudflare API token in place of `<token>`. Do not
+put the token in this file, a commit, a log, or chat.
+
+```
+cd relay-worker && CLOUDFLARE_API_TOKEN=<token> npx --yes wrangler@4 deploy --name honeycomb-relay
+```
+
+After deploy, `sh relay-worker/scripts/prove-live.sh` checks `/health` 200 and
+`/keeper/history` 401 with no token. A 404 there means the old build is still live.

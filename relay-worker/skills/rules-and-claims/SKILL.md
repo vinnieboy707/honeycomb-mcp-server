@@ -57,7 +57,8 @@ The check fails on a drift in either file.
 ## The money boundary (R12)
 
 **The relay records. It never moves money.** Three parts: Watcher (built, no key),
-Quoter (not built, no key), Signer (not built, holds a key, never in this folder).
+Quoter service (not built, no key; a read-only preflight script exists with no key and
+no send path), Signer (not built, holds a key, never in this folder).
 
 Banned in this folder: `eth_sendRawTransaction`, `signTransaction`,
 `eth_signTransaction`, `PRIVATE KEY`, `new Wallet(`, `service_role`. Do not rename a
@@ -70,7 +71,8 @@ in code: `MIN_EDGE_BPS` 30, `SLIPPAGE_BPS` 30, `MAX_GAS_GWEI` 0.05, `MAX_TRADE_U
 
 Never use `guaranteed`, `risk-free` or `always profitable`. They are in `claim_words`.
 
-No quoter, no signer, no key, no transaction built, signed or sent. Say this plainly.
+No always-on quoter service, no signer, no key, no transaction built, signed or sent.
+Say this plainly. The read-only preflight script is allowed and has no send path.
 For the wider safety rules of this account, the hub is the account skill
 `money-safe-coding`; this skill is the relay's local line, not a copy of it.
 

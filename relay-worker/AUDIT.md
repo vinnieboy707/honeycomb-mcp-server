@@ -1,6 +1,11 @@
 # Audit of the relay, 2026-12-12
 
-Scope: `relay-worker/` only, 18 files. The keeper, the canon cells and the
+Historical snapshot. This audit describes the code on 2026-12-12 and is not a current
+status page. Some lines name the old single-file `src/index.js`. Current routes, crons,
+KV keys, config values, and limits are in `README.md`; the live route check is in
+`../docs/RELAY-LIVE-VS-MAIN.md`. Read those first.
+
+Scope on that date: `relay-worker/` only, 18 files. The keeper, the canon cells and the
 Supabase trading tables are not in this workspace, so this sheet does not clear them.
 
 Rule for every line below: a finding is only here if I ran it or read the exact

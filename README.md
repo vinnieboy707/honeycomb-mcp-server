@@ -36,6 +36,19 @@ HONEYCOMB IS UP
 
 ---
 
+## Cloudflare relay
+
+The relay Worker lives in [`relay-worker/`](relay-worker/README.md). Its live address is
+`https://honeycomb-relay.chronos707.workers.dev`. It has its own gate, rules, cron
+schedule, KV key map, and deploy steps. The latest live route check and the one-line
+deploy command are in [`docs/RELAY-LIVE-VS-MAIN.md`](docs/RELAY-LIVE-VS-MAIN.md). The
+keeper webhook detail is in [`docs/WEBHOOKS-RELAY.md`](docs/WEBHOOKS-RELAY.md). The
+current tree is not deployed: plain probes at 2026-12-17T06:45:22Z found 16 of 19 built
+route method pairs live and three keeper routes returning 404. This docs pass did not
+deploy and did not use a token.
+
+---
+
 ## What this is
 
 Built from the two surviving canon documents — `HONEYCOMB-v22-mindstate.md` (v22.0.0-real-execution)

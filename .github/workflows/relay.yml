@@ -34,7 +34,7 @@ jobs:
         working-directory: relay-worker
         run: |
           set -eu
-          for f in src/index.js test/fake-kv.test.mjs test/keeper.test.mjs test/relay-agent.test.mjs test/regression.test.mjs test/components.test.mjs test/trading.test.mjs scripts/report.mjs skills/check.mjs; do
+          for f in src/index.js src/core.js test/fake-kv.test.mjs test/keeper.test.mjs test/relay-agent.test.mjs test/regression.test.mjs test/components.test.mjs test/trading.test.mjs test/docs.test.mjs test/quoter-preflight.test.mjs scripts/report.mjs skills/check.mjs; do
             node --check "$f"
             echo "ok $f"
           done
@@ -66,6 +66,14 @@ jobs:
       - name: Trading boundary, records do not move money
         working-directory: relay-worker
         run: node test/trading.test.mjs
+
+      - name: Docs, routes, crons, KV keys and config values
+        working-directory: relay-worker
+        run: node test/docs.test.mjs
+
+      - name: Quoter preflight, read only
+        working-directory: relay-worker
+        run: node test/quoter-preflight.test.mjs
 
       - name: Skills, one owner per area and a live trigger
         working-directory: relay-worker

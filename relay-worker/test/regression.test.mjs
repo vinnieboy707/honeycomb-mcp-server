@@ -20,7 +20,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
 
 const contract = JSON.parse(readFileSync(join(root, "contract.json"), "utf8"));
-const source = readFileSync(join(root, contract.source.file), "utf8");
+const indexSource = readFileSync(join(root, contract.source.file), "utf8");
+const coreSource = readFileSync(join(root, "src/core.js"), "utf8");
+const source = indexSource + "\n" + coreSource;
 const toml = readFileSync(join(root, "wrangler.toml"), "utf8");
 const readme = readFileSync(join(root, "README.md"), "utf8");
 const policy = readFileSync(join(root, "POLICY.md"), "utf8");

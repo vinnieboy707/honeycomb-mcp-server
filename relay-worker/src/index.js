@@ -241,15 +241,17 @@ async function pushKeeperPhone(env, text, event) {
   return { pushed: "sent", status: res.status };
 }
 
-async function readKeeperPaused(store) {
+async function readKeeperPaused(store, env) {
   const raw = await store.get(KEEPER_PAUSE_KEY);
   if (!raw) return false;
   try {
     const parsed = JSON.parse(raw);
     if (typeof parsed === "boolean") return parsed;
     if (parsed && typeof parsed === "object") return parsed.paused === true;
+    keeperLog(env, { action: "store_damaged", key: KEEPER_PAUSE_KEY, error: "paused flag is not a boolean or object" });
     return false;
   } catch (error) {
+    keeperLog(env, { action: "store_damaged", key: KEEPER_PAUSE_KEY, error: errorText(error) });
     return raw === "true";
   }
 }
@@ -400,7 +402,7 @@ async function keeperWebhook(req, env) {
 
   let paused = false;
   try {
-    paused = await readKeeperPaused(store);
+    paused = await readKeeperPaused(store, env);
   } catch (error) {
     const why = logStoreFailure(env, "keeper_pause_read", error);
     return json({ ok: false, error: "relay store read failed: " + why }, 503);
@@ -580,7 +582,7 @@ async function processKeeperPending(env) {
   }
   let paused = false;
   try {
-    paused = await readKeeperPaused(store);
+    paused = await readKeeperPaused(store, env);
   } catch (error) {
     const why = logStoreFailure(env, "keeper_pause_read", error);
     throw new Error("keeper pause read failed: " + why);
@@ -920,6 +922,7 @@ async function keeperPause(req, env) {
       continue;
     }
     if (typeof item.event !== "string" || typeof item.text !== "string") {
+      keeperLog(env, { event: "pause", status: "resume_damaged", key: typeof item.key === "string" ? item.key : "" });
       keep.push(item);
       continue;
     }
@@ -1016,6 +1019,66 @@ async function loadCore() {
 
 const core = await loadCore();
 
+// The original core catches damaged KV values and continues. Wrap the KV binding
+// for core calls so those paths still report a console.log line and stay loud.
+function loggedCoreEnv(env) {
+  const store = env && env.RELAY;
+  if (!store || typeof store.get !== "function" || typeof store.put !== "function") return env;
+  const why = (error) => (error && error.message ? error.message : String(error));
+  const labelFor = (key) => {
+    if (key.startsWith("msg:")) return "damaged message skipped: ";
+    if (key === "beat:last") return "heartbeat record damaged, treating as no heartbeat: ";
+    if (key.startsWith("poolmeta:")) return "pool meta damaged, reading again: ";
+    if (key === "pick:last") return "pick:last read failed, no stored pick reused: ";
+    if (key.startsWith("day:")) return "damaged day record skipped: ";
+    if (key.startsWith("candle:")) return "damaged candle row skipped: ";
+    return "";
+  };
+  const guarded = new Proxy(store, {
+    get(target, prop, receiver) {
+      if (prop === "get") {
+        return async function (key, opts) {
+          const name = typeof key === "string" ? key : String(key || "");
+          try {
+            const raw = await target.get(key, opts);
+            const label = labelFor(name);
+            if (label && raw && typeof raw === "string") {
+              try {
+                JSON.parse(raw);
+              } catch (error) {
+                console.log(label + name + ": " + why(error));
+              }
+            }
+            return raw;
+          } catch (error) {
+            if (name.startsWith("poolmeta:")) console.log("pool meta read failed, reading chain: " + name + ": " + why(error));
+            if (name === "pick:last") console.log("pick:last read failed, no stored pick reused: " + why(error));
+            throw error;
+          }
+        };
+      }
+      if (prop === "put") {
+        return async function (key, value, opts) {
+          try {
+            return await target.put(key, value, opts);
+          } catch (error) {
+            if (key === "pick:last") console.log("pick:last write failed, candles continue: " + why(error));
+            throw error;
+          }
+        };
+      }
+      const value = Reflect.get(target, prop, receiver);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  return new Proxy(env, {
+    get(target, prop, receiver) {
+      if (prop === "RELAY") return guarded;
+      return Reflect.get(target, prop, receiver);
+    },
+  });
+}
+
 export default {
   async fetch(req, env, ctx) {
     const path = new URL(req.url).pathname.replace(/\/+$/, "") || "/";
@@ -1066,14 +1129,14 @@ export default {
       }
       return json({ ok: false, error: "method not allowed" }, 405);
     }
-    return core.fetch(req, env, ctx);
+    return core.fetch(req, loggedCoreEnv(env), ctx);
   },
   async scheduled(event, env, ctx) {
     const cron = event && event.cron ? String(event.cron) : "*/5 * * * *";
     let result;
     let coreError = null;
     try {
-      result = await core.scheduled(event, env, ctx);
+      result = await core.scheduled(event, loggedCoreEnv(env), ctx);
     } catch (error) {
       coreError = error;
     }
