@@ -314,3 +314,52 @@ Source for account and reserve detail: Aave Pool, AaveProtocolDataProvider and A
 ### Need from Chenzo
 
 Nothing is needed for this read-only run. If you want to pursue these mainnet accounts, tell me whether to allow the deeper weETH/WETH 0.05% pool on the mainnet FlashLiquidator with an owner transaction or keep the current 0.01% path, and whether to run a repeat watch and quote over time. Any mainnet send would need its own rule and vote first.
+
+## Hottest account — swap size test on the 0.01% and 0.05% weETH/WETH pools (18:34 UTC)
+
+This section keeps every earlier table unchanged. It tests the hottest account `0xe83f596297dc4ebbd97e7e17843716103cddbdf6` at three weETH-to-WETH swap sizes — **$50, $200 and $1,000** — on the current allowlisted **0.01%** pool and the deeper **0.05%** pool. Scope: read-only. No keys, no signatures, no sends, no money moved. All reads are at the same pinned block **26651497** (chain 1, hash `0xfe558eeeea2719d4aff6d69703ac8a0ad94a492af50d45df596263bf35b16703`, timestamp 2026-12-17T17:16:35Z) through `https://eth.drpc.org`, from **2026-12-17T18:34:10.120Z to 18:34:11.159Z UTC**. Fresh same-block Aave oracle prices: weETH **$1,666.81660341** (read 18:34:10.390Z) and WETH **$1,500.61010352** (read 18:34:10.444Z), from `0x54586bE62E3c3580375aE3723C145253060Ca0C2` (https://etherscan.io/address/0x54586bE62E3c3580375aE3723C145253060Ca0C2).
+
+**Quote status:** all six quotes returned real WETH output. **0 FAILED, 0 excluded.** The deeper 0.05% pool has real liquidity and real quotes at all three sizes. It is still **not allowlisted** on the mainnet `FlashLiquidator` at block 26651497 (`allowedPath` false for fee 500, from the same-block venue read at 18:06:25.806Z to 18:06:26.397Z). It cannot be used without an owner `setPathAllowed` transaction.
+
+### Pools at block 26651497
+
+| Pool | Fee tier | Fee | Pool balances at block 26651497 | `sqrtPriceX96` / tick / liquidity | `allowedPath` | Source URL | Pool read time (UTC) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `0x202A6012894Ae5c288eA824cbc8A9bfb26A49b93` | 100 (0.01%) | 1 bp | 466.119902303528 weETH; 1,532.2535365582153 WETH | `75209675478203170611417105863` / -1042 / `519117980724812657131062` | true | https://etherscan.io/address/0x202A6012894Ae5c288eA824cbc8A9bfb26A49b93 | 2026-12-17T18:34:10.622Z |
+| `0x7A415B19932c0105c82FDB6b720bb01B0CC2CAe3` | 500 (0.05%) | 5 bps | 1,088.494098735783 weETH; 3,640.319974558924 WETH | `75213362064510712148291920528` / -1041 / `1151854451583096908412940` | false | https://etherscan.io/address/0x7A415B19932c0105c82FDB6b720bb01B0CC2CAe3 | 2026-12-17T18:34:10.787Z |
+
+Both pools have WETH as token0 and weETH as token1. The fee tiers were confirmed by `fee()` and the addresses by Factory `0x1F98431c8aD98523631AE4a59f267346ea31F984` `getPool(weETH, WETH, fee)`, all at block 26651497. Quotes use Uniswap V3 QuoterV2 `0x61fFE014bA17989E743c5F6cB21bF9697530B21e`, `quoteExactInput(bytes path, uint256 amountIn)` on the 43-byte weETH→WETH path at block 26651497. Quoter source: https://etherscan.io/address/0x61fFE014bA17989E743c5F6cB21bF9697530B21e; deployment page https://developers.uniswap.org/docs/protocols/v3/deployments/v3-ethereum-deployments (read 2026-12-17T18:09:35Z).
+
+### Quote results at block 26651497
+
+| Pool | Fee tier | Size | weETH in | WETH out (USD) | Price impact | Pool fee (USD) | Impact cost (USD) | Source URL | Quote read time (UTC) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `0x202A6012894Ae5c288eA824cbc8A9bfb26A49b93` | 100 (0.01%) | $50.00 | 0.029997301381393251 | 0.033285146010540453 ($49.948026) | 0.0006 bps | 0.005000 | 0.000003 | https://etherscan.io/address/0x202A6012894Ae5c288eA824cbc8A9bfb26A49b93 | 2026-12-17T18:34:10.841Z |
+| `0x7A415B19932c0105c82FDB6b720bb01B0CC2CAe3` | 500 (0.05%) | $50.00 | 0.029997301381393251 | 0.033268570172749008 ($49.923153) | 0.0002 bps | 0.025000 | 0.000001 | https://etherscan.io/address/0x7A415B19932c0105c82FDB6b720bb01B0CC2CAe3 | 2026-12-17T18:34:10.892Z |
+| `0x202A6012894Ae5c288eA824cbc8A9bfb26A49b93` | 100 (0.01%) | $200.00 | 0.119989205525573004 | 0.133140559730751190 ($199.792069) | 0.0024 bps | 0.020000 | 0.000048 | https://etherscan.io/address/0x202A6012894Ae5c288eA824cbc8A9bfb26A49b93 | 2026-12-17T18:34:10.949Z |
+| `0x7A415B19932c0105c82FDB6b720bb01B0CC2CAe3` | 500 (0.05%) | $200.00 | 0.119989205525573004 | 0.133074269744697311 ($199.692594) | 0.0010 bps | 0.100000 | 0.000020 | https://etherscan.io/address/0x7A415B19932c0105c82FDB6b720bb01B0CC2CAe3 | 2026-12-17T18:34:11.055Z |
+| `0x202A6012894Ae5c288eA824cbc8A9bfb26A49b93` | 100 (0.01%) | $1,000.00 | 0.599946027627865024 | 0.665702150350222376 ($998.959373) | 0.0121 bps | 0.100000 | 0.001210 | https://etherscan.io/address/0x202A6012894Ae5c288eA824cbc8A9bfb26A49b93 | 2026-12-17T18:34:11.108Z |
+| `0x7A415B19932c0105c82FDB6b720bb01B0CC2CAe3` | 500 (0.05%) | $1,000.00 | 0.599946027627865024 | 0.665371056822339365 ($998.462530) | 0.0054 bps | 0.500000 | 0.000540 | https://etherscan.io/address/0x7A415B19932c0105c82FDB6b720bb01B0CC2CAe3 | 2026-12-17T18:34:11.159Z |
+
+### Net after swap cost and the 30 bps floor
+
+Size is the USD value of weETH sold at the same-block Aave oracle price, so the three weETH inputs are 0.029997301381393251, 0.119989205525573004 and 0.599946027627865024. To apply the same account terms, this section uses a proportional slice of rank 1's same-block liquidation: e-mode 1 bonus 10100 bps, protocol fee 1000 bps, so **bonus after protocol fee = 89.1972249752 bps of swap notional** (from ($16,669.88 − $1,666.99) / $1,681,991.11 in the 18:06 table). `poolFee = size × feeBps / 10000`; `impactCost = size × priceImpactBps / 10000`; flash fee = 0 (Balancer V2); gas = **$1.28393167** (1,169,527 gas × 0.731583316 gwei × WETH $1,500.61010352, carried from the same-block 17:16 read). **Existing-formula net after swap cost and gas = bonus after protocol fee − pool fee − impact cost − gas**, and net edge bps = net / size × 10000. Gas is included in the 30 bps floor test because the rule set includes network cost in net edge. Before gas, the 0.01% path keeps 88.1966 bps at $50, 88.1948 bps at $200 and 88.1851 bps at $1,000. `Quoted-WETH net` uses actual WETH out × WETH price − debt repaid (size × 0.9910802775, the rank 1 debt/swap ratio) − gas; it includes the pool spot basis versus the Aave oracle.
+
+| Pool | Fee tier | Size | Bonus after protocol (USD) | Pool fee (USD) | Impact cost (USD) | Gas (USD) | Net after swap cost and gas (USD) | Net edge (bps) | Clears 30 bps | Quoted-WETH net after debt and gas (USD) | Quoted net edge (bps) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0.01% `0x202A6012894Ae5c288eA824cbc8A9bfb26A49b93` | 100 | $50.00 | 0.445986 | 0.005000 | 0.000003 | 1.283932 | **-0.842949** | -168.5897 | **No** | -0.889919 | -177.9838 |
+| 0.05% `0x7A415B19932c0105c82FDB6b720bb01B0CC2CAe3` | 500 | $50.00 | 0.445986 | 0.025000 | 0.000001 | 1.283932 | **-0.862947** | -172.5893 | **No** | -0.914793 | -182.9586 |
+| 0.01% `0x202A6012894Ae5c288eA824cbc8A9bfb26A49b93` | 100 | $200.00 | 1.783944 | 0.020000 | 0.000048 | 1.283932 | **0.479965** | 23.9982 | **No** | 0.292082 | 14.6041 |
+| 0.05% `0x7A415B19932c0105c82FDB6b720bb01B0CC2CAe3` | 500 | $200.00 | 1.783944 | 0.100000 | 0.000020 | 1.283932 | **0.399993** | 19.9996 | **No** | 0.192607 | 9.6303 |
+| 0.01% `0x202A6012894Ae5c288eA824cbc8A9bfb26A49b93` | 100 | $1,000.00 | 8.919722 | 0.100000 | 0.001210 | 1.283932 | **7.534581** | 75.3458 | **Yes** | 6.595164 | 65.9516 |
+| 0.05% `0x7A415B19932c0105c82FDB6b720bb01B0CC2CAe3` | 500 | $1,000.00 | 8.919722 | 0.500000 | 0.000540 | 1.283932 | **7.135251** | 71.3525 | **Yes** | 6.098321 | 60.9832 |
+
+### What this run found
+
+- **All six quotes are real; 0 FAILED, 0 excluded.** The deeper 0.05% pool has 1,088.494098735783 weETH and 3,640.319974558924 WETH at block 26651497 and returned a valid WETH quote at every size. It is still not allowlisted on the mainnet `FlashLiquidator`.
+- **The 0.01% pool is better at all three sizes.** On the existing-formula net after swap cost and gas, 0.01% beats 0.05% by **$0.019998 at $50, $0.079972 at $200 and $0.399330 at $1,000**, or about **4.00 bps** of size each. On actual quoted WETH output and debt repayment, the advantage is **$0.024874, $0.099475 and $0.496842** (about 4.97 bps). The 0.01% pool charges 4 bps less, while the 0.05% pool's slightly lower price impact saves at most $0.00067 at $1,000; that is less than the extra $0.40 pool fee.
+- **Current 0.01% path and the 30 bps floor:** it **does not clear** at $50 (-168.59 bps; net -$0.842949 after gas) or at $200 (23.9982 bps; net $0.479965 after gas). It **does clear** at $1,000 (75.3458 bps; net $7.534581 after gas). The quoted-WETH cross-check gives the same pass/fail result: -177.98 bps at $50, 14.60 bps at $200 and 65.95 bps at $1,000. Gas is $1.283932 per liquidation, equal to 256.79 bps of a $50 size and 64.20 bps of a $200 size; that fixed cost is why $50 and $200 fail while $1,000 passes.
+- **Rule cap:** $200 and $1,000 are above `MAX_TRADE_USD` $50 in `relay-worker/contract.json`, so the current rule set still refuses them regardless of net edge. A $1,000 trade would need a rule change and vote first.
+- **Still conditional:** rank 1 health factor is 1.00068469 at block 26651497, above 1.00, so it cannot be liquidated at this block. No vote is proposed from these quotes.
+
+**Clear answer:** At $50, $200 and $1,000, the current 0.01% weETH pool beats the deeper 0.05% pool by about 4 bps on net after swap cost and gas (up to $0.40 at $1,000), and it clears the 30 bps floor only at $1,000, not at $50 or $200.
