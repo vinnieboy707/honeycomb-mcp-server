@@ -86,6 +86,20 @@ async function postKeeper(rawBody, e, headers = {}) {
   return { status: response.status, body: body };
 }
 
+async function postPath(path, rawBody, e, headers = {}) {
+  const response = await worker.fetch(
+    new Request(origin + path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...headers },
+      body: rawBody,
+    }),
+    e,
+  );
+  const type = response.headers.get('content-type') || '';
+  const body = type.includes('json') ? await response.json() : await response.text();
+  return { status: response.status, body: body };
+}
+
 async function getHistory(headers = {}, e) {
   const response = await worker.fetch(new Request(origin + '/keeper/history', { headers }), e);
   const type = response.headers.get('content-type') || '';
@@ -669,6 +683,296 @@ check('POST /keeper/history is 405', historyPost.status === 405, String(historyP
 
 globalThis.fetch = realFetch;
 Date.now = realNow;
+
+/* ----------------------------------------------------------- replay */
+
+const replayKV = memoryKV();
+const replayEnv = {
+  RELAY: replayKV,
+  RELAY_TOKEN: RELAY_TOKEN,
+  KEEPER_TOKEN: KEEPER_TOKEN,
+  NTFY_TOPIC: 'keeper-replay-topic',
+};
+const replayAuth = { authorization: 'Bearer ' + KEEPER_TOKEN };
+const replayPushes = [];
+globalThis.fetch = async (url, init) => {
+  replayPushes.push({ url: String(url), body: String(init && init.body) });
+  return new Response('ok', { status: 200 });
+};
+
+const replayOriginalRaw = JSON.stringify({
+  event: 'liquidation_sent',
+  text: '[KEEPER] test: original event for replay',
+  key: 'replay-key-1',
+});
+const replayOriginal = await postKeeper(replayOriginalRaw, replayEnv, replayAuth);
+const replayHistBefore = await getHistory(replayAuth, replayEnv);
+const replayOriginalId = replayHistBefore.body.history[0] && replayHistBefore.body.history[0].id;
+const replayPushesBefore = replayPushes.length;
+
+const replayNoToken = await postPath('/keeper/replay', JSON.stringify({ key: 'replay-key-1' }), replayEnv, {});
+check(
+  'POST /keeper/replay without a token is 401 and sends nothing',
+  replayNoToken.status === 401 && replayNoToken.body.ok === false && replayPushes.length === replayPushesBefore,
+  JSON.stringify({ response: replayNoToken, pushes: replayPushes.length }),
+);
+
+const replayWrongToken = await postPath('/keeper/replay', JSON.stringify({ key: 'replay-key-1' }), replayEnv, {
+  authorization: 'Bearer wrong-keeper-token',
+});
+check(
+  'POST /keeper/replay with a bad token is 401 and sends nothing',
+  replayWrongToken.status === 401 && replayPushes.length === replayPushesBefore,
+  JSON.stringify({ response: replayWrongToken, pushes: replayPushes.length }),
+);
+
+const replayBadBody = await postPath('/keeper/replay', JSON.stringify({}), replayEnv, replayAuth);
+check(
+  'POST /keeper/replay with a body that names no delivery is 400 and sends nothing',
+  replayBadBody.status === 400 && replayBadBody.body.ok === false && replayPushes.length === replayPushesBefore,
+  JSON.stringify(replayBadBody),
+);
+
+const replayMissingKey = await postPath(
+  '/keeper/replay',
+  JSON.stringify({ key: 'replay-key-missing' }),
+  replayEnv,
+  replayAuth,
+);
+check(
+  'POST /keeper/replay with a missing key is 404 and sends nothing',
+  replayMissingKey.status === 404 && replayMissingKey.body.ok === false && replayPushes.length === replayPushesBefore,
+  JSON.stringify(replayMissingKey),
+);
+
+const replayMissingId = await postPath(
+  '/keeper/replay',
+  JSON.stringify({ id: 'k-missing-id' }),
+  replayEnv,
+  replayAuth,
+);
+check(
+  'POST /keeper/replay with a missing history id is 404 and sends nothing',
+  replayMissingId.status === 404 && replayMissingId.body.ok === false && replayPushes.length === replayPushesBefore,
+  JSON.stringify(replayMissingId),
+);
+
+const replayByKey = await postPath('/keeper/replay', JSON.stringify({ key: 'replay-key-1' }), replayEnv, replayAuth);
+const replayHistAfterKey = await getHistory(replayAuth, replayEnv);
+const replayRowByKey = replayHistAfterKey.body.history[0] || {};
+check(
+  'POST /keeper/replay by key re-sends the stored text and records a replayed history row',
+  replayOriginal.status === 200 &&
+    replayByKey.status === 200 &&
+    replayByKey.body.ok === true &&
+    replayByKey.body.replayed === true &&
+    replayByKey.body.event === 'liquidation_sent' &&
+    replayByKey.body.key === 'replay-key-1' &&
+    replayByKey.body.pushed === 'sent' &&
+    replayPushes.length === replayPushesBefore + 1 &&
+    replayPushes[replayPushes.length - 1].body === '[KEEPER] test: original event for replay' &&
+    replayRowByKey.replayed === true &&
+    replayRowByKey.key === 'replay-key-1' &&
+    replayRowByKey.originalKey === 'replay-key-1' &&
+    replayRowByKey.status === 'sent' &&
+    replayRowByKey.attempts === 1 &&
+    typeof replayRowByKey.id === 'string' &&
+    replayRowByKey.id !== replayOriginalId,
+  JSON.stringify({ response: replayByKey, row: replayRowByKey, pushes: replayPushes }),
+);
+
+const replayById = await postPath('/keeper/replay', JSON.stringify({ id: replayOriginalId }), replayEnv, replayAuth);
+const replayHistAfterId = await getHistory(replayAuth, replayEnv);
+const replayRowById = replayHistAfterId.body.history[0] || {};
+check(
+  'POST /keeper/replay by history id re-sends the stored text and records a replayed row',
+  replayById.status === 200 &&
+    replayById.body.ok === true &&
+    replayById.body.replayed === true &&
+    replayById.body.key === 'replay-key-1' &&
+    replayById.body.pushed === 'sent' &&
+    replayPushes.length === replayPushesBefore + 2 &&
+    replayPushes[replayPushes.length - 1].body === '[KEEPER] test: original event for replay' &&
+    replayRowById.replayed === true &&
+    replayRowById.key === 'replay-key-1' &&
+    replayRowById.originalKey === 'replay-key-1' &&
+    replayRowById.id === replayById.body.id &&
+    replayHistAfterId.body.count === replayHistBefore.body.count + 2,
+  JSON.stringify({ response: replayById, row: replayRowById, count: replayHistAfterId.body.count }),
+);
+
+const replayFailKV = memoryKV();
+replayFailKV.failGet = true;
+const replayFailEnv = { RELAY: replayFailKV, RELAY_TOKEN: RELAY_TOKEN, KEEPER_TOKEN: KEEPER_TOKEN };
+const replayFail = await postPath('/keeper/replay', JSON.stringify({ key: 'replay-key-1' }), replayFailEnv, replayAuth);
+check(
+  'POST /keeper/replay returns 503 when KV cannot be read',
+  replayFail.status === 503 &&
+    replayFail.body.ok === false &&
+    String(replayFail.body.error).includes('relay store read failed'),
+  JSON.stringify(replayFail),
+);
+
+/* ----------------------------------------------------------- pause */
+
+const pauseKV = memoryKV();
+const pauseEnv = {
+  RELAY: pauseKV,
+  RELAY_TOKEN: RELAY_TOKEN,
+  KEEPER_TOKEN: KEEPER_TOKEN,
+  NTFY_TOPIC: 'keeper-pause-topic',
+};
+const pausePushes = [];
+globalThis.fetch = async (url, init) => {
+  pausePushes.push({ url: String(url), body: String(init && init.body) });
+  return new Response('ok', { status: 200 });
+};
+
+const pauseNoToken = await postPath('/keeper/pause', JSON.stringify({ paused: true }), pauseEnv, {});
+check(
+  'POST /keeper/pause without a token is 401',
+  pauseNoToken.status === 401 && pauseNoToken.body.ok === false && pausePushes.length === 0,
+  JSON.stringify({ response: pauseNoToken, pushes: pausePushes.length }),
+);
+
+const pauseBadBody = await postPath('/keeper/pause', JSON.stringify({ paused: 'yes' }), pauseEnv, replayAuth);
+check(
+  'POST /keeper/pause with a bad body is 400',
+  pauseBadBody.status === 400 && pauseBadBody.body.ok === false && pausePushes.length === 0,
+  JSON.stringify(pauseBadBody),
+);
+
+const pauseOn = await postPath('/keeper/pause', JSON.stringify({ paused: true }), pauseEnv, replayAuth);
+const pausedFlag = JSON.parse(pauseKV.map.get('keeper:paused') || '{}');
+check(
+  'POST /keeper/pause with paused true stores the flag and answers 200',
+  pauseOn.status === 200 && pauseOn.body.ok === true && pauseOn.body.paused === true && pausedFlag.paused === true,
+  JSON.stringify({ response: pauseOn, flag: pausedFlag }),
+);
+
+const heldOne = await postKeeper(
+  JSON.stringify({ event: 'keeper_restart', text: '[KEEPER] held event one', key: 'held-one' }),
+  pauseEnv,
+  replayAuth,
+);
+const heldTwo = await postKeeper(
+  JSON.stringify({ event: 'keeper_restart', text: '[KEEPER] held event two', key: 'held-two' }),
+  pauseEnv,
+  replayAuth,
+);
+const heldThree = await postKeeper(
+  JSON.stringify({ event: 'keeper_restart', text: '[KEEPER] held event three', key: 'held-three' }),
+  pauseEnv,
+  replayAuth,
+);
+check(
+  'while paused, new keeper events are held with no phone push',
+  [heldOne, heldTwo, heldThree].every(
+    (r) =>
+      r.status === 200 &&
+      r.body.ok === true &&
+      r.body.paused === true &&
+      r.body.held === true &&
+      r.body.status === 'held' &&
+      r.body.pushed === 'held',
+  ) && pausePushes.length === 0,
+  JSON.stringify({ responses: [heldOne, heldTwo, heldThree], pushes: pausePushes }),
+);
+
+const pendingHeld = JSON.parse(pauseKV.map.get('keeper:pending') || '[]');
+check(
+  'held events are saved to the pending list in arrival order with status held',
+  pendingHeld.length === 3 &&
+    pendingHeld.map((item) => item.key).join(',') === 'held-one,held-two,held-three' &&
+    pendingHeld.every(
+      (item) => item.status === 'held' && item.held === true && item.attempts === 0 && item.nextAttemptAt === null,
+    ),
+  JSON.stringify(pendingHeld),
+);
+
+const heldHistory = await getHistory(replayAuth, pauseEnv);
+const heldRows = heldHistory.body.history.filter((row) => row.status === 'held');
+check(
+  'history records held rows for events accepted while paused',
+  heldHistory.body.count === 3 &&
+    heldRows.length === 3 &&
+    heldRows.map((row) => row.key).join(',') === 'held-three,held-two,held-one' &&
+    heldHistory.body.history.every(
+      (row) => row.status === 'held' && row.attempts === 0 && typeof row.id === 'string' && typeof row.text === 'string',
+    ),
+  JSON.stringify(heldHistory.body),
+);
+
+const pauseOff = await postPath('/keeper/pause', JSON.stringify({ paused: false }), pauseEnv, replayAuth);
+const resumeOrder = pausePushes.map((item) => item.body).join('|');
+const pendingAfterResume = JSON.parse(pauseKV.map.get('keeper:pending') || '[]');
+const flagAfterResume = JSON.parse(pauseKV.map.get('keeper:paused') || '{}');
+check(
+  'POST /keeper/pause with paused false pushes held events in arrival order and clears the flag',
+  pauseOff.status === 200 &&
+    pauseOff.body.ok === true &&
+    pauseOff.body.paused === false &&
+    pauseOff.body.resumed === 3 &&
+    pauseOff.body.failed === 0 &&
+    resumeOrder === '[KEEPER] held event one|[KEEPER] held event two|[KEEPER] held event three' &&
+    pendingAfterResume.length === 0 &&
+    flagAfterResume.paused === false,
+  JSON.stringify({ response: pauseOff, order: resumeOrder, pending: pendingAfterResume, flag: flagAfterResume }),
+);
+
+const resumedHistory = await getHistory(replayAuth, pauseEnv);
+const resumedRows = resumedHistory.body.history.filter((row) => row.status === 'resumed');
+const stillHeldRows = resumedHistory.body.history.filter((row) => row.status === 'held');
+check(
+  'history shows both held rows and resumed rows after resume',
+  resumedHistory.body.count === 6 &&
+    resumedRows.length === 3 &&
+    stillHeldRows.length === 3 &&
+    resumedRows.map((row) => row.key).join(',') === 'held-three,held-two,held-one' &&
+    resumedRows.every(
+      (row) => row.attempts === 1 && row.resumed === true && typeof row.id === 'string',
+    ) &&
+    stillHeldRows.every((row) => row.attempts === 0),
+  JSON.stringify({
+    count: resumedHistory.body.count,
+    resumed: resumedRows.map((row) => row.key),
+    held: stillHeldRows.map((row) => row.key),
+  }),
+);
+
+const afterResume = await postKeeper(
+  JSON.stringify({ event: 'keeper_restart', text: '[KEEPER] after resume', key: 'after-resume' }),
+  pauseEnv,
+  replayAuth,
+);
+const finalHistory = await getHistory(replayAuth, pauseEnv);
+check(
+  'after resume, new events push normally again',
+  afterResume.status === 200 &&
+    afterResume.body.pushed === 'sent' &&
+    pausePushes.length === 4 &&
+    pausePushes[3].body === '[KEEPER] after resume' &&
+    finalHistory.body.history[0].key === 'after-resume' &&
+    finalHistory.body.history[0].status === 'sent',
+  JSON.stringify({ response: afterResume, pushes: pausePushes, newest: finalHistory.body.history[0] }),
+);
+
+const pauseFailKV = memoryKV();
+pauseFailKV.failPut = true;
+pauseFailKV.failPutError = 'kv put failed near ' + KEEPER_TOKEN;
+const pauseFailEnv = { RELAY: pauseFailKV, RELAY_TOKEN: RELAY_TOKEN, KEEPER_TOKEN: KEEPER_TOKEN };
+const pauseFail = await postPath('/keeper/pause', JSON.stringify({ paused: true }), pauseFailEnv, replayAuth);
+check(
+  'POST /keeper/pause returns 503 when KV write fails and redacts secrets',
+  pauseFail.status === 503 &&
+    pauseFail.body.ok === false &&
+    String(pauseFail.body.error).includes('relay store write failed') &&
+    String(pauseFail.body.error).includes('[hidden]') &&
+    !JSON.stringify(pauseFail.body).includes(KEEPER_TOKEN),
+  JSON.stringify(pauseFail),
+);
+
+globalThis.fetch = realFetch;
 
 console.log('');
 console.log(pass + ' pass, ' + fail + ' fail');

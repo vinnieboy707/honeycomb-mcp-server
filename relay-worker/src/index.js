@@ -1,7 +1,8 @@
 // Honeycomb relay entry point. The original Worker stays in core.js. This file
-// adds GET and POST /keeper, plus GET /keeper/history. They need the KEEPER_TOKEN
-// header, the x-keeper-token header or a bearer token that matches env.KEEPER_TOKEN.
-// Every other request goes to core.js.
+// adds GET and POST /keeper, GET /keeper/history, POST /keeper/replay and
+// POST /keeper/pause. They need the KEEPER_TOKEN header, the x-keeper-token
+// header or a bearer token that matches env.KEEPER_TOKEN. Every other request
+// goes to core.js.
 
 function json(body, status) {
   return new Response(JSON.stringify(body), {
@@ -90,6 +91,7 @@ const KEEPER_RATE_PREFIX = "keeper:rate:";
 const KEEPER_DEDUPE_PREFIX = "keeper:dedupe:";
 const KEEPER_PENDING_KEY = "keeper:pending";
 const KEEPER_HISTORY_KEY = "keeper:history";
+const KEEPER_PAUSE_KEY = "keeper:paused";
 const KEEPER_HISTORY_MAX = 100;
 const KEEPER_RETRY_DELAYS_MS = [60 * 1000, 5 * 60 * 1000, 30 * 60 * 1000, 120 * 60 * 1000];
 
@@ -120,6 +122,23 @@ function keeperLog(env, fields) {
     out[key] = typeof value === "string" ? redactSecrets(env, value) : value;
   }
   console.log(JSON.stringify({ keeper_webhook: out }));
+}
+
+function logStoreFailure(env, action, error) {
+  const why = redactSecrets(env, errorText(error));
+  keeperLog(env, { action: action, status: "store_failed", error: why });
+  return why;
+}
+
+function randomHex(bytes) {
+  const a = crypto.getRandomValues(new Uint8Array(bytes));
+  let out = "";
+  for (let i = 0; i < a.length; i = i + 1) out = out + a[i].toString(16).padStart(2, "0");
+  return out;
+}
+
+function keeperId(at) {
+  return "k-" + Number(at).toString(36) + "-" + randomHex(4);
 }
 
 function hexOf(buffer) {
@@ -222,6 +241,19 @@ async function pushKeeperPhone(env, text, event) {
   return { pushed: "sent", status: res.status };
 }
 
+async function readKeeperPaused(store) {
+  const raw = await store.get(KEEPER_PAUSE_KEY);
+  if (!raw) return false;
+  try {
+    const parsed = JSON.parse(raw);
+    if (typeof parsed === "boolean") return parsed;
+    if (parsed && typeof parsed === "object") return parsed.paused === true;
+    return false;
+  } catch (error) {
+    return raw === "true";
+  }
+}
+
 async function readKeeperList(store, key, env) {
   const raw = await store.get(key);
   if (!raw) return [];
@@ -244,7 +276,10 @@ async function updateHistory(store, env, match, status, attempts) {
   const history = await readKeeperList(store, KEEPER_HISTORY_KEY, env);
   let found = false;
   for (const row of history) {
-    if (row && row.time === match.time && row.event === match.event && row.key === match.key) {
+    const hitById = match.id && row && row.id === match.id;
+    const hitByFields =
+      row && row.time === match.time && row.event === match.event && row.key === match.key;
+    if (hitById || (!match.id && hitByFields)) {
       row.status = status;
       row.attempts = attempts;
       found = true;
@@ -252,7 +287,14 @@ async function updateHistory(store, env, match, status, attempts) {
     }
   }
   if (!found) {
-    history.unshift({ time: match.time, event: match.event, key: match.key, status: status, attempts: attempts });
+    history.unshift({
+      id: match.id || keeperId(Date.now()),
+      time: match.time,
+      event: match.event,
+      key: match.key,
+      status: status,
+      attempts: attempts,
+    });
   }
   await store.put(KEEPER_HISTORY_KEY, JSON.stringify(history.slice(0, KEEPER_HISTORY_MAX)));
 }
@@ -328,7 +370,8 @@ async function keeperWebhook(req, env) {
   try {
     seenRaw = await store.get(dedupeKey);
   } catch (error) {
-    return json({ ok: false, error: "relay store read failed: " + redactSecrets(env, errorText(error)) }, 503);
+    const why = logStoreFailure(env, "keeper_dedupe_read", error);
+    return json({ ok: false, error: "relay store read failed: " + why }, 503);
   }
   const seen = Number(seenRaw || 0);
   if (Number.isFinite(seen) && seen > 0 && at - seen < KEEPER_DEDUPE_MS) {
@@ -341,7 +384,8 @@ async function keeperWebhook(req, env) {
   try {
     countedRaw = await store.get(rateKey);
   } catch (error) {
-    return json({ ok: false, error: "relay store read failed: " + redactSecrets(env, errorText(error)) }, 503);
+    const why = logStoreFailure(env, "keeper_rate_read", error);
+    return json({ ok: false, error: "relay store read failed: " + why }, 503);
   }
   const counted = Number(countedRaw || 0);
   if (Number.isFinite(counted) && counted >= KEEPER_MAX_PER_HOUR) {
@@ -351,15 +395,79 @@ async function keeperWebhook(req, env) {
     );
   }
   const next = (Number.isFinite(counted) ? counted : 0) + 1;
-
-  const push = await pushKeeperPhone(env, parsed.text, parsed.event);
   const historyTime = new Date(at).toISOString();
+  const historyId = keeperId(at);
 
-  if (push.error) {
+  let paused = false;
+  try {
+    paused = await readKeeperPaused(store);
+  } catch (error) {
+    const why = logStoreFailure(env, "keeper_pause_read", error);
+    return json({ ok: false, error: "relay store read failed: " + why }, 503);
+  }
+  if (paused) {
     const pendingItem = {
+      id: historyId,
       event: parsed.event,
       text: parsed.text,
       key: dedupeId,
+      historyId: historyId,
+      historyTime: historyTime,
+      status: "held",
+      held: true,
+      attempts: 0,
+      retries: 0,
+      nextAttemptAt: null,
+      firstAt: at,
+      lastError: "",
+    };
+    const historyEntry = {
+      id: historyId,
+      time: historyTime,
+      event: parsed.event,
+      key: dedupeId,
+      status: "held",
+      attempts: 0,
+      text: parsed.text,
+    };
+    const storeError = await saveKeeperDelivery(env, store, {
+      pendingItem: pendingItem,
+      dedupeKey: dedupeKey,
+      rateKey: rateKey,
+      nextCount: next,
+      at: at,
+      historyEntry: historyEntry,
+    });
+    if (storeError) {
+      return json(
+        { ok: false, error: storeError, deduped: false, paused: true, pushed: "held", event: parsed.event, key: dedupeId, ts: at },
+        503
+      );
+    }
+    keeperLog(env, { event: parsed.event, key: dedupeId, status: "held", attempts: 0 });
+    return json({
+      ok: true,
+      deduped: false,
+      paused: true,
+      held: true,
+      status: "held",
+      pushed: "held",
+      event: parsed.event,
+      key: dedupeId,
+      id: historyId,
+      ts: at,
+    });
+  }
+
+  const push = await pushKeeperPhone(env, parsed.text, parsed.event);
+
+  if (push.error) {
+    const pendingItem = {
+      id: historyId,
+      event: parsed.event,
+      text: parsed.text,
+      key: dedupeId,
+      historyId: historyId,
       historyTime: historyTime,
       attempts: 1,
       retries: 0,
@@ -368,11 +476,13 @@ async function keeperWebhook(req, env) {
       lastError: push.error,
     };
     const historyEntry = {
+      id: historyId,
       time: historyTime,
       event: parsed.event,
       key: dedupeId,
       status: "pending",
       attempts: 1,
+      text: parsed.text,
     };
     const storeError = await saveKeeperDelivery(env, store, {
       pendingItem: pendingItem,
@@ -422,11 +532,13 @@ async function keeperWebhook(req, env) {
 
   const status = push.pushed === "sent" ? "sent" : "off";
   const historyEntry = {
+    id: historyId,
     time: historyTime,
     event: parsed.event,
     key: dedupeId,
     status: status,
     attempts: 1,
+    text: parsed.text,
   };
   const storeError = await saveKeeperDelivery(env, store, {
     pendingItem: null,
@@ -449,6 +561,7 @@ async function keeperWebhook(req, env) {
     pushed: push.pushed,
     event: parsed.event,
     key: dedupeId,
+    id: historyId,
     text: parsed.text,
     ts: at,
     count: next,
@@ -465,6 +578,14 @@ async function processKeeperPending(env) {
     keeperLog(env, { event: "pending", status: "store_missing" });
     return;
   }
+  let paused = false;
+  try {
+    paused = await readKeeperPaused(store);
+  } catch (error) {
+    const why = logStoreFailure(env, "keeper_pause_read", error);
+    throw new Error("keeper pause read failed: " + why);
+  }
+  if (paused) return;
   const pending = await readKeeperList(store, KEEPER_PENDING_KEY, env);
   if (!pending.length) return;
 
@@ -477,6 +598,10 @@ async function processKeeperPending(env) {
       keeperLog(env, { event: "pending", status: "dropped_damaged" });
       continue;
     }
+    if (item.held === true || item.status === "held") {
+      keep.push(item);
+      continue;
+    }
     const due = Number(item.nextAttemptAt);
     if (!Number.isFinite(due) || now < due) {
       keep.push(item);
@@ -484,7 +609,7 @@ async function processKeeperPending(env) {
     }
     const attempts = (Number.isFinite(Number(item.attempts)) ? Number(item.attempts) : 1) + 1;
     const key = typeof item.key === "string" ? item.key : "";
-    const match = { time: item.historyTime, event: item.event, key: key };
+    const match = { id: item.historyId, time: item.historyTime, event: item.event, key: key };
     const push = await pushKeeperPhone(env, item.text, item.event);
 
     if (!push.error) {
@@ -565,8 +690,300 @@ async function keeperHistory(env) {
     const history = await readKeeperList(store, KEEPER_HISTORY_KEY, env);
     return json({ ok: true, count: history.length, history: history.slice(0, KEEPER_HISTORY_MAX) });
   } catch (error) {
-    return json({ ok: false, error: "relay store read failed: " + redactSecrets(env, errorText(error)) }, 503);
+    const why = logStoreFailure(env, "keeper_history_read", error);
+    return json({ ok: false, error: "relay store read failed: " + why }, 503);
   }
+}
+
+async function keeperReplay(req, env) {
+  if (!keeperTokenOk(req, env)) return json({ ok: false, error: "bad or missing token" }, 401);
+
+  let raw;
+  try {
+    raw = await req.text();
+  } catch (error) {
+    return json({ ok: false, error: "body could not be read" }, 400);
+  }
+  let body;
+  try {
+    body = JSON.parse(raw);
+  } catch (error) {
+    return json({ ok: false, error: "body must be JSON" }, 400);
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return json({ ok: false, error: "body must be a JSON object" }, 400);
+  }
+  const rawId =
+    typeof body.id === "string"
+      ? body.id.trim()
+      : typeof body.historyId === "string"
+        ? body.historyId.trim()
+        : typeof body.history_id === "string"
+          ? body.history_id.trim()
+          : "";
+  const rawKey = typeof body.key === "string" ? body.key.trim() : "";
+  if (!rawId && !rawKey) {
+    return json({ ok: false, error: "body must name a stored delivery by key or history id" }, 400);
+  }
+
+  const store = keeperStore(env);
+  if (!store) return json({ ok: false, error: "the RELAY KV binding is missing" }, 503);
+
+  let history;
+  try {
+    history = await readKeeperList(store, KEEPER_HISTORY_KEY, env);
+  } catch (error) {
+    const why = logStoreFailure(env, "keeper_replay_read", error);
+    return json({ ok: false, error: "relay store read failed: " + why }, 503);
+  }
+
+  let source = null;
+  if (rawId) {
+    source = history.find((row) => row && typeof row.id === "string" && row.id === rawId) || null;
+  } else {
+    source = history.find((row) => row && row.key === rawKey) || null;
+  }
+  if (!source) {
+    return json(
+      { ok: false, error: rawId ? "no stored delivery for history id" : "no stored delivery for key" },
+      404
+    );
+  }
+  if (typeof source.text !== "string" || source.text.length === 0) {
+    return json({ ok: false, error: "stored delivery has no text to replay" }, 404);
+  }
+
+  const at = Date.now();
+  const replayId = keeperId(at);
+  const historyTime = new Date(at).toISOString();
+  const key = source.key;
+  const event = source.event;
+  const text = source.text;
+  const push = await pushKeeperPhone(env, text, event);
+
+  if (push.error) {
+    const pendingItem = {
+      id: replayId,
+      event: event,
+      text: text,
+      key: key,
+      historyId: replayId,
+      historyTime: historyTime,
+      attempts: 1,
+      retries: 0,
+      nextAttemptAt: at + KEEPER_RETRY_DELAYS_MS[0],
+      firstAt: at,
+      lastError: push.error,
+      replayed: true,
+    };
+    const historyEntry = {
+      id: replayId,
+      time: historyTime,
+      event: event,
+      key: key,
+      originalKey: key,
+      status: "pending",
+      attempts: 1,
+      text: text,
+      replayed: true,
+    };
+    try {
+      const pending = await readKeeperList(store, KEEPER_PENDING_KEY, env);
+      pending.push(pendingItem);
+      await store.put(KEEPER_PENDING_KEY, JSON.stringify(pending));
+      await addHistory(store, env, historyEntry);
+    } catch (error) {
+      const why = logStoreFailure(env, "keeper_replay_write", error);
+      return json({ ok: false, error: "relay store write failed: " + why }, 503);
+    }
+    keeperLog(env, {
+      event: event,
+      key: key,
+      status: "pending",
+      attempts: 1,
+      replayed: true,
+      error: push.error,
+    });
+    return json(
+      {
+        ok: false,
+        replayed: true,
+        id: replayId,
+        event: event,
+        key: key,
+        originalKey: key,
+        pushed: "pending",
+        queued: true,
+        error: push.error,
+        ts: at,
+      },
+      503
+    );
+  }
+
+  const status = push.pushed === "sent" ? "sent" : "off";
+  const historyEntry = {
+    id: replayId,
+    time: historyTime,
+    event: event,
+    key: key,
+    originalKey: key,
+    status: status,
+    attempts: 1,
+    text: text,
+    replayed: true,
+  };
+  try {
+    await addHistory(store, env, historyEntry);
+  } catch (error) {
+    const why = logStoreFailure(env, "keeper_replay_write", error);
+    return json({ ok: false, error: "relay store write failed: " + why }, 503);
+  }
+  keeperLog(env, {
+    event: event,
+    key: key,
+    status: status,
+    attempts: 1,
+    replayed: true,
+  });
+  return json({
+    ok: true,
+    replayed: true,
+    id: replayId,
+    event: event,
+    key: key,
+    originalKey: key,
+    pushed: push.pushed,
+    status: status,
+    ts: at,
+  });
+}
+
+async function keeperPause(req, env) {
+  if (!keeperTokenOk(req, env)) return json({ ok: false, error: "bad or missing token" }, 401);
+
+  let raw;
+  try {
+    raw = await req.text();
+  } catch (error) {
+    return json({ ok: false, error: "body could not be read" }, 400);
+  }
+  let body;
+  try {
+    body = JSON.parse(raw);
+  } catch (error) {
+    return json({ ok: false, error: "body must be JSON" }, 400);
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body) || typeof body.paused !== "boolean") {
+    return json(
+      { ok: false, error: "body must be JSON like {\"paused\": true} or {\"paused\": false}" },
+      400
+    );
+  }
+
+  const wantPaused = body.paused;
+  const store = keeperStore(env);
+  if (!store) return json({ ok: false, error: "the RELAY KV binding is missing" }, 503);
+  const at = Date.now();
+
+  if (wantPaused) {
+    try {
+      await store.put(KEEPER_PAUSE_KEY, JSON.stringify({ paused: true, ts: at }));
+    } catch (error) {
+      const why = logStoreFailure(env, "keeper_pause_write", error);
+      return json({ ok: false, error: "relay store write failed: " + why }, 503);
+    }
+    keeperLog(env, { event: "pause", status: "paused", ts: at });
+    return json({ ok: true, paused: true, ts: at });
+  }
+
+  let pending;
+  try {
+    pending = await readKeeperList(store, KEEPER_PENDING_KEY, env);
+  } catch (error) {
+    const why = logStoreFailure(env, "keeper_resume_read", error);
+    return json({ ok: false, paused: true, error: "relay store read failed: " + why }, 503);
+  }
+  try {
+    await store.put(KEEPER_PAUSE_KEY, JSON.stringify({ paused: false, ts: at }));
+  } catch (error) {
+    const why = logStoreFailure(env, "keeper_resume_write", error);
+    return json({ ok: false, paused: true, error: "relay store write failed: " + why }, 503);
+  }
+
+  const keep = [];
+  let resumed = 0;
+  let failed = 0;
+  for (const item of pending) {
+    if (!item || !(item.held === true || item.status === "held")) {
+      keep.push(item);
+      continue;
+    }
+    if (typeof item.event !== "string" || typeof item.text !== "string") {
+      keep.push(item);
+      continue;
+    }
+    const attempts = (Number.isFinite(Number(item.attempts)) ? Number(item.attempts) : 0) + 1;
+    const key = typeof item.key === "string" ? item.key : "";
+    const push = await pushKeeperPhone(env, item.text, item.event);
+    if (push.error) {
+      failed += 1;
+      const nextItem = Object.assign({}, item, {
+        attempts: attempts,
+        lastAttemptAt: at,
+        lastError: push.error,
+      });
+      keep.push(nextItem);
+      keeperLog(env, {
+        event: item.event,
+        key: key,
+        status: "resume_failed",
+        attempts: attempts,
+        error: push.error,
+      });
+      continue;
+    }
+    resumed += 1;
+    const historyEntry = {
+      id: keeperId(at),
+      time: new Date(at).toISOString(),
+      event: item.event,
+      key: key,
+      status: "resumed",
+      attempts: attempts,
+      text: item.text,
+      resumed: true,
+      originalId: item.historyId || null,
+    };
+    try {
+      await addHistory(store, env, historyEntry);
+    } catch (error) {
+      const why = logStoreFailure(env, "keeper_resume_write", error);
+      return json({ ok: false, paused: false, resumed: resumed, failed: failed, error: "relay store write failed: " + why }, 503);
+    }
+    keeperLog(env, { event: item.event, key: key, status: "resumed", attempts: attempts });
+  }
+
+  try {
+    await store.put(KEEPER_PENDING_KEY, JSON.stringify(keep));
+  } catch (error) {
+    const why = logStoreFailure(env, "keeper_resume_write", error);
+    return json({ ok: false, paused: false, resumed: resumed, failed: failed, error: "relay store write failed: " + why }, 503);
+  }
+  if (failed > 0) {
+    return json(
+      {
+        ok: false,
+        paused: false,
+        resumed: resumed,
+        failed: failed,
+        error: "one or more held pushes failed; kept in pending",
+        ts: at,
+      },
+      503
+    );
+  }
+  return json({ ok: true, paused: false, resumed: resumed, failed: 0, ts: at });
 }
 
 async function loadCore() {
@@ -606,6 +1023,30 @@ export default {
       if (req.method === "GET") {
         if (!keeperTokenOk(req, env)) return json({ ok: false, error: "bad or missing token" }, 401);
         return keeperHistory(env);
+      }
+      return json({ ok: false, error: "method not allowed" }, 405);
+    }
+    if (path === "/keeper/replay") {
+      if (req.method === "POST") {
+        try {
+          return await keeperReplay(req, env);
+        } catch (error) {
+          const why = redactSecrets(env, errorText(error));
+          keeperLog(env, { event: "keeper_replay", status: "error", error: why });
+          return json({ ok: false, error: "keeper replay failed: " + why }, 503);
+        }
+      }
+      return json({ ok: false, error: "method not allowed" }, 405);
+    }
+    if (path === "/keeper/pause") {
+      if (req.method === "POST") {
+        try {
+          return await keeperPause(req, env);
+        } catch (error) {
+          const why = redactSecrets(env, errorText(error));
+          keeperLog(env, { event: "keeper_pause", status: "error", error: why });
+          return json({ ok: false, error: "keeper pause failed: " + why }, 503);
+        }
       }
       return json({ ok: false, error: "method not allowed" }, 405);
     }
