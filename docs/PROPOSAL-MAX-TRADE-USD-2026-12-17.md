@@ -50,6 +50,29 @@ Reference quote at the current cap:
 
 So at the current cap of 50, the gate can allow a trade only up to $50, and the $50 quote gives 17.03 bps, below the 30 bps floor. At block 26652269, **no allowed size clears**. The cap must be at least **$61.13956327280502767475864780** to allow any size that clears the 30 bps floor.
 
+## Fresh profit table for the cap decision (21:47 UTC)
+
+This section is a fresh read-only run at pinned block **26652848** through `https://cloudflare-eth.com`. It uses the same method as m16/m25: exact local Uniswap V3 same-tick math from the same-block pool state, with a real QuoterV2 `quoteExactInput` call at the same block for every size (0 wei difference). Scope: read-only. No keys, no signatures, no sends, no money moved. **0 FAILED, 0 excluded.**
+
+- Block: **26652848**, hash `0xe00bdfef23826747d5fa9eec32d2d8a3323d7d9e310b78e79aaccc056ccf2031`, timestamp 2026-12-17T21:47:47Z, base fee 140,234,981 wei; read 2026-12-17T21:47:52.391Z. Source: https://etherscan.io/block/26652848.
+- Prices: AaveOracle `0x54586bE62E3c3580375aE3723C145253060Ca0C2`, weETH **$1,650.91687033** (read 2026-12-17T21:47:52.509Z) and WETH **$1,486.27910000** (read 2026-12-17T21:47:52.783Z). Source: https://etherscan.io/address/0x54586bE62E3c3580375aE3723C145253060Ca0C2.
+- Pool: `0x202A6012894Ae5c288eA824cbc8A9bfb26A49b93`, fee 100 (1 bp), token0 WETH, token1 weETH, `sqrtPriceX96` `75207961953443219389339558023`, tick -1042, liquidity `519117980724812657131062`; pool reads 2026-12-17T21:47:53.070Z to 21:47:53.826Z. Source: https://etherscan.io/address/0x202A6012894Ae5c288eA824cbc8A9bfb26A49b93.
+- Quotes: Uniswap V3 QuoterV2 `0x61fFE014bA17989E743c5F6cB21bF9697530B21e`, `quoteExactInput(bytes path, uint256 amountIn)` on the 43-byte weETH→WETH path at block 26652848. Quote reads: $50 21:47:54.137Z; $61.14 21:47:54.449Z; $100 21:47:54.532Z; $500 21:47:54.796Z; $1,000 21:47:57.387Z. Source: https://etherscan.io/address/0x61fFE014bA17989E743c5F6cB21bF9697530B21e.
+- Fresh gas price: `eth_gasPrice` = **140,247,283 wei = 0.140247283 gwei**, read 2026-12-17T21:47:54.098Z via `https://cloudflare-eth.com`. Gas units **1,169,527** are carried from the earlier 17:16 read, as in m16/m25. Gas cost = 1,169,527 × 140,247,283 wei × $1,486.27910000 = **$0.24378393325455443485310000** per liquidation.
+- Same terms and formula as m16/m25: e-mode 1 bonus 10100 bps and protocol fee 1000 bps give bonus after protocol **90000/1009 bps**; pool fee **1 bp**; flash fee **0** (Balancer V2); floor **30 bps**. `net = size × (9/1009 − 1/10000) − size × priceImpactBps / 10000 − gas`; net edge bps = `net / size × 10000`. Size is the USD value of weETH sold at the same-block Aave oracle price. The weETH input for each target USD is `floor(target × 1e26 / weETH price)` wei, so actual size is slightly below the target. Values below are truncated, not rounded.
+
+| Target size | Actual size (USD) | weETH in | WETH out | Bonus after protocol (USD) | Pool fee (USD) | Impact cost (USD) | Gas (USD) | Net profit after swap cost and gas (USD) | Net edge (bps) | Clears 30 bps |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| $50.00 | 49.99999999999999944586347984 | 0.030286200897568848 | 0.033607241596525639 | 0.445986124876114960 | 0.004999999999999999 | 0.000003072706202090 | 0.24378393325455443485310000 | **0.197199118915358435** | 39.439823783071687548 | **Yes** |
+| $61.14 | 61.13999999999999877033526171 | 0.037033966457547187 | 0.041094934461560579 | 0.545351833498513368 | 0.006113999999999999 | 0.000004594432665678 | 0.24378393325455443485310000 | **0.295449305811293255** | 48.323406249802626976 | **Yes** |
+| $100.00 | 99.99999999999999889172695968 | 0.060572401795137696 | 0.067214479062444348 | 0.891972249752229920 | 0.009999999999999999 | 0.000012290824047520 | 0.24378393325455443485310000 | **0.638176025673627965** | 63.817602567362797216 | **Yes** |
+| $500.00 | 499.99999999999999941138540939 | 0.302862008975688483 | 0.336072230088035863 | 4.459861248761149647 | 0.049999999999999999 | 0.000307270450108162 | 0.24378393325455443485310000 | **4.165770045056487051** | 83.315400901129741119 | **Yes** |
+| $1,000.00 | 999.99999999999999882277081878 | 0.605724017951376966 | 0.672144047116063938 | 8.919722497522299295 | 0.099999999999999999 | 0.001229081045109473 | 0.24378393325455443485310000 | **8.574709483222635387** | 85.747094832226353974 | **Yes** |
+
+**Plain result:** at block 26652848 and fresh gas price 0.140247283 gwei, **all five sizes clear the 30 bps floor**: $50.00 (**$0.197199118915358435** net, 39.439823783071687548 bps), $61.14 (**$0.295449305811293255** net, 48.323406249802626976 bps), $100.00 (**$0.638176025673627965** net, 63.817602567362797216 bps), $500.00 (**$4.165770045056487051** net, 83.315400901129741119 bps) and $1,000.00 (**$8.574709483222635387** net, 85.747094832226353974 bps). No size is negative at this block and gas price.
+
+This one-block result differs from the older block 26652269 result because the fresh gas price is **0.140247283 gwei** vs **0.204398410 gwei** there: gas cost falls from $0.35581070420711352595604650 to $0.24378393325455443485310000. The gas price and pool state can move the break-even size up again. The table is **n=1** and does not change the rule, the cap or the floor.
+
 ## Why 100
 
 I recommend **`MAX_TRADE_USD = 100`**.
