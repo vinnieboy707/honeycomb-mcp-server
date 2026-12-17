@@ -15,7 +15,7 @@ the latest live route check.
 [skills/README.md](skills/README.md) holds six working rules, one per area: the candle
 pipeline, the Worker runtime, chain reads, the deploy and cron work, the rule layer, and
 the test harness. Read the one that matches the area before you edit it.
-`node skills/check.mjs` checks the folder. It is the ninth check in the deploy gate.
+`node skills/check.mjs` checks the folder. It is the tenth check in the deploy gate.
 
 ## Source layout
 
@@ -25,6 +25,8 @@ the test harness. Read the one that matches the area before you edit it.
   every other request to `src/core.js`.
 - `src/core.js` handles the other 14 route method pairs, the core request guard and log
   line, and the three cron jobs.
+- `src/intent-gate.js` is the pure trade-intent rule gate. It has no network, key,
+  signer or send path and is not wired to a route. See `../docs/TRADE-INTENT-EXECUTOR.md`.
 - `wrangler.toml` holds the bindings and the three cron strings.
 - `contract.json` holds frozen facts for the contract and trading checks.
 
@@ -239,7 +241,11 @@ needs, and the caps a signer must obey live in [TRADING.md](TRADING.md), frozen 
 always-on quoter service and no signer exist. A read-only preflight script,
 `scripts/quoter-preflight.mjs`, quotes one route and checks four frozen caps; it has no
 key and no send path. `test/quoter-preflight.test.mjs` checks its pass and refuse paths
-in the deploy gate. No key is stored, and no
+in the deploy gate. `src/intent-gate.js` is the pure rule gate for a passed proposal:
+it enforces `MIN_EDGE_BPS` 30, `MAX_TRADE_USD` 50, the 15-minute `VOTE_WINDOW_MS`
+(900000 ms), the main VP release, and Base chain and checksum checks. It has no avenue
+for a send; `test/intent-gate.test.mjs` checks its pass and refuse paths in the deploy
+gate. See `../docs/TRADE-INTENT-EXECUTOR.md`. No key is stored, and no
 transaction has been built, signed, or sent. POLICY R12 holds the line.
 
 ## Supabase (Chronos)
@@ -251,13 +257,13 @@ called or applied in this docs pass. See `supabase/README.md` for that side.
 ## Deploy (run from the repo root, one line each)
 
 Run the gate first. A red check means no deploy (see [POLICY.md](POLICY.md)). One
-command runs the syntax pass and nine checks in order and stops at the first red:
+command runs the syntax pass and ten checks in order and stops at the first red:
 
 ```
 sh relay-worker/scripts/gate.sh
 ```
 
-Or, inside `relay-worker/`, `sh scripts/gate.sh`. The nine checks by hand are:
+Or, inside `relay-worker/`, `sh scripts/gate.sh`. The ten checks by hand are:
 
 ```
 node test/fake-kv.test.mjs
@@ -268,10 +274,11 @@ node test/components.test.mjs
 node test/trading.test.mjs
 node test/docs.test.mjs
 node test/quoter-preflight.test.mjs
+node test/intent-gate.test.mjs
 node skills/check.mjs
 ```
 
-The nine gate checks run in GitHub Actions on every push
+The ten gate checks run in GitHub Actions on every push
 that touches `relay-worker/`, on pull requests, and once a day at 15:20 UTC
 (`.github/workflows/relay.yml`). That workflow is a signal, not a stop. The Cloudflare
 deploy is manual.
@@ -294,7 +301,7 @@ history, replay, and pause.
 
 ## Strict mode
 
-`src/index.js`, `src/core.js`, and the tests are ES modules. ES modules always run in
+`src/index.js`, `src/core.js`, `src/intent-gate.js`, and the tests are ES modules. ES modules always run in
 strict mode, so the Worker is strict with no directive at the top. The test proves it: a
 module that assigns to an undeclared name must throw a `ReferenceError`.
 

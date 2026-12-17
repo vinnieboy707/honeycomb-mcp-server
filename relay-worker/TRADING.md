@@ -93,6 +93,8 @@ because no signer exists.
 | `MIN_POOL_LIQUIDITY_USD` | 100000 | the same floor the hunter uses |
 | `ALLOWED_ROUTERS_MAX` | 3 | never a router you did not read |
 
+The 15-minute vote window is `VOTE_WINDOW_MS` = `15 * 60 * 1000` ms. A passed vote is permission for 15 minutes only. A quote must be taken inside that window of the decision. The pure rule gate in `src/intent-gate.js`, designed in `../docs/TRADE-INTENT-EXECUTOR.md`, enforces `MIN_EDGE_BPS` 30, `MAX_TRADE_USD` 50, and the release, chain and checksum rules. It holds no key and has no send path.
+
 Put the caps at the signing boundary. A cap that lives where the trade is chosen is
 not a cap. A cap that lives in a config file, with an override flag, is not a cap.
 
@@ -117,6 +119,8 @@ Say it plainly:
   signed or sent.
 - A read-only preflight script exists at `scripts/quoter-preflight.mjs`. It only
   quotes one route and prints `PASS` or `REFUSE`. It has no key and no send path.
+- The pure rule gate in `src/intent-gate.js` is tested but not wired to a route, a
+  signer or a send path. See `../docs/TRADE-INTENT-EXECUTOR.md`.
 - No profit has been measured by the checked tests. No trade has been simulated or sent.
 - The caps above are numbers in a file. The preflight script reads four of them. No
   running process enforces them at a signing boundary.
@@ -151,6 +155,7 @@ All of these come first, and none of them is optional:
 ## How to check this file
 
 ```
+node test/intent-gate.test.mjs
 node test/trading.test.mjs
 node test/quoter-preflight.test.mjs
 ```

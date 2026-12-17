@@ -39,6 +39,7 @@ value is documented and that the deploy command is exact.
 | Supabase writer | supabase/functions/relay-agent/index.ts | `POST` body `{table, rows}`, the shared token in `Authorization` | `{ok, table, written}` | 401 `bad or missing token`, 400 `body must be JSON` or `table is not allowed`, 422 for a bad row, 503 `The function token is not set`. |
 | Candle proof | scripts/prove-candle.mjs | The real Base RPC and a memory KV | The two notes, the two candle rows and the `/candles` answers, with real numbers | A failed RPC call throws and the script stops with the reason. It needs no Cloudflare account and no token. |
 | Quoter preflight | scripts/quoter-preflight.mjs | One read-only Base block, router quote, price reads, and `contract.json` caps | `PASS` or `REFUSE` with quote, costs, net, edge, and reasons | A failed RPC or price read prints `REFUSE` and the reason, exit 1. An invalid amount prints the usage line. No key, signer, or send path. `test/quoter-preflight.test.mjs` checks the pass and refuse paths in the deploy gate. |
+| Intent gate | src/intent-gate.js | One passed trade proposal, quote record, trade intent, and main VP release | `PASS` or `REFUSE <CODE>: <reason>` with one reason and the quote source and time on a pass | A refusal names the one failing rule and the value; it never prints zero or empty. No key, signer, send, network, or store. `test/intent-gate.test.mjs` checks every refusal and the pass path in the deploy gate. It is not wired to a route or a signer. |
 | Write test | scripts/write-test.sh | `RELAY_TOKEN` and the Supabase project ref | One row in `agent_events`, then the function's answer `{ok, table, written}` | No token: it prints the fix and exits 2. Each later step has its own exit code, so the number names the step that failed. |
 | Policy table | supabase/sql/policy_rules.sql | One run in the SQL editor | Rule rows R1 to R12, plus the view `relay_policy_gaps` | The view lists every rule with no enforcement. An empty view is the goal. |
 | Device table | supabase/sql/devices.sql | One run in the SQL editor | `relay_devices`, `relay_report_queue`, two views | `relay_reports_late` lists reports not sent, `relay_devices_quiet` lists devices that did not write in a day. Empty means good. |
@@ -49,10 +50,10 @@ value is documented and that the deploy command is exact.
 | Docs check | test/docs.test.mjs | README, live-vs-main, PROOFS, MAINNET, COMPONENTS files, gate.sh, wrangler.toml, and Worker source | `N pass, M fail`, exit 0 or 1 | A missing route, cron, KV key, config value, read time, deploy command, stale proof commit, or test file missing from the gate fails by name. It also fails on any empty or silent catch block, any array fallback to an empty list, or any missing error-report marker in `src/core.js` or `src/index.js`. |
 | Report builder | scripts/report.mjs | The `/stats` answer or one day record, as a file or on stdin | Plain text: the day, then each problem with a fix and a link | `cannot read input`, `input is not JSON`, `no input`, `input holds no day record`, exit 2. |
 | Phone setup | scripts/termux-setup.sh | One device name: `phone-a` or `phone-b` | A clone in `~/hb-relay`, `.device` written, both checks run | A wrong name prints the usage line and exits 2. `set -eu` stops on the first error. |
-| GitHub check | .github/workflows/relay.yml | A push, a pull request, or 15:20 UTC | A green or red mark on the commit | A red step names the step that failed: syntax, behaviour, keeper, relay-agent, contract, components, trading, docs, quoter, or skills. |
+| GitHub check | .github/workflows/relay.yml | A push, a pull request, or 15:20 UTC | A green or red mark on the commit | A red step names the step that failed: syntax, behaviour, keeper, relay-agent, contract, components, trading, docs, quoter, intent gate, or skills. |
 | Frozen contract | contract.json | A route, a constant, or a forbidden pattern that must not drift | The list that the contract check reads | The check fails by name and prints WHY, FIX, ALT, and DOC. |
 | Skill check | skills/check.mjs | The six skill files and the folder index | `N pass, M fail`, exit 0 or 1 | A skill with no trigger word, no index row, a body over 300 lines, or a path that is gone fails by name. |
-| Deploy gate | scripts/gate.sh | The syntax pass, then nine checks, in order | One line per step, then `gate clear` | A red step stops the gate and names the step that failed, with the fix line it printed. |
+| Deploy gate | scripts/gate.sh | The syntax pass, then ten checks, in order | One line per step, then `gate clear` | A red step stops the gate and names the step that failed, with the fix line it printed. |
 | Live proof | scripts/prove-live.sh | The live Worker URL, no token | `ok` for `/health` 200 and `/keeper/history` 401 | `FAIL history: HTTP 404` means the old code is still live. It exits 2 and names the deploy command. |
 | Policy record | POLICY.md | Rules R1 to R12, each traced to the APEX framework | The table of what enforces each rule and what is not enforced yet | A rule with no enforcement shows in `relay_policy_gaps` in Supabase. |
 | Trading boundary | TRADING.md | The arbitrage plan, the three parts, and the frozen caps | The line between recording and moving money, in plain words | A cap with no number, a plan that names a signer that does not exist, or the promise of a profit fails the trading check by name. |
@@ -74,8 +75,9 @@ Say them plainly:
 - The edge function and SQL files are separate. This pass did not call the function or
   apply the SQL.
 - No always-on quoter service and no signer exist. TRADING.md describes them. The
-  read-only preflight script exists and has no key or send path. No transaction has
-  been built, signed, or sent.
+  read-only preflight script exists and has no key or send path. The pure rule gate
+  in `src/intent-gate.js` exists with tests; it is not wired to a route or a signer.
+  No transaction has been built, signed, or sent.
 - The live Worker does not run this code until Chenzo deploys it with his token.
 
 ## The rule

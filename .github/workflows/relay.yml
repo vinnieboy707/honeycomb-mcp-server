@@ -34,7 +34,7 @@ jobs:
         working-directory: relay-worker
         run: |
           set -eu
-          for f in src/index.js src/core.js test/fake-kv.test.mjs test/keeper.test.mjs test/relay-agent.test.mjs test/regression.test.mjs test/components.test.mjs test/trading.test.mjs test/docs.test.mjs test/quoter-preflight.test.mjs scripts/report.mjs skills/check.mjs; do
+          for f in src/index.js src/core.js src/intent-gate.js test/fake-kv.test.mjs test/keeper.test.mjs test/relay-agent.test.mjs test/regression.test.mjs test/components.test.mjs test/trading.test.mjs test/docs.test.mjs test/quoter-preflight.test.mjs test/intent-gate.test.mjs scripts/report.mjs skills/check.mjs; do
             node --check "$f"
             echo "ok $f"
           done
@@ -74,6 +74,10 @@ jobs:
       - name: Quoter preflight, read only
         working-directory: relay-worker
         run: node test/quoter-preflight.test.mjs
+
+      - name: Intent gate, pure refusal rules
+        working-directory: relay-worker
+        run: node test/intent-gate.test.mjs
 
       - name: Skills, one owner per area and a live trigger
         working-directory: relay-worker

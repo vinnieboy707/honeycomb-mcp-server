@@ -357,7 +357,7 @@ check(
 // 10. Proof documents name the real main commit, not a stale one.
 //     The docs record the main commit of the proof run. Update this pair only
 //     when the proof run is repeated on a newer main commit.
-const expectedMainFull = "afa901dc67974b352551845a20168e933972a3be";
+const expectedMainFull = "2f8e6faa4dd6add1d13823e9d9bf129843e2e56c";
 const expectedMainShort = expectedMainFull.slice(0, 7);
 const liveShortMatch = /compared with the code on `main` at `([0-9a-f]+)`/.exec(liveDoc);
 const liveFullMatch = /Main tree read:\s*`([0-9a-f]+)`/.exec(liveDoc);

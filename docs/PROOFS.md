@@ -2,27 +2,28 @@
 
 Each row records one proof with its source and the time it was read.
 Times are UTC, from runs on the docs-pass working tree based on
-`afa901dc67974b352551845a20168e933972a3be`.
+`2f8e6faa4dd6add1d13823e9d9bf129843e2e56c`.
 
 | Proof | Result | Source | Read time |
 | --- | --- | --- | --- |
-| Behaviour, cron, and route checks | 211 pass, 0 fail | `relay-worker/test/fake-kv.test.mjs`, run with `node test/fake-kv.test.mjs` on the working tree based on `afa901dc67974b352551845a20168e933972a3be` | 2026-12-17T14:06:07Z |
-| Keeper token, HMAC, dedupe, retry, history, replay, and pause | 73 pass, 0 fail | `relay-worker/test/keeper.test.mjs`, run with `node test/keeper.test.mjs` on the working tree based on `afa901dc67974b352551845a20168e933972a3be` | 2026-12-17T14:06:07Z |
-| Relay agent token and allowlist | 6 pass, 0 fail | `relay-worker/test/relay-agent.test.mjs`, run with `node test/relay-agent.test.mjs` on the working tree based on `afa901dc67974b352551845a20168e933972a3be` | 2026-12-17T14:06:07Z |
-| Contract check over both Worker source files | 150 pass, 0 fail | `relay-worker/test/regression.test.mjs`, run with `node test/regression.test.mjs` on the working tree based on `afa901dc67974b352551845a20168e933972a3be` | 2026-12-17T14:06:07Z |
-| Component map and route coverage | 186 pass, 0 fail | `relay-worker/test/components.test.mjs`, run with `node test/components.test.mjs` on the working tree based on `afa901dc67974b352551845a20168e933972a3be` | 2026-12-17T14:06:07Z |
-| Trading boundary over both Worker source files | 48 pass, 0 fail | `relay-worker/test/trading.test.mjs`, run with `node test/trading.test.mjs` on the working tree based on `afa901dc67974b352551845a20168e933972a3be` | 2026-12-17T14:06:07Z |
-| Skills folder | 62 pass, 0 fail | `relay-worker/skills/check.mjs`, run with `node skills/check.mjs` on the working tree based on `afa901dc67974b352551845a20168e933972a3be` | 2026-12-17T14:06:07Z |
-| Docs, routes, crons, KV keys, config values, proof commit, silent catches, array fallbacks, error markers, and gate coverage | 29 pass, 0 fail | `relay-worker/test/docs.test.mjs`, run with `node test/docs.test.mjs` on the working tree based on `afa901dc67974b352551845a20168e933972a3be` | 2026-12-17T14:06:07Z |
-| Quoter preflight pass and refuse paths | 7 pass, 0 fail | `relay-worker/test/quoter-preflight.test.mjs`, run with `node test/quoter-preflight.test.mjs` on the working tree based on `afa901dc67974b352551845a20168e933972a3be` | 2026-12-17T14:06:07Z |
-| Relay gate | exit 0; syntax pass plus nine checks: fake-kv 211, keeper 73, relay-agent 6, regression 150, components 186, trading 48, docs 29, quoter-preflight 7, skills 62; 772 checks pass, 0 fail | `relay-worker/scripts/gate.sh`, run with `sh scripts/gate.sh` from `relay-worker/` on the working tree based on `afa901dc67974b352551845a20168e933972a3be` | 2026-12-17T14:06:07Z |
+| Behaviour, cron, and route checks | 211 pass, 0 fail | `relay-worker/test/fake-kv.test.mjs`, run with `node test/fake-kv.test.mjs` on the working tree based on `2f8e6faa4dd6add1d13823e9d9bf129843e2e56c` | 2026-12-17T15:42:17Z |
+| Keeper token, HMAC, dedupe, retry, history, replay, and pause | 73 pass, 0 fail | `relay-worker/test/keeper.test.mjs`, run with `node test/keeper.test.mjs` on the working tree based on `2f8e6faa4dd6add1d13823e9d9bf129843e2e56c` | 2026-12-17T15:42:17Z |
+| Relay agent token and allowlist | 6 pass, 0 fail | `relay-worker/test/relay-agent.test.mjs`, run with `node test/relay-agent.test.mjs` on the working tree based on `2f8e6faa4dd6add1d13823e9d9bf129843e2e56c` | 2026-12-17T15:42:17Z |
+| Contract check over both Worker source files | 150 pass, 0 fail | `relay-worker/test/regression.test.mjs`, run with `node test/regression.test.mjs` on the working tree based on `2f8e6faa4dd6add1d13823e9d9bf129843e2e56c` | 2026-12-17T15:42:17Z |
+| Component map and route coverage | 190 pass, 0 fail | `relay-worker/test/components.test.mjs`, run with `node test/components.test.mjs` on the working tree based on `2f8e6faa4dd6add1d13823e9d9bf129843e2e56c` | 2026-12-17T15:42:17Z |
+| Trading boundary over both Worker source files | 48 pass, 0 fail | `relay-worker/test/trading.test.mjs`, run with `node test/trading.test.mjs` on the working tree based on `2f8e6faa4dd6add1d13823e9d9bf129843e2e56c` | 2026-12-17T15:42:17Z |
+| Skills folder | 62 pass, 0 fail | `relay-worker/skills/check.mjs`, run with `node skills/check.mjs` on the working tree based on `2f8e6faa4dd6add1d13823e9d9bf129843e2e56c` | 2026-12-17T15:42:17Z |
+| Docs, routes, crons, KV keys, config values, proof commit, silent catches, array fallbacks, error markers, and gate coverage | 29 pass, 0 fail | `relay-worker/test/docs.test.mjs`, run with `node test/docs.test.mjs` on the working tree based on `2f8e6faa4dd6add1d13823e9d9bf129843e2e56c` | 2026-12-17T15:42:17Z |
+| Quoter preflight pass and refuse paths | 7 pass, 0 fail | `relay-worker/test/quoter-preflight.test.mjs`, run with `node test/quoter-preflight.test.mjs` on the working tree based on `2f8e6faa4dd6add1d13823e9d9bf129843e2e56c` | 2026-12-17T15:42:17Z |
+| Intent gate pass and refuse paths | 44 pass, 0 fail; red proof for the 15-minute window and the 30 bps floor gave 41 pass, 3 fail each, then restored green | `relay-worker/test/intent-gate.test.mjs`, run with `node test/intent-gate.test.mjs` on the working tree based on `2f8e6faa4dd6add1d13823e9d9bf129843e2e56c` | 2026-12-17T15:42:17Z |
+| Relay gate | exit 0; syntax pass plus ten checks: fake-kv 211, keeper 73, relay-agent 6, regression 150, components 190, trading 48, docs 29, quoter-preflight 7, intent-gate 44, skills 62; 820 checks pass, 0 fail | `relay-worker/scripts/gate.sh`, run with `sh scripts/gate.sh` from `relay-worker/` on the working tree based on `2f8e6faa4dd6add1d13823e9d9bf129843e2e56c` | 2026-12-17T15:42:17Z |
 | Live route probe | `/health` 200; 16 of 19 built method and path pairs answer with no token; `GET /keeper/history`, `POST /keeper/replay`, and `POST /keeper/pause` return 404 | Plain `GET` and `POST` requests with no token to `https://honeycomb-relay.chronos707.workers.dev`; see `docs/RELAY-LIVE-VS-MAIN.md` | 2026-12-17T06:45:22Z |
 
 ## Gates read at the same time
 
 | Gate | Result | Source | Read time |
 | --- | --- | --- | --- |
-| Relay docs check | 29 pass, 0 fail | `relay-worker/test/docs.test.mjs` | 2026-12-17T14:06:07Z |
-| Root README links | present: `relay-worker/README.md`, `docs/RELAY-LIVE-VS-MAIN.md`, live URL | `README.md` | 2026-12-17T14:06:07Z |
+| Relay docs check | 29 pass, 0 fail | `relay-worker/test/docs.test.mjs` | 2026-12-17T15:42:17Z |
+| Root README links | present: `relay-worker/README.md`, `docs/RELAY-LIVE-VS-MAIN.md`, live URL | `README.md` | 2026-12-17T15:42:17Z |
 | Python unit tests | 309 tests OK | `python3 -m unittest discover -s tests`, last run on commit `7b0bc2f6744ffeac11160e763bb6a13156190158`; not rerun in this pass | 2026-12-17T07:05:55Z |
 | Governance and queue checks | exit 0; governance rules hold with 50 components; queue rules hold with 19 rows | `python3 scripts/check_governance.py` and `python3 scripts/check_queue.py`, last run on commit `7b0bc2f6744ffeac11160e763bb6a13156190158`; not rerun in this pass | 2026-12-17T07:05:55Z |
