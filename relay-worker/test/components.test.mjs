@@ -79,6 +79,37 @@ for (const f of mustHave) {
   else bad("named:" + f, "COMPONENTS.md does not map " + f);
 }
 
+// Every route in the relay source must be named in docs/COMPONENTS.md.
+const docsText = readFileSync(join(root, "..", "docs", "COMPONENTS.md"), "utf8");
+const routes = new Set();
+
+const indexSource = readFileSync(join(root, "src", "index.js"), "utf8");
+for (const m of indexSource.matchAll(/if \(path === "([^"]+)"\) \{([\s\S]*?)\n    \}/g)) {
+  const routePath = m[1];
+  const methods = [...m[2].matchAll(/if \(req\.method === "([A-Z]+)"\)/g)].map((x) => x[1]);
+  for (const method of methods) routes.add(method + " " + routePath);
+}
+
+const coreSource = readFileSync(join(root, "src", "core.js"), "utf8");
+for (const m of coreSource.matchAll(/if \(path === "([^"]+)"(?: && req\.method === "([A-Z]+)")?\)/g)) {
+  routes.add((m[2] || "GET") + " " + m[1]);
+}
+
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+const missingRoutes = [...routes].filter((route) => {
+  const pattern = new RegExp("(^|[^A-Za-z0-9_/-])" + escapeRegExp(route) + "(?![A-Za-z0-9_/-])");
+  return !pattern.test(docsText);
+}).sort();
+
+if (routes.size > 0 && missingRoutes.length === 0) {
+  ok("routes:docs-COMPONENTS");
+} else {
+  bad("routes:docs-COMPONENTS", "missing from docs/COMPONENTS.md: " + (missingRoutes.join(", ") || "no routes found"));
+}
+
 console.log("");
 console.log(pass + " pass, " + fail + " fail");
 process.exit(fail === 0 ? 0 : 1);
