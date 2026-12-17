@@ -570,14 +570,22 @@ export async function runPreflight(o = {}) {
   const gasTok = chain.tokens[chain.gasToken];
 
   const uniqueTokens = [];
-  for (const t of [inTok, outTok, gasTok]) {
-    if (!uniqueTokens.some((u) => u.address.toLowerCase() === t.address.toLowerCase())) uniqueTokens.push(t);
+  for (const [sym, t] of [[route.tokenIn, inTok], [route.tokenOut, outTok], [chain.gasToken, gasTok]]) {
+    if (!uniqueTokens.some((u) => u.token.address.toLowerCase() === t.address.toLowerCase())) {
+      uniqueTokens.push({ sym, token: t });
+    }
   }
+  const blockParam = o.blockNumber === undefined || o.blockNumber === null
+    ? "latest"
+    : "0x" + BigInt(o.blockNumber).toString(16);
   const [block, priceReads] = await Promise.all([
-    rpc(urls, "eth_getBlockByNumber", ["latest", false], f),
-    Promise.all(uniqueTokens.map((t) => price(chain, t, f))),
+    rpc(urls, "eth_getBlockByNumber", [blockParam, false], f),
+    Promise.all(uniqueTokens.map((u) => {
+      const pinned = o.prices && (o.prices[u.sym] || (u.sym === chain.gasToken ? o.prices.ETH : null));
+      return pinned ? Promise.resolve(pinned) : price(chain, u.token, f);
+    })),
   ]);
-  const priceByAddress = new Map(uniqueTokens.map((t, i) => [t.address.toLowerCase(), priceReads[i]]));
+  const priceByAddress = new Map(uniqueTokens.map((u, i) => [u.token.address.toLowerCase(), priceReads[i]]));
   const pIn = priceByAddress.get(inTok.address.toLowerCase());
   const pOut = priceByAddress.get(outTok.address.toLowerCase());
   const pEth = priceByAddress.get(gasTok.address.toLowerCase());

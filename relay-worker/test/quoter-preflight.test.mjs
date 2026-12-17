@@ -178,6 +178,29 @@ check("mock base: source URL and read time are printed", baseResult.sourceUrl ==
 const baseRow = formatAllResults([{ status: baseResult.decision, routeId: baseResult.routeId, label: baseResult.tableRoute, result: baseResult }]);
 check("mock base: table row holds every required field", /Base cbBTC>WETH \| \$50\.00 \| .* WETH \(\$49\.96\) \| .* bps \| \$0\.0250 \(0\.05%/.test(baseRow) && baseRow.includes("clears MIN_EDGE_BPS 30") && baseRow.includes("https://basescan.org/block/100") && baseRow.includes("2026-12-17T00:00:00Z"), baseRow);
 
+// Same-block sizing can pin the block and reuse the first price read.
+let pinnedBlockParam = null;
+let pinnedDexCalls = 0;
+const pinnedFetch = async (input, init) => {
+  const target = String(input);
+  if (target.includes("api.dexscreener.com")) {
+    pinnedDexCalls += 1;
+    throw new Error("pinned prices must skip Dexscreener");
+  }
+  const body = JSON.parse(init.body);
+  if (body.method === "eth_getBlockByNumber") pinnedBlockParam = body.params[0];
+  return baseMock(input, init);
+};
+const pinnedResult = await runPreflight({
+  amountUsd: 200,
+  routeId: "base:cbBTC>WETH",
+  fetchImpl: pinnedFetch,
+  prices: baseResult.prices,
+  blockNumber: "100",
+  readAt: "2026-12-17T00:00:00Z",
+});
+check("pinned block and prices: reads the pinned block once with no new price read", pinnedBlockParam === "0x64" && pinnedDexCalls === 0 && pinnedResult.blockNumber === "100" && Number.isFinite(pinnedResult.edgeBps), "blockParam=" + pinnedBlockParam + " dexCalls=" + pinnedDexCalls + " block=" + pinnedResult.blockNumber);
+
 const arbResult = await runPreflight({
   amountUsd: 50,
   routeId: "arbitrum:WETH>USDC",

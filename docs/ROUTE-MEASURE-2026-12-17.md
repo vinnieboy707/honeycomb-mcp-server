@@ -83,3 +83,90 @@ Each chosen tier was the deepest Uniswap V3 pool for the pair in Dexscreener at 
 This measurement used the real preflight tool at commit `822afa0e30647e30881a5af468ff4059de82aaa1` only. It read one block per route and public price sources. It did not sign, send, or move money. Every number comes from a live call at the named block and read time. No failed or skipped route was filled with zero.
 
 Limits of this run: **n=1 per route**, one block per route (not one shared block across all routes), and no persistence pass over a longer window. The base route's L1 estimate uses placeholder calldata (160 bytes of `0x01`) as the existing tool does. A route that cleared the floor would still need a repeat run, at least a second size, and the vote steps before any send.
+
+## Follow-up run: two closest routes, size sweep and 5-minute $50 repeat (16:34–16:39 UTC)
+
+This run tested the two routes closest to the floor in the 16:20 table: Base `WETH>cbBTC` and Arbitrum `ARB>WETH`. It read each route at $10.00, $50.00 and $200.00 on the **same block per route** with the same price read, then read both routes at $50.00 every 30 seconds for 5 minutes (11 readings per route, at 0, 30, ..., 300 seconds). The earlier 16:20 table above is kept unchanged.
+
+- Tool: `relay-worker/scripts/quoter-preflight.mjs` with optional pinned `blockNumber` and `prices` inputs added for same-block sizing (defaults unchanged; based on `822afa0e30647e30881a5af468ff4059de82aaa1`).
+- Rule set from `relay-worker/contract.json`: `MIN_EDGE_BPS` 30, `MAX_TRADE_USD` $50, `SLIPPAGE_BPS` 30, `MAX_GAS_GWEI` 0.05.
+- Size sweep: started 2026-12-17T16:34:37.234Z. Base sizes shared block 71674510 and prices read at 16:34:37.406Z / 16:34:37.435Z; Arbitrum sizes shared block 534208056 and prices read at 16:34:38.383Z / 16:34:38.464Z.
+- Repeat: first read 2026-12-17T16:34:39.133Z (Base) / 16:34:39.299Z (Arbitrum); last read 2026-12-17T16:39:39.348Z (Base) / 16:39:39.585Z (Arbitrum). Run ended 16:39:39.585Z.
+- Scope: read-only. No keys, no signatures, no sends, no money moved.
+- Tool status: 28 live readings (6 size + 22 repeat). No reading printed **FAILED** or **SKIPPED**. A failed read is printed **FAILED** and excluded, never set to zero.
+- Rule note: $200.00 is above `MAX_TRADE_USD` $50.00, so the tool adds a cap refusal reason at $200.00. The net edge in bps is still reported as measured; a $200.00 trade cannot pass the rule set without a rule change.
+- Floor result: **No reading cleared 30 bps.** All readings were REFUSE. The closest reading was Arbitrum `ARB>WETH` at $50.00, **-18.96 bps**, read at 2026-12-17T16:37:39.471Z at block 534208728 (https://arbiscan.io/block/534208728). One reading alone would not justify a vote even if it cleared the floor; here none cleared.
+
+### Summary per route and size
+
+For $50.00, `n=12` combines the one same-block size-sweep reading and the 11 repeat readings. The repeat-only row shows the 11 timed readings. Min, max and median are net edge in bps after the rule-set costs (gas, L1, 30 bps slippage, revert reserve). `Cleared 30 bps` counts readings with net edge at or above 30 bps; failed reads would be excluded.
+
+| Route | Size | Sample | n | Min (bps) | Max (bps) | Median (bps) | Cleared 30 bps | Block range |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Base `WETH>cbBTC` | $10.00 | size sweep | 1 | -30.96 | -30.96 | -30.96 | 0 | 71674510–71674510 |
+| Base `WETH>cbBTC` | $50.00 | all $50 readings (size sweep + repeat) | 12 | -46.64 | -27.30 | -29.71 | 0 | 71674510–71676019 |
+| Base `WETH>cbBTC` | $50.00 | repeat only | 11 | -46.64 | -27.30 | -29.79 | 0 | 71674518–71676019 |
+| Base `WETH>cbBTC` | $200.00 | size sweep (above $50 cap) | 1 | -29.31 | -29.31 | -29.31 | 0 | 71674510–71674510 |
+| Arbitrum `ARB>WETH` | $10.00 | size sweep | 1 | -41.27 | -41.27 | -41.27 | 0 | 534208056–534208056 |
+| Arbitrum `ARB>WETH` | $50.00 | all $50 readings (size sweep + repeat) | 12 | -39.97 | -18.96 | -32.98 | 0 | 534208056–534209168 |
+| Arbitrum `ARB>WETH` | $50.00 | repeat only | 11 | -39.97 | -18.96 | -32.59 | 0 | 534208056–534209168 |
+| Arbitrum `ARB>WETH` | $200.00 | size sweep (above $50 cap) | 1 | -33.96 | -33.96 | -33.96 | 0 | 534208056–534208056 |
+
+### Same-block size sweep (one block per route)
+
+All three sizes for a route used the same block and the same first price read. Read time is each reading's completion time UTC; source URL is the block explorer for that route's block.
+
+| Route | Size | Net edge (bps) | Cleared 30 bps | Price impact (bps) | Block | Source URL | Read time (UTC) | Result and reasons |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Base `WETH>cbBTC` | $10.00 | -30.96 | No | 0.0902 | 71674510 | https://basescan.org/block/71674510 | 2026-12-17T16:34:37.885Z | REFUSE: net edge -31.0 bps is below MIN_EDGE_BPS 30 |
+| Base `WETH>cbBTC` | $50.00 | -29.63 | No | 0.0902 | 71674510 | https://basescan.org/block/71674510 | 2026-12-17T16:34:38.109Z | REFUSE: net edge -29.6 bps is below MIN_EDGE_BPS 30 |
+| Base `WETH>cbBTC` | $200.00 | -29.31 | No | 0.0218 | 71674510 | https://basescan.org/block/71674510 | 2026-12-17T16:34:38.315Z | REFUSE: size $200.00 is above MAX_TRADE_USD $50.00; net edge -29.3 bps is below MIN_EDGE_BPS 30 |
+| Arbitrum `ARB>WETH` | $10.00 | -41.27 | No | 0.0178 | 534208056 | https://arbiscan.io/block/534208056 | 2026-12-17T16:34:38.580Z | REFUSE: net edge -41.3 bps is below MIN_EDGE_BPS 30 |
+| Arbitrum `ARB>WETH` | $50.00 | -34.90 | No | 0.0892 | 534208056 | https://arbiscan.io/block/534208056 | 2026-12-17T16:34:38.740Z | REFUSE: net edge -34.9 bps is below MIN_EDGE_BPS 30 |
+| Arbitrum `ARB>WETH` | $200.00 | -33.96 | No | 0.3568 | 534208056 | https://arbiscan.io/block/534208056 | 2026-12-17T16:34:38.938Z | REFUSE: size $200.00 is above MAX_TRADE_USD $50.00; net edge -34.0 bps is below MIN_EDGE_BPS 30 |
+
+### Five-minute $50 repeat — Base `WETH>cbBTC`
+
+Window: 2026-12-17T16:34:39.133Z to 2026-12-17T16:39:39.348Z UTC. Blocks: 71674518 to 71676019. No FAILED or SKIPPED readings. Summary: n=11, min -46.64 bps, max -27.30 bps, median -29.79 bps, cleared 30 bps: 0.
+
+| Reading | Size | Net edge (bps) | Cleared 30 bps | Block | Source URL | Read time (UTC) | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | $50.00 | -29.63 | No | 71674518 | https://basescan.org/block/71674518 | 2026-12-17T16:34:39.133Z | REFUSE |
+| 2 | $50.00 | -27.30 | No | 71674669 | https://basescan.org/block/71674669 | 2026-12-17T16:35:09.255Z | REFUSE |
+| 3 | $50.00 | -31.81 | No | 71674819 | https://basescan.org/block/71674819 | 2026-12-17T16:35:39.342Z | REFUSE |
+| 4 | $50.00 | -29.79 | No | 71674969 | https://basescan.org/block/71674969 | 2026-12-17T16:36:09.241Z | REFUSE |
+| 5 | $50.00 | -28.54 | No | 71675120 | https://basescan.org/block/71675120 | 2026-12-17T16:36:39.604Z | REFUSE |
+| 6 | $50.00 | -27.30 | No | 71675269 | https://basescan.org/block/71675269 | 2026-12-17T16:37:09.324Z | REFUSE |
+| 7 | $50.00 | -27.39 | No | 71675419 | https://basescan.org/block/71675419 | 2026-12-17T16:37:39.229Z | REFUSE |
+| 8 | $50.00 | -46.64 | No | 71675569 | https://basescan.org/block/71675569 | 2026-12-17T16:38:09.284Z | REFUSE |
+| 9 | $50.00 | -44.03 | No | 71675719 | https://basescan.org/block/71675719 | 2026-12-17T16:38:39.274Z | REFUSE |
+| 10 | $50.00 | -44.03 | No | 71675870 | https://basescan.org/block/71675870 | 2026-12-17T16:39:09.422Z | REFUSE |
+| 11 | $50.00 | -44.12 | No | 71676019 | https://basescan.org/block/71676019 | 2026-12-17T16:39:39.348Z | REFUSE |
+
+### Five-minute $50 repeat — Arbitrum `ARB>WETH`
+
+Window: 2026-12-17T16:34:39.299Z to 2026-12-17T16:39:39.585Z UTC. Blocks: 534208056 to 534209168. No FAILED or SKIPPED readings. Summary: n=11, min -39.97 bps, max -18.96 bps, median -32.59 bps, cleared 30 bps: 0.
+
+| Reading | Size | Net edge (bps) | Cleared 30 bps | Block | Source URL | Read time (UTC) | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | $50.00 | -34.90 | No | 534208056 | https://arbiscan.io/block/534208056 | 2026-12-17T16:34:39.299Z | REFUSE |
+| 2 | $50.00 | -36.40 | No | 534208172 | https://arbiscan.io/block/534208172 | 2026-12-17T16:35:09.561Z | REFUSE |
+| 3 | $50.00 | -27.26 | No | 534208285 | https://arbiscan.io/block/534208285 | 2026-12-17T16:35:39.558Z | REFUSE |
+| 4 | $50.00 | -24.63 | No | 534208402 | https://arbiscan.io/block/534208402 | 2026-12-17T16:36:09.478Z | REFUSE |
+| 5 | $50.00 | -35.83 | No | 534208514 | https://arbiscan.io/block/534208514 | 2026-12-17T16:36:39.835Z | REFUSE |
+| 6 | $50.00 | -32.59 | No | 534208621 | https://arbiscan.io/block/534208621 | 2026-12-17T16:37:09.557Z | REFUSE |
+| 7 | $50.00 | -18.96 | No | 534208728 | https://arbiscan.io/block/534208728 | 2026-12-17T16:37:39.471Z | REFUSE |
+| 8 | $50.00 | -25.85 | No | 534208839 | https://arbiscan.io/block/534208839 | 2026-12-17T16:38:09.517Z | REFUSE |
+| 9 | $50.00 | -33.37 | No | 534208948 | https://arbiscan.io/block/534208948 | 2026-12-17T16:38:39.498Z | REFUSE |
+| 10 | $50.00 | -39.97 | No | 534209055 | https://arbiscan.io/block/534209055 | 2026-12-17T16:39:09.677Z | REFUSE |
+| 11 | $50.00 | -31.93 | No | 534209168 | https://arbiscan.io/block/534209168 | 2026-12-17T16:39:39.585Z | REFUSE |
+
+### What this run found
+
+- Size: on the same block, Base `WETH>cbBTC` moved from -30.96 bps at $10.00 to -29.63 bps at $50.00 and -29.31 bps at $200.00; Arbitrum `ARB>WETH` moved from -41.27 bps to -34.90 bps and -33.96 bps. The small gain with size comes mostly from fixed gas and revert costs spread over a larger notional. Price impact was under 0.36 bps at every size. Neither route came close to +30 bps.
+- Time: at $50.00, Base `WETH>cbBTC` stayed negative and got worse in the last four readings (about -44 bps, from 16:38:09Z to 16:39:39Z). Arbitrum `ARB>WETH` moved between -39.97 bps and -18.96 bps, with its best reading at 16:37:39.471Z. Both routes returned REFUSE in every reading; no repeated reading cleared the floor.
+- Verdict: **neither route is good under the measured-edge rule.** Size and time do not close the gap to +30 bps.
+
+### Need from Chenzo
+
+Nothing is needed for this read-only run. If you want to pursue these routes further, $200.00 is above `MAX_TRADE_USD` $50.00, so any size above $50.00 needs a rule change and vote first. Otherwise these two routes should stay off the send list.
