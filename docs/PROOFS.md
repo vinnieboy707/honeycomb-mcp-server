@@ -15,6 +15,7 @@ Times are UTC, from the test run on `main`.
 | `health_warning` high priority (`6dfde1d`) | 1 test passes ("POST /keeper pushes health_warning at high priority"); 17 tests pass; relay gate 7 checks pass | `relay-worker/test/keeper.test.mjs`, run on `6dfde1d814865a4b1bcd5a7b119557ea6bf94ef3` with `cd relay-worker && node test/keeper.test.mjs` | 2026-12-16T23:56:02Z |
 | Relay route list (`36d8c17`) | 1 test passes ("routes:docs-COMPONENTS"); 157 components checks pass; relay gate 7 checks pass | `relay-worker/test/components.test.mjs`, run on `36d8c1705cd11707bec1900218ce4be6e1206266` with `cd relay-worker && node test/components.test.mjs` | 2026-12-17T00:30:24Z |
 | relay-agent token test | 6 tests pass; relay gate 7 checks pass | `relay-worker/test/relay-agent.test.mjs`, run on `ef24a9f7034b1dfea273f9e8233a7dde28374e5e` with `cd relay-worker && node test/relay-agent.test.mjs` | 2026-12-16T21:16:18Z |
+| Relay gate (`e52d3ce`) | exit 0; 7 checks pass: fake-kv 183 pass, 0 fail; keeper 17 pass, 0 fail; relay-agent 6 pass, 0 fail; regression 150 pass, 0 fail; components 157 pass, 0 fail; trading 48 pass, 0 fail; skills 62 pass, 0 fail | `relay-worker/scripts/gate.sh`, run on `e52d3ce599714c5f21266ece07407112c4b1d94a` with `cd relay-worker && sh scripts/gate.sh` | 2026-12-17T01:01:52Z |
 
 ## Gates read at the same time
 
