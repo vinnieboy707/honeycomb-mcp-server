@@ -235,3 +235,82 @@ All five accounts have only two non-zero reserves: WETH variable debt and one co
 ### Need from Chenzo
 
 Nothing is needed for this read-only run. If you want to pursue mainnet liquidations of these accounts, tell me whether to run a repeat watch on them and whether to measure swap price impact; any mainnet send would need its own rule and vote first.
+
+## Mainnet Aave V3 hot accounts — swap price impact at block 26651497 (18:06 UTC)
+
+This section keeps the earlier 16:20, 16:34–16:39 and 17:16 tables unchanged. It measures the swap price impact for the same top 5 accounts at the same block **26651497** (chain 1), with fresh reads from **2026-12-17T18:06:25Z to 2026-12-17T18:06:29Z UTC**. Scope: read-only. No keys, no signatures, no sends, no money moved.
+
+**Key result:** all 5 quotes succeeded. **0 FAILED, 0 excluded.** Price impact through the liquidator's actual allowlisted pool is **0.7962 to 20.4335 bps**. The existing-formula net after price impact is **$4,903.08 to $11,396.51** per account. The actual quoted WETH output gives **$4,403.39 to $9,820.00** after debt and gas; the difference is the same-block pool spot versus Aave oracle basis, shown below. All 5 accounts still have health factor above 1.00 at block 26651497, so **none is liquidatable now**. These are conditional estimates only. **No vote is proposed from these estimates.**
+
+### Venue the liquidator actually uses at block 26651497
+
+Aave V3's `SwapCollateralAdapter` is **not** used. The project's mainnet `FlashLiquidator` `0xeD36Fb8eb38804bf3E9685aeEc9190E36BDeC0Fa` uses the **Balancer V2 Vault** as flash lender and **Uniswap V3 SwapRouter02** for the swap, through an owner-allowlisted direct pool.
+
+- `FlashLiquidator` reads at block 26651497: `router()` = `0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45` (Uniswap V3 SwapRouter02); `vault()` = `0xBA12222222228d8Ba445958a75a0704d566BF2C8` (Balancer V2 Vault); `pool()` = `0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2` (Aave V3 Pool); `paused()` = false; `minProfitBps()` = 10; runtime code 7,678 bytes. `SwapRouter02.WETH9()` = `0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2` (WETH). Source: https://etherscan.io/address/0xeD36Fb8eb38804bf3E9685aeEc9190E36BDeC0Fa, read via `https://eth.drpc.org` at block 26651497, 2026-12-17T18:06:25.806Z to 18:06:26.397Z.
+- The contract source in the sibling aave-keeper-base repo (`contracts/FlashLiquidator.sol`, `receiveFlashLoan` and `_swapCollateral`) confirms the flow: Balancer V2 flash loan of the debt asset, Aave `liquidationCall`, then `SwapRouter02.exactInput` with the owner-allowlisted packed path and `amountIn` equal to the seized collateral delta.
+- **Balancer V2 flash fee:** collector `0xce88686553686DA562CE7Cea497CE749DA109f9F`, `getFlashLoanFeePercentage()` = **0** at block 26651497 = **0 bps**. Source: https://etherscan.io/address/0xce88686553686DA562CE7Cea497CE749DA109f9F, read 2026-12-17T18:06:26.397Z. Aave V3 Pool `FLASHLOAN_PREMIUM_TOTAL()` = 5 bps at the same block; the liquidator does not use that lender.
+- **Owner-allowlisted path:** `allowedPath(keccak256(path))` at block 26651497 is **true** for `weETH→WETH` fee 100 (`0.01%`, **1 bp**) and `wstETH→WETH` fee 100 (**1 bp**). For both pairs, fees 500 (`0.05%`), 3000 (`0.3%`) and 10000 (`1%`) return **false**. Source: FlashLiquidator `allowedPath` at block 26651497, read 2026-12-17T18:06:25.806Z to 18:06:26.397Z; Factory `0x1F98431c8aD98523631AE4a59f267346ea31F984` `getPool` confirms the addresses below.
+- **Correction to the 17:16 table:** that table used the deeper weETH/WETH 0.05% pool (`0x7A415B19932c0105c82FDB6b720bb01B0CC2CAe3`, fee 500 = 5 bps) for the expected swap fee. That pool is **not** allowlisted on the mainnet liquidator. The actual allowlisted weETH path is the 0.01% pool `0x202A6012894Ae5c288eA824cbc8A9bfb26A49b93` (fee 100 = 1 bp). This section uses the actual 1 bp pool fee and measures price impact on that pool. The 0.05% pool cannot be used without an owner `setPathAllowed` transaction (not done here).
+
+| Pool | Fee tier | Fee | Token0 / token1 | `sqrtPriceX96` / tick / liquidity at block 26651497 | Pool balances at block 26651497 | `allowedPath` | Pool source URL | Pool read time (UTC) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| weETH/WETH | 100 (0.01%) | 1 bp | WETH / weETH | `75209675478203170611417105863` / -1042 / `519117980724812657131062` | 1,532.2535365582153 WETH; 466.119902303528 weETH | true | https://etherscan.io/address/0x202A6012894Ae5c288eA824cbc8A9bfb26A49b93 | 2026-12-17T18:06:27.068Z to 18:06:29.807Z |
+| wstETH/WETH | 100 (0.01%) | 1 bp | wstETH / WETH | `88619367338751970757541556742` / 2240 / `5454523117450472086082357` | 1,358.015645701706 WETH; 651.5073482532737 wstETH | true | https://etherscan.io/address/0x109830a1AAaD605BbF02a9dFA7B0B92EC2FB7dAa | 2026-12-17T18:06:28.427Z |
+
+- Quotes: Uniswap V3 **QuoterV2** `0x61fFE014bA17989E743c5F6cB21bF9697530B21e`, `quoteExactInput(bytes path, uint256 amountIn)` at block 26651497, on the same 43-byte packed path used by `SwapRouter02.exactInput`. Source URLs: https://etherscan.io/address/0x61fFE014bA17989E743c5F6cB21bF9697530B21e and https://developers.uniswap.org/docs/protocols/v3/deployments/v3-ethereum-deployments (read 2026-12-17T18:09:35Z). Quoter address also matches the Uniswap mainnet deployments page. As a second call shape, `quoteExactInputSingle` returned the same WETH output for all 5 accounts at block 26651497 (0 wei difference).
+
+### Sources and shared reads at block 26651497
+
+| Item | Value | Source URL | Read time (UTC) |
+| --- | --- | --- | --- |
+| Block | **26651497**, chain id 1, hash `0xfe558eeeea2719d4aff6d69703ac8a0ad94a492af50d45df596263bf35b16703`, timestamp 2026-12-17T17:16:35Z, base fee 731,556,145 wei | https://etherscan.io/block/26651497 | 2026-12-17T18:06:25.806Z |
+| FlashLiquidator | `0xeD36Fb8eb38804bf3E9685aeEc9190E36BDeC0Fa`, code 7,678 bytes; router, vault, pool, paused false, minProfitBps 10; allowedPath checks | https://etherscan.io/address/0xeD36Fb8eb38804bf3E9685aeEc9190E36BDeC0Fa | 2026-12-17T18:06:25.806Z to 18:06:26.397Z |
+| Balancer V2 Vault / collector | Vault `0xBA12222222228d8Ba445958a75a0704d566BF2C8`; collector `0xce88686553686DA562CE7Cea497CE749DA109f9F`; `getFlashLoanFeePercentage()` = 0 (0 bps) | https://etherscan.io/address/0xce88686553686DA562CE7Cea497CE749DA109f9F | 2026-12-17T18:06:26.397Z |
+| Aave V3 Pool / DataProvider / Oracle | Pool `0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2`; DataProvider `0x0a16f2FCC0D44FaE41cc54e079281D84A363bECD`; Oracle `0x54586bE62E3c3580375aE3723C145253060Ca0C2`; WETH $1,500.61010352; weETH $1,666.81660341; wstETH $1,878.9248988 | https://etherscan.io/address/0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2 ; https://etherscan.io/address/0x0a16f2FCC0D44FaE41cc54e079281D84A363bECD ; https://etherscan.io/address/0x54586bE62E3c3580375aE3723C145253060Ca0C2 | WETH price 2026-12-17T18:06:26.397Z; per-account reads 18:06:27.068Z to 18:06:29.807Z |
+| Aave V3 LiquidationLogic formula | `_calculateAvailableCollateralToLiquidate` (collateral amount, bonus collateral and protocol fee rounding) | https://raw.githubusercontent.com/aave-dao/aave-v3-origin/main/src/contracts/protocol/libraries/logic/LiquidationLogic.sol | 2026-12-17T18:09:25.747Z |
+| Gas input carried from the same-block 17:16 section | `eth_gasPrice` 731,583,316 wei = 0.731583316 gwei; gas units 1,169,527 (median of n=8 single-`LiquidationCall` txs in blocks 26641497–26651497); gas cost $1.28393167 using WETH price $1,500.61010352 | https://etherscan.io/block/26651497 | gas price 2026-12-17T17:16:43.570Z; gas units/receipts 2026-12-17T17:16:46.218Z |
+
+### Method and arithmetic
+
+All account, position, reserve, oracle, pool and quote reads were made at the pinned block **26651497** through `https://eth.drpc.org` (chain id 1; publicnode refused this archive block without a personal token). All 5 account reads succeeded; 0 FAILED. The closing collateral asset and debt asset come from the fresh account/reserve reads: weETH/WETH for ranks 1, 2, 4 and 5; wstETH/WETH for rank 3. All accounts are in e-mode category 1 (`bonus = 10100 bps`), health factor above 0.95 and both sides at least $2,000, so close factor = 5000 bps (50%).
+
+`debtToCover = floor(debtBalance × 5000 / 10000)` (WETH); `baseCollateral = floor(debtAssetPrice × debtToCover / collateralAssetPrice)` (both tokens 18 decimals); `totalSeized = floor(baseCollateral × 10100 / 10000)`; `bonusCollateral = totalSeized − floor(totalSeized × 10000 / 10100)`; `protocolFeeCollateral = ceil(bonusCollateral × protocolFeeBps / 10000)`; `swapAmount = totalSeized − protocolFeeCollateral`. Protocol fee bps from Pool `getConfiguration(collateral)` bits 152–167: weETH 1000 bps, wstETH 2000 bps.
+
+`spotOut` = `swapAmount` × same-block pool price from `slot0.sqrtPriceX96` × (1 − poolFee/1,000,000); `priceImpactBps = (spotOut − quotedWethOut) / spotOut × 10000`. This is the same definition as the earlier tables: quoted output against the same-block pool spot **after** pool fee. Pool fee and price impact are therefore separate costs.
+
+Existing net formula: `grossBonus = bonusCollateral × collateralPrice`; `protocolFee = protocolFeeCollateral × collateralPrice`; `swapFee = swapNotional × poolFeeBps / 10000` with the actual allowlisted pool fee **1 bp**; `flashFee = 0`; `gas = $1.28393167`; `netBefore = grossBonus − protocolFee − swapFee − flashFee − gas`; `netAfter = netBefore − swapNotional × priceImpactBps / 10000`. The extra `Quoted-WETH net` column is `quotedWethOut − debtToCover` valued at the WETH oracle price, minus gas. It does not normalise pool spot to the Aave oracle; the gap between the two net columns is the pool-spot versus oracle basis (about 7.9–9.4 bps).
+
+### Quote results per account at block 26651497
+
+| # | Address | Collateral | Swap amount (collateral) | Quoted WETH out (USD) | Pool fee | Price impact | Impact cost (USD) | Net before impact (USD) | Net after impact, existing formula (USD) | Quoted-WETH net after debt and gas (USD) | Block | Pool source URL | Quote read time (UTC) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | `0xe83f596297dc4ebbd97e7e17843716103cddbdf6` | weETH | 1,009.103885465637 | 1,117.4185041310309 ($1,676,809.50) | 1 bp (0.01%) | **20.4335 bps** | 3,436.90 | 14,833.41 | **11,396.51** | 9,820.00 | 26651497 | https://etherscan.io/address/0x202A6012894Ae5c288eA824cbc8A9bfb26A49b93 | 2026-12-17T18:06:27.136Z |
+| 2 | `0x47f6604c7e2a5ae066b9272dfd693dac5ca65292` | weETH | 511.30356123450787 | 566.7568664024699 ($850,481.08) | 1 bp (0.01%) | **10.3639 bps** | 883.26 | 7,515.32 | **6,632.06** | 5,832.36 | 26651497 | https://etherscan.io/address/0x202A6012894Ae5c288eA824cbc8A9bfb26A49b93 | 2026-12-17T18:06:27.777Z |
+| 3 | `0xe2d6048b90c127f6e9eeacba729bcedfac497a88` | wstETH | 336.5007280235681 | 420.92635443547886 ($631,646.34) | 1 bp (0.01%) | **0.7962 bps** | 50.34 | 4,953.42 | **4,903.08** | 4,403.39 | 26651497 | https://etherscan.io/address/0x109830a1AAaD605BbF02a9dFA7B0B92EC2FB7dAa | 2026-12-17T18:06:28.538Z |
+| 4 | `0x6ddb8eac7ad4f906d6de85a2faa9018eeeb9cadc` | weETH | 454.6317759010476 | 503.996651111455 ($756,302.47) | 1 bp (0.01%) | **9.2162 bps** | 698.39 | 6,682.19 | **5,983.80** | 5,272.65 | 26651497 | https://etherscan.io/address/0x202A6012894Ae5c288eA824cbc8A9bfb26A49b93 | 2026-12-17T18:06:29.251Z |
+| 5 | `0x25d84ad48ec789cf91b2d0b288cdbbd1a9819191` | weETH | 517.7686887868148 | 573.9156468897826 ($861,223.62) | 1 bp (0.01%) | **10.4948 bps** | 905.73 | 7,610.36 | **6,704.63** | 5,894.83 | 26651497 | https://etherscan.io/address/0x202A6012894Ae5c288eA824cbc8A9bfb26A49b93 | 2026-12-17T18:06:29.868Z |
+
+### Arithmetic and fee detail at block 26651497
+
+Source for account and reserve detail: Aave Pool, AaveProtocolDataProvider and AaveOracle at block 26651497 (addresses and read times in the sources table). Per-account detail read times: #1 18:06:27.068Z, #2 18:06:27.673Z, #3 18:06:28.427Z, #4 18:06:29.183Z, #5 18:06:29.807Z.
+
+| # | Debt to cover (WETH / USD) | Total seized collateral | Protocol fee bps | Protocol fee collateral | Swap amount (collateral) | Gross bonus (USD) | Protocol fee (USD) | Swap notional (USD) | Pool fee (USD) | Flash fee (USD) | Gas (USD) | Net before impact (USD) | Price impact cost (USD) | Net after impact (USD) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 1,110.8736459905367 ($1,666,988.22) | 1,010.1039884244731 weETH | 1000 | 1.0001029588361119 weETH | 1,009.103885465637 weETH | 16,669.88 | 1,666.99 | 1,681,991.11 | 168.20 | 0.00 | 1.28 | 14,833.41 | 3,436.90 | 11,396.51 |
+| 2 | 562.8693531532987 ($844,647.44) | 511.81030410986415 weETH | 1000 | 0.5067428753563011 weETH | 511.30356123450787 weETH | 8,446.47 | 844.65 | 852,249.27 | 85.22 | 0.00 | 1.28 | 7,515.32 | 883.26 | 6,632.06 |
+| 3 | 417.99109680264894 ($627,241.66) | 337.168388198218 wstETH | 2000 | 0.6676601746499367 wstETH | 336.5007280235681 wstETH | 6,272.42 | 1,254.48 | 632,259.60 | 63.23 | 0.00 | 1.28 | 4,953.42 | 50.34 | 4,903.08 |
+| 4 | 500.48212652090467 ($751,028.54) | 455.082352487669 weETH | 1000 | 0.45057658662145456 weETH | 454.6317759010476 weETH | 7,510.29 | 751.03 | 757,787.79 | 75.78 | 0.00 | 1.28 | 6,682.19 | 698.39 | 5,983.80 |
+| 5 | 569.9864992858903 ($855,327.50) | 518.2818391225796 weETH | 1000 | 0.5131503357649304 weETH | 517.7686887868148 weETH | 8,553.27 | 855.33 | 863,025.45 | 86.30 | 0.00 | 1.28 | 7,610.36 | 905.73 | 6,704.63 |
+
+### What this run found
+
+- **All 5 quotes succeeded at block 26651497; no FAILED and no excluded rows.** The actual liquidator swap venue is the Uniswap V3 0.01% direct pool via SwapRouter02, funded by a Balancer V2 flash loan at 0 bps. Aave's SwapCollateralAdapter is not used.
+- **Price impact:** 0.7962 bps on the wstETH account (336.50 wstETH → 420.926 WETH) and 9.2162 to 20.4335 bps on the four weETH accounts (454.63 to 1,009.10 weETH → 503.997 to 1,117.419 WETH). Impact cost is $50.34 to $3,436.90. The four weETH swaps are larger than the weETH balance held by the 0.01% pool (466.12 weETH), but its active liquidity still gives 9–20 bps impact at this block; this is a one-block result and can move.
+- **Net after impact:** using the existing formula with the actual 1 bp pool fee, net after impact is **$11,396.51 (rank 1), $6,632.06 (rank 2), $4,903.08 (rank 3), $5,983.80 (rank 4) and $6,704.63 (rank 5)**. The quoted WETH output alone gives a lower net after debt and gas ($9,820.00, $5,832.36, $4,403.39, $5,272.65, $5,894.83) because the pool spot is about 7.9–9.4 bps below the Aave oracle basis; the existing formula normalises price impact to the pool spot, while the quoted-WETH column uses actual output. Both remain positive at this block, conditional on a liquidation being possible.
+- **Venue correction:** the earlier 17:16 table used the 0.05% weETH/WETH pool (5 bps fee), but that pool is not allowlisted on the mainnet liquidator. The actual allowlisted weETH path is the 0.01% pool (1 bp fee). The 17:16 table is kept unchanged; this section uses the allowlisted pool.
+- **Not liquidatable now:** all 5 health factors are 1.00068469 to 1.00074666, above 1.00. A direct `liquidationCall` at current state would revert and lose gas. The net figures are conditional estimates, not executed profit.
+- **Limits:** n=1 quote per account at one block; no repeat over time, no state change between quote and inclusion, no competition or priority-fee model, and no price impact after crossing more ticks than this quote. The 0.05% deeper weETH pool cannot be used without an owner `setPathAllowed` transaction. No vote is proposed from these estimates.
+
+### Need from Chenzo
+
+Nothing is needed for this read-only run. If you want to pursue these mainnet accounts, tell me whether to allow the deeper weETH/WETH 0.05% pool on the mainnet FlashLiquidator with an owner transaction or keep the current 0.01% path, and whether to run a repeat watch and quote over time. Any mainnet send would need its own rule and vote first.
