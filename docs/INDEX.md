@@ -1,0 +1,32 @@
+# Docs index
+
+This file lists the documents under `docs/` and the relay docs that live in
+`relay-worker/`. It is checked by `relay-worker/test/docs.test.mjs`.
+
+## Relay deploy and rollback
+
+- [RELAY-DEPLOY-ROLLBACK.md](RELAY-DEPLOY-ROLLBACK.md) — pre-deploy gate, required secrets, token scope, KV backup, the deploy command, and the rollback path with post-rollback checks.
+
+## Relay
+
+- [RELAY-LIVE-VS-MAIN.md](RELAY-LIVE-VS-MAIN.md) — live routes compared with `main`, the deploy command, and the live probe result.
+- [WEBHOOKS-RELAY.md](WEBHOOKS-RELAY.md) — keeper webhook event kinds, HMAC, dedupe, retries, history, replay, and pause.
+- [TRADE-INTENT-EXECUTOR.md](TRADE-INTENT-EXECUTOR.md) — read-only trade intent rules and caps; no sign or send path.
+- [../relay-worker/README.md](../relay-worker/README.md) — Worker routes, crons, KV keys, secrets, and deploy steps.
+- [../relay-worker/MAINNET.md](../relay-worker/MAINNET.md) — mainnet readiness and open deploy steps.
+- [../relay-worker/POLICY.md](../relay-worker/POLICY.md) — relay rules, including the gate before deploy.
+
+## Governance and records
+
+- [COMPONENTS.md](COMPONENTS.md) — every surface with owner cell and verify step.
+- [COUNCIL.md](COUNCIL.md) — cell architecture and rules.
+- [QUEUE.md](QUEUE.md) — the execution queue.
+- [SESSIONS.md](SESSIONS.md) — session records.
+- [VOCABULARY.md](VOCABULARY.md) — banned words and the escalation ladder.
+- [PROOFS.md](PROOFS.md) — proof sheet with read times.
+- [PROPOSAL-MAX-TRADE-USD-2026-12-17.md](PROPOSAL-MAX-TRADE-USD-2026-12-17.md) — cap change proposal.
+- [ROUTE-MEASURE-2026-12-17.md](ROUTE-MEASURE-2026-12-17.md) — fee-tier route measurements.
+
+## Skills
+
+- [skills/](skills/) — relay and Honeycomb working rules: money-safe coding, Honeycomb ops, doc-to-policy, accuracy, and cloud resources.
