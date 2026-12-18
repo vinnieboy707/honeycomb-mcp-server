@@ -201,6 +201,10 @@ https://etherscan.io/block/26655502
 | weETH/WETH 0.05% | $75 | 74.886146 | 0.668979 | 0.078159 | 0 | 0.224658 | 0.078159 | 0 | 0.037500 | 0.000003249 | 0.418481 |
 | weETH/WETH 0.05% | $100 | 99.848193 | 0.891972 | 0.078159 | 0 | 0.299545 | 0.078159 | 0 | 0.050000 | 0.000005775 | 0.505869 |
 
+## Correction in m125 (2026-12-18)
+
+m124 checked `net_usd >= 0.01`, not the live rule `net_usd >= gas_usd + l1_fee_usd + minProfitOverGasUsd` (0.01). At m124 gas $0.078159 the live floor was $0.088159, so the two rows called clear at $50 (weETH net +$0.083281 and wstETH net +$0.039456) were below the live floor. The m125 batch uses the real policy formula and pins this correction with a test (G-E03). See [M125-MAINNET-BATCH-2026-12-18.md](M125-MAINNET-BATCH-2026-12-18.md).
+
 ## Provenance
 
 - Script: `vinnieboy707/buffy-workspace` `scripts/measure-m124-floor.py`,
