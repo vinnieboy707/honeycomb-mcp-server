@@ -376,6 +376,23 @@ export const FAILED_ATTEMPT_GUARDS = {
   },
 };
 
+// Guards added after m103 batch 2: all three Arbitrum attempts had a negative
+// gross quote edge before costs. Each attempt keeps its own guard code.
+export const BATCH2_GROSS_EDGE_GUARDS = {
+  "arbitrum:WETH>USDC": {
+    attemptId: "m103-b01", code: "G-B01",
+    requirement: "refuse when gross edge is <= 0 bps before costs; batch 2 measured -2.6 bps gross",
+  },
+  "arbitrum:WETH>WBTC": {
+    attemptId: "m103-b02", code: "G-B02",
+    requirement: "refuse when gross edge is <= 0 bps before costs; batch 2 measured -1.6 bps gross",
+  },
+  "arbitrum:ARB>WETH": {
+    attemptId: "m103-b03", code: "G-B03",
+    requirement: "refuse when gross edge is <= 0 bps before costs; batch 2 measured -1.8 bps gross",
+  },
+};
+
 export function roundTripNetUsd(forwardNetUsd, reverseNetUsd) {
   const a = Number(forwardNetUsd), b = Number(reverseNetUsd);
   if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
@@ -557,6 +574,21 @@ export function evaluatePreflight(i) {
       reasons.push(`failed-attempt guard ${guard.code} (${guard.attemptId}): ${failures.join("; ")}; ${guard.requirement}`);
     }
   }
+  const batchGuard = i.routeId ? BATCH2_GROSS_EDGE_GUARDS[i.routeId] : null;
+  let batchAttemptGuard = null;
+  if (batchGuard) {
+    const negative = !Number.isFinite(grossEdgeBps) || grossEdgeBps <= 0;
+    const failures = negative
+      ? [`gross edge ${Number.isFinite(grossEdgeBps) ? grossEdgeBps.toFixed(1) : "invalid"} bps is not above 0 bps before costs`]
+      : [];
+    batchAttemptGuard = {
+      attemptId: batchGuard.attemptId, code: batchGuard.code, routeId: i.routeId,
+      blocked: negative, failures, requirement: batchGuard.requirement,
+    };
+    if (negative) {
+      reasons.push(`failed-attempt guard ${batchGuard.code} (${batchGuard.attemptId}): ${failures.join("; ")}; ${batchGuard.requirement}`);
+    }
+  }
   return {
     decision: reasons.length ? "REFUSE" : "PASS", route: i.route || ROUTE, routeId: i.routeId || null, amountUsd: amount,
     poolFeesUsd: poolFees, swapFeeUsd: poolFees, swapFeeBps, swapFeeEffectiveBps,
@@ -565,6 +597,7 @@ export function evaluatePreflight(i) {
     l1Usd: l1, revertUsd: rev, flashFeeBps: flashOk ? flashFeeBps : NaN, flashFeeUsd: flash,
     costsUsd: costs, netUsd: net, edgeUsd: edge, edgeBps, netProfitUsd: edge,
     grossEdgeUsd: grossEdge, grossEdgeBps, floorUsd, requiredOutUsd, clearsCostsPlusFloor, attemptGuard,
+    batchAttemptGuard,
     attemptPass: Number.isFinite(edge) && edge > 0,
     floorBps: c.MIN_EDGE_BPS, clearsFloor: Number.isFinite(edgeBps) && edgeBps >= c.MIN_EDGE_BPS, reasons,
   };
@@ -602,6 +635,7 @@ export function formatRouteDetail(r) {
   lines.push(`net gap ${signedMoney(r.edgeUsd)}`);
   lines.push(`net profit ${signedMoney(r.netProfitUsd)} | attempt ${r.attemptPass ? "PASS" : "FAIL"}`);
   if (r.attemptGuard) lines.push(`failed-attempt guard ${r.attemptGuard.code} (${r.attemptGuard.attemptId}): ${r.attemptGuard.blocked ? "BLOCKED" : "CLEAR"}`);
+  if (r.batchAttemptGuard) lines.push(`failed-attempt guard ${r.batchAttemptGuard.code} (${r.batchAttemptGuard.attemptId}): ${r.batchAttemptGuard.blocked ? "BLOCKED" : "CLEAR"}`);
   lines.push(`net edge ${Number.isFinite(r.edgeBps) ? r.edgeBps.toFixed(1) : "n/a"} bps`);
   lines.push(`clears MIN_EDGE_BPS ${r.floorBps}: ${r.clearsFloor ? "YES" : "NO"} (net edge ${Number.isFinite(r.edgeBps) ? r.edgeBps.toFixed(1) : "n/a"} bps)`);
   lines.push(`block ${r.blockNumber} at ${r.blockTime}`);

@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, join } from "node:path";
 import {
+  BATCH2_GROSS_EDGE_GUARDS,
   CHAINS,
   DEFAULT_ROUTE_ID,
   evaluatePreflight,
@@ -125,6 +126,20 @@ const feeGuard = evaluatePreflight({ ...failedAttemptCases[3], amountUsd: 50, fl
 check("failed-attempt guard: a05 reports combined fee 105 bps at or above 100 bps", feeGuard.attemptGuard && feeGuard.attemptGuard.failures.some((x) => x.includes("combined pool fee 105")) && feeGuard.swapFeeBps === 105, JSON.stringify(feeGuard.attemptGuard));
 const poolGuard = evaluatePreflight({ ...failedAttemptCases[6], amountUsd: 50, flashFeeBps: 0, caps });
 check("failed-attempt guard: a08 reports pool fee 30 bps at or above the floor", poolGuard.attemptGuard && poolGuard.attemptGuard.failures.some((x) => x.includes("pool fee 30")) && poolGuard.swapFeeBps === 30, JSON.stringify(poolGuard.attemptGuard));
+const batch2Cases = [
+  { attemptId: "m103-b01", routeId: "arbitrum:WETH>USDC", quoteOutUsd: 49.98699005299999, poolFeesUsd: 0.025, swapFeeBps: 5, gasGwei: 0.0201, gasUsd: 0.0039478320262620395, l1Usd: 0.00000791436029496, revertUsd: 0.0039557463865569995 },
+  { attemptId: "m103-b02", routeId: "arbitrum:WETH>WBTC", quoteOutUsd: 49.99211610740001, poolFeesUsd: 0.025, swapFeeBps: 5, gasGwei: 0.0201, gasUsd: 0.00397957861761264, l1Usd: 0.00000800982810432, revertUsd: 0.00398758844571696 },
+  { attemptId: "m103-b03", routeId: "arbitrum:ARB>WETH", quoteOutUsd: 49.991163533493065, poolFeesUsd: 0.025, swapFeeBps: 5, gasGwei: 0.0201, gasUsd: 0.00387861749856756, l1Usd: 0.00000789069059016, revertUsd: 0.00388650818915772 },
+];
+for (const c of batch2Cases) {
+  const g = BATCH2_GROSS_EDGE_GUARDS[c.routeId];
+  const r = evaluatePreflight({ ...c, amountUsd: 50, flashFeeBps: 0, caps });
+  check(
+    "batch 2 guard: " + c.attemptId + " has " + (g ? g.code : "missing") + " and rejects negative gross edge",
+    Boolean(g) && g.attemptId === c.attemptId && r.grossEdgeBps < 0 && r.batchAttemptGuard && r.batchAttemptGuard.code === g.code && r.batchAttemptGuard.blocked === true && r.reasons.some((x) => x.includes(g.code)) && r.attemptPass === false,
+    "guard=" + JSON.stringify(r.batchAttemptGuard) + " gross=" + r.grossEdgeBps + " reasons=" + r.reasons.join("; ")
+  );
+}
 
 const capResult = evaluatePreflight({ ...base, amountUsd: 51, quoteOutUsd: 52.7 });
 check("refuse: size above $50 cap", capResult.decision === "REFUSE" && capResult.reasons.some((r) => r.includes("MAX_TRADE_USD")), "got " + capResult.decision + " reasons=" + capResult.reasons.join("; "));
