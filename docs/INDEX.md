@@ -26,6 +26,7 @@ This file lists the documents under `docs/` and the relay docs that live in
 - [PROOFS.md](PROOFS.md) — proof sheet with read times.
 - [PROPOSAL-MAX-TRADE-USD-2026-12-17.md](PROPOSAL-MAX-TRADE-USD-2026-12-17.md) — cap change proposal.
 - [ROUTE-MEASURE-2026-12-17.md](ROUTE-MEASURE-2026-12-17.md) — fee-tier route measurements.
+- [POLICY-LIMITS-WEETH-WETH-2026-12-18.md](POLICY-LIMITS-WEETH-WETH-2026-12-18.md) — weETH/WETH 0.01% policy-limit measurement: $50, $75 and $100 sizes and gas price caps for 30 bps net.
 
 ## Skills
 
