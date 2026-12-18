@@ -66,7 +66,9 @@ in this table.
 
 ## Local rules
 
-- The relay Worker holds no Supabase key. It calls `relay-agent` with the shared
-  relay token, and the function holds the service role key. Keep that split.
+- The relay Worker holds no Supabase key. `relay-agent` holds the service role
+  key, and it accepts only an approved-device Ed25519 signed call (`x-device-pub`,
+  `x-chronos-ts`, `x-chronos-sig` over `${ts}.${body}`, 60-second window, device
+  status `approved` in `public.devices`). Keep that split and fail closed.
 - The function never reads a private key, never signs and never touches an
   execution or trading table. A change that breaks that sentence is refused.

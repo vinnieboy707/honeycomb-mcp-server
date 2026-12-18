@@ -269,10 +269,13 @@ and no transaction has been built, signed, or sent. POLICY R12 holds the line.
 ## Supabase (Chronos)
 
 The Worker holds no Supabase key and does not call Supabase. The edge function
-`relay-agent` and the SQL files in `supabase/` are separate artifacts. They were not
-called or applied in this docs pass. The read-only `../scripts/intent-preflight.mjs`
-reads the newest intent and proposal with GET only through `SUPABASE_URL` and
-`SUPABASE_SERVICE_KEY` and never writes. See `supabase/README.md` for the edge function.
+`relay-agent` and the SQL files in `supabase/` are separate artifacts. `relay-agent`
+accepts only an approved-device Ed25519 signed call (`x-device-pub`, `x-chronos-ts`,
+`x-chronos-sig` over `${ts}.${body}`, 60-second window, device status `approved` in
+`public.devices`); it no longer reads `RELAY_TOKEN`. The read-only
+`../scripts/intent-preflight.mjs` reads the newest intent and proposal with GET only
+through `SUPABASE_URL` and `SUPABASE_SERVICE_KEY` and never writes. See
+`supabase/README.md` for the edge function.
 
 ## Deploy (run from the repo root, one line each)
 
