@@ -27,6 +27,7 @@ This file lists the documents under `docs/` and the relay docs that live in
 - [PROPOSAL-MAX-TRADE-USD-2026-12-17.md](PROPOSAL-MAX-TRADE-USD-2026-12-17.md) — cap change proposal.
 - [ROUTE-MEASURE-2026-12-17.md](ROUTE-MEASURE-2026-12-17.md) — fee-tier route measurements.
 - [POLICY-LIMITS-WEETH-WETH-2026-12-18.md](POLICY-LIMITS-WEETH-WETH-2026-12-18.md) — weETH/WETH 0.01% policy-limit measurement: $50, $75 and $100 sizes and gas price caps for 30 bps net.
+- [ROUTE-HUNT-2026-12-18.md](ROUTE-HUNT-2026-12-18.md) — fresh mainnet and Base route hunt at $50 under the full rule set: no route clears.
 
 ## Skills
 
