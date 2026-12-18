@@ -11,7 +11,7 @@ Rule: the live profit floor is `net_usd + 1e-9 >= gas_usd + l1_fee_usd + minProf
 
 ## Attempts (16; all REFUSE, 0 pass, 0 money made)
 
-`gross_profit_usd` is the protocol-fee-adjusted bonus; `swap` is swap fee + price-impact cost; `net_bps = net_usd / size_usd * 10000`. Gas cap is 0.05 gwei, `MAX_TRADE_USD` is $50. All quotes use fresh pool state at block 26657444; quote times are UTC and PT.
+`gross_profit_usd` is the protocol-fee-adjusted bonus minus the quote-out shortfall; `bonus_after_protocol_usd` is the protocol-fee-adjusted bonus; `swap` is the swap fee; `net_bps = net_usd / size_usd * 10000`. Gas cap is 0.05 gwei, `MAX_TRADE_USD` is $50. All quotes use fresh pool state at block 26657444; quote times are UTC and PT.
 
 | id | route | size | quote UTC | quote PT | gross $ | swap $ | gas $ | L1 $ | net $ | net bps | floor $ | clears floor | result |
 | --- | --- | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
@@ -34,7 +34,7 @@ Rule: the live profit floor is `net_usd + 1e-9 >= gas_usd + l1_fee_usd + minProf
 
 Read time for every row: `2026-12-18T13:10:xxZ` / `05:10:xx-08:00`, recorded per row in the raw and merged JSON and in `attempts-log.jsonl`.
 
-Blockers: every row is above the 0.05 gwei gas cap (`0.10529462 gwei`). Rows e03, e04, e05, e06, e09, e10, e11, e12, e15, e16 are over the $50 cap; e01..e04, e07..e10, e13..e16 are below the live floor (or above it but still blocked for the net-negative rows); e13..e16 fail the allowlist (weETH/WETH 0.05% false). Rows e05, e06, e11, e12 clear the live floor and all other non-cap rules at their stated size, but gas is above cap and size is over the $50 cap, so they are REFUSE. Rows e03 and e10 clear `net >= $0.01` alone but fail the real gas + L1 + $0.01 floor.
+Blockers: every row is above the 0.05 gwei gas cap (`0.10529462 gwei`). Rows e03, e04, e05, e06, e09, e10, e11, e12, e15, e16 are over the $50 cap; e01..e04, e07..e10, e13..e16 are below the live floor; e13..e16 fail the allowlist (weETH/WETH 0.05% false). Rows e05, e06, e11, e12 clear the live floor and all other non-cap rules at their stated size, but gas is above cap and size is over the $50 cap, so they are REFUSE. Rows e03, e04, e10 and e16 clear `net >= $0.01` alone but fail the real gas + L1 + $0.01 floor.
 
 ## Failed-attempt audits and code change
 
@@ -55,8 +55,8 @@ All 16 attempts have `result=fail` and a complete `failed_attempt_audit` in `att
 | m125-e11 | G-E11 | net +$0.216689 clears $0.186949 floor, but gas 0.105295 > 0.05 gwei and $100 over cap | guard G-E11 refuses floor-clearing size blocked by gas cap and $50 cap; gate covered by `tests/attempt.test.ts` (27 pass); no net loss |
 | m125-e12 | G-E12 | net +$0.406882 clears $0.186949 floor, but gas 0.105295 > 0.05 gwei and $150 over cap | guard G-E12 refuses floor-clearing size blocked by gas cap and $50 cap; gate covered by `tests/attempt.test.ts` (27 pass); no net loss |
 | m125-e13 | G-E13 | $25 non-allowlisted 5 bps pool: 5 bps swap fee $0.012500, gas+revert $0.353897 call costs exceed bonus; net -$0.255538 (-102.22 bps); allowlist false | refuse non-allowlisted 5 bps pool when fee and gas make net negative; test `m125-e13 G-E13 refuses the non-allowlisted 5 bps pool at $25 where fee and gas make net negative` |
-| m125-e14 | G-E14 | $50 non-allowlisted 5 bps pool: swap fee $0.025000 and gas+revert $0.353897 + slippage $0.149777 exceed bonus $0.371495 + shortfall $0.051735; net -$0.157181 (-31.44 bps); allowlist false | refuse non-allowlisted 5 bps pool at $50; test `m125-e14 G-E14 refuses the non-allowlisted 5 bps pool at $50 where fee and gas make net negative` |
-| m125-e15 | G-E15 | $75 over cap, non-allowlisted 5 bps pool: swap fee $0.037500 and gas+revert with slippage exceed bonus $0.557241 + shortfall; net -$0.058824 (-7.84 bps) | refuse over-cap non-allowlisted 5 bps pool with negative net; test `m125-e15 G-E15 refuses $75 on the non-allowlisted 5 bps pool over cap with a negative net` |
+| m125-e14 | G-E14 | $50 non-allowlisted 5 bps pool: swap fee $0.025000 and gas+revert $0.353897 + slippage $0.149777 exceed bonus $0.445986 + shortfall $0.074491; net -$0.157181 (-31.44 bps); allowlist false | refuse non-allowlisted 5 bps pool at $50; test `m125-e14 G-E14 refuses the non-allowlisted 5 bps pool at $50 where fee and gas make net negative` |
+| m125-e15 | G-E15 | $75 over cap, non-allowlisted 5 bps pool: swap fee $0.037500 and gas+revert $0.353897 + slippage $0.224665 exceed bonus $0.668979 + shortfall $0.111738; net -$0.058824 (-7.84 bps) | refuse over-cap non-allowlisted 5 bps pool with negative net; test `m125-e15 G-E15 refuses $75 on the non-allowlisted 5 bps pool over cap with a negative net` |
 | m125-e16 | G-E16 | net +$0.039530 below $0.186949 floor; $50 over cap, gas above cap, allowlist false | guard G-E16 refuses non-allowlisted pool below live floor; gate covered by `tests/attempt.test.ts` (27 pass); no net loss |
 
 ## Fresh m100 route re-measurement
