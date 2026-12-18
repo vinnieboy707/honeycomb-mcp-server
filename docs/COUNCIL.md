@@ -361,6 +361,18 @@ BEGIN SELECT RAISE(ABORT, 'council_votes is append only'); END;
 
 The result is never stored as a boolean. It is always recomputed from the rows.
 
+### 7.8 Voting and executive decisions
+
+On executive decisions:
+
+Voting is open to every bot, cell and council seat. Executive decisions can be
+overridden by Chenzo only. No bot, cell, relay or automatic process may override,
+veto or reverse an executive decision of Chenzo or the main VP. Chenzo's override
+is logged as his and only his.
+
+The 13-seat vote rule in §7.1 and §7.2 still governs changes to caps, rules and
+code. The pending P-0001 vote record in §16 is unchanged.
+
 ## 8. Key custody
 
 ### 8.1 The plain truth
