@@ -59,6 +59,25 @@ const lossText = formatPreflight(lossResult);
 check("refuse: costs erase the edge", lossResult.decision === "REFUSE" && lossResult.reasons.some((r) => r.includes("MIN_EDGE_BPS")), "got " + lossResult.decision + " reasons=" + lossResult.reasons.join("; "));
 check("refuse: printed first line is REFUSE", lossText.startsWith("REFUSE cbBTC>cbZEC $45.00"), lossText.split("\n")[0]);
 
+// Chenzo's attempt rule: a positive gross net value with no profit is a failed attempt.
+check(
+  "attempt rule: positive net value with negative profit is FAIL",
+  lossResult.netUsd > 0 && lossResult.netProfitUsd < 0 && lossResult.attemptPass === false,
+  "netUsd=" + lossResult.netUsd + " netProfitUsd=" + lossResult.netProfitUsd + " attemptPass=" + lossResult.attemptPass
+);
+const flashResult = evaluatePreflight({ ...base, flashFeeBps: 5 });
+check(
+  "flash fee: 5 bps is a cost and lowers net profit",
+  Math.abs(flashResult.flashFeeUsd - 0.0225) < 1e-9 && Math.abs(flashResult.netProfitUsd - (passResult.netProfitUsd - 0.0225)) < 1e-9,
+  "flashFeeUsd=" + flashResult.flashFeeUsd + " netProfitUsd=" + flashResult.netProfitUsd
+);
+const winResult = evaluatePreflight({ ...base, quoteOutUsd: 50.5 });
+check(
+  "attempt rule: positive net profit marks PASS",
+  winResult.netProfitUsd > 0 && winResult.attemptPass === true,
+  "netProfitUsd=" + winResult.netProfitUsd + " attemptPass=" + winResult.attemptPass
+);
+
 const capResult = evaluatePreflight({ ...base, amountUsd: 51, quoteOutUsd: 52.7 });
 check("refuse: size above $50 cap", capResult.decision === "REFUSE" && capResult.reasons.some((r) => r.includes("MAX_TRADE_USD")), "got " + capResult.decision + " reasons=" + capResult.reasons.join("; "));
 
@@ -175,6 +194,23 @@ check("mock base: quote and cost fields are measured", baseResult.decision === "
 check("mock base: price impact is a number in bps", Number.isFinite(baseResult.priceImpactBps) && baseResult.priceImpactBps > 0, "impact=" + baseResult.priceImpactBps);
 check("mock base: floor comparison is reported", baseResult.floorBps === 30 && baseResult.clearsFloor === false, "floor=" + baseResult.floorBps + " clears=" + baseResult.clearsFloor);
 check("mock base: source URL and read time are printed", baseResult.sourceUrl === "https://basescan.org/block/100" && baseResult.readAt === "2026-12-17T00:00:00Z", baseResult.sourceUrl + " " + baseResult.readAt);
+check(
+  "mock base: quote age, flash fee and profit fields are returned",
+  baseResult.quoteTimeUtc === "2026-12-17T00:00:00Z" && Number.isFinite(baseResult.quoteAgeSec) && baseResult.quoteAgeSec >= 0 && baseResult.flashFeeBps === 0 && baseResult.flashFeeUsd === 0 && Number.isFinite(baseResult.netProfitUsd) && baseResult.attemptPass === false,
+  "quoteTimeUtc=" + baseResult.quoteTimeUtc + " quoteAgeSec=" + baseResult.quoteAgeSec + " flashFeeUsd=" + baseResult.flashFeeUsd + " netProfitUsd=" + baseResult.netProfitUsd + " attemptPass=" + baseResult.attemptPass
+);
+const flashBaseResult = await runPreflight({
+  amountUsd: 50,
+  routeId: "base:cbBTC>WETH",
+  fetchImpl: baseMock,
+  flashFeeBps: 5,
+  readAt: "2026-12-17T00:00:00Z",
+});
+check(
+  "mock base: flash fee is subtracted in the live preflight path",
+  flashBaseResult.flashFeeBps === 5 && Math.abs(flashBaseResult.flashFeeUsd - 0.025) < 1e-9 && Math.abs((baseResult.netProfitUsd - flashBaseResult.netProfitUsd) - 0.025) < 1e-9,
+  "flashFeeUsd=" + flashBaseResult.flashFeeUsd + " profitDelta=" + (baseResult.netProfitUsd - flashBaseResult.netProfitUsd)
+);
 const baseRow = formatAllResults([{ status: baseResult.decision, routeId: baseResult.routeId, label: baseResult.tableRoute, result: baseResult }]);
 check("mock base: table row holds every required field", /Base cbBTC>WETH \| \$50\.00 \| .* WETH \(\$49\.96\) \| .* bps \| \$0\.0250 \(0\.05%/.test(baseRow) && baseRow.includes("clears MIN_EDGE_BPS 30") && baseRow.includes("https://basescan.org/block/100") && baseRow.includes("2026-12-17T00:00:00Z"), baseRow);
 

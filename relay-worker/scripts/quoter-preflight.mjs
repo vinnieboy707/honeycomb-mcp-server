@@ -437,17 +437,21 @@ export function evaluatePreflight(i) {
   const c = i.caps;
   const amount = Number(i.amountUsd), out = Number(i.quoteOutUsd), gwei = Number(i.gasGwei);
   const gas = Number(i.gasUsd), l1 = Number(i.l1Usd), rev = Number(i.revertUsd);
+  const flashFeeBps = Number(i.flashFeeBps || 0);
+  const flashOk = Number.isFinite(flashFeeBps) && flashFeeBps >= 0;
+  const flash = flashOk ? (amount > 0 ? (amount * flashFeeBps) / 10000 : 0) : NaN;
   const reasons = [];
   if (!(amount > 0)) reasons.push("trade size must be above $0");
   if (!(out > 0)) reasons.push("quote returned no output");
   if (!(gas >= 0)) reasons.push("gas cost is not valid");
   if (!(l1 >= 0)) reasons.push("L1 cost is not valid");
   if (!(rev >= 0)) reasons.push("revert reserve is not valid");
+  if (!flashOk) reasons.push("flash fee is not valid");
   if (amount > c.MAX_TRADE_USD) reasons.push(`size $${amount.toFixed(2)} is above MAX_TRADE_USD $${c.MAX_TRADE_USD.toFixed(2)}`);
   if (!(gwei >= 0)) reasons.push("gas price is not valid");
   else if (gwei > c.MAX_GAS_GWEI) reasons.push(`gas ${gwei} gwei is above MAX_GAS_GWEI ${c.MAX_GAS_GWEI}`);
   const slip = out > 0 ? (out * c.SLIPPAGE_BPS) / 10000 : NaN;
-  const costs = gas + l1 + slip + rev;
+  const costs = gas + l1 + slip + rev + flash;
   const net = out - costs;
   const edge = net - amount;
   const edgeBps = amount > 0 ? (edge / amount) * 10000 : -Infinity;
@@ -458,7 +462,9 @@ export function evaluatePreflight(i) {
     decision: reasons.length ? "REFUSE" : "PASS", route: i.route || ROUTE, amountUsd: amount,
     poolFeesUsd: Number(i.poolFeesUsd || 0), poolFeeLabel: i.poolFeeLabel || "0.05% + 1.00%",
     quoteOutUsd: out, slippageBps: c.SLIPPAGE_BPS, slippageUsd: slip, gasGwei: gwei, gasUsd: gas,
-    l1Usd: l1, revertUsd: rev, costsUsd: costs, netUsd: net, edgeUsd: edge, edgeBps,
+    l1Usd: l1, revertUsd: rev, flashFeeBps: flashOk ? flashFeeBps : NaN, flashFeeUsd: flash,
+    costsUsd: costs, netUsd: net, edgeUsd: edge, edgeBps, netProfitUsd: edge,
+    attemptPass: Number.isFinite(edge) && edge > 0,
     floorBps: c.MIN_EDGE_BPS, clearsFloor: Number.isFinite(edgeBps) && edgeBps >= c.MIN_EDGE_BPS, reasons,
   };
 }
@@ -489,10 +495,13 @@ export function formatRouteDetail(r) {
   lines.push(`price impact ${formatImpact(r.priceImpactBps)}`);
   lines.push(`pool fee ${moneyFine(r.poolFeesUsd)} (${r.poolFeeLabel}, inside router quote)`);
   lines.push(`network fee ${moneyFine(r.networkFeeUsd)} (gas ${r.gasGwei} gwei = ${moneyFine(r.gasUsd)}; L1 ${moneyFine(r.l1Usd)})`);
+  lines.push(`flash fee ${moneyFine(r.flashFeeUsd)} (${r.flashFeeBps} bps)`);
   lines.push(`net gap ${signedMoney(r.edgeUsd)}`);
+  lines.push(`net profit ${signedMoney(r.netProfitUsd)} | attempt ${r.attemptPass ? "PASS" : "FAIL"}`);
   lines.push(`net edge ${Number.isFinite(r.edgeBps) ? r.edgeBps.toFixed(1) : "n/a"} bps`);
   lines.push(`clears MIN_EDGE_BPS ${r.floorBps}: ${r.clearsFloor ? "YES" : "NO"} (net edge ${Number.isFinite(r.edgeBps) ? r.edgeBps.toFixed(1) : "n/a"} bps)`);
   lines.push(`block ${r.blockNumber} at ${r.blockTime}`);
+  lines.push(`quote time ${r.quoteTimeUtc} (age ${Number.isFinite(r.quoteAgeSec) ? r.quoteAgeSec.toFixed(3) : "n/a"} s after block)`);
   lines.push(`source URL ${r.sourceUrl}`);
   lines.push(`read time UTC ${r.readAt}`);
   for (const x of r.reasons) lines.push("  - " + x);
@@ -652,6 +661,8 @@ export async function runPreflight(o = {}) {
   const fees = amount * (1 - feeFraction);
   const poolFeeLabel = route.hops.map((h) => (h.fee / 10000).toFixed(2) + "%").join(" + ");
   const readAt = o.readAt || new Date().toISOString();
+  const blockTimeMs = Number(BigInt(block.timestamp)) * 1000;
+  const quoteAgeSec = Number.isFinite(Date.parse(readAt)) ? Math.max(0, (Date.parse(readAt) - blockTimeMs) / 1000) : null;
   const r = evaluatePreflight({
     route: route.label,
     amountUsd: amount,
@@ -662,6 +673,7 @@ export async function runPreflight(o = {}) {
     gasUsd,
     l1Usd,
     revertUsd: gasUsd + l1Usd,
+    flashFeeBps: o.flashFeeBps === undefined ? 0 : Number(o.flashFeeBps),
     caps,
   });
   const prices = {};
@@ -683,6 +695,8 @@ export async function runPreflight(o = {}) {
     priceImpactBps: impact,
     sourceUrl: chain.explorerBlock + BigInt(block.number).toString(),
     readAt,
+    quoteTimeUtc: readAt,
+    quoteAgeSec,
     prices,
   };
 }
