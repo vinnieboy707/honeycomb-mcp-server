@@ -594,3 +594,49 @@ Both sizes returned 0 wei difference among local same-tick math, QuoterV2 path q
 - **Limits:** n=1 at one fresh block. The quote can move with gas, pool price and liquidity. A route that clears the floor still needs a fresh quote, a passed vote, and all send checks before any money moves. No send exists.
 
 **Clear answer:** The results differ because m16/m25/m29/m40 measured the Ethereum mainnet (chain id 1) weETH/WETH 0.01% liquidation path at pool `0x202A6012894Ae5c288eA824cbc8A9bfb26A49b93`, while m31 measured 26 plain-swap routes on Base (chain id 8453) and did not include weETH/WETH. At fresh Ethereum block 26653308, the weETH/WETH 0.01% path clears 30 bps at $50 (net $0.266262737499993380) and $100 (net $0.707239490225514950). No Base route in m31 clears 30 bps.
+
+## Reconciliation — cbBTC>cbZEC $45 on Base (00:35 UTC)
+
+**Plain answer: m31 was right and the route loses now. m60's "clears 30 bps" came from a cbZEC price mark of $672.65 from another pair while the route's own USDC/cbZEC pool priced cbZEC at $662.43 at the same block. Do not hold a new vote for cbBTC>cbZEC $45 on Base. No new proposal should be opened.**
+
+- Scope: read-only chain calls. No keys, no signatures, no sends, no Supabase write, no code or constant change. **0 FAILED.**
+- Fresh block: Base chain id 8453, block **71818899**, hash `0x7849e899f6d33b9b53c8356725047b53e77cd432bd741405f13076dfccbd9b83`, timestamp **2026-12-18T00:35:55Z**, base fee 5,000,000 wei. Read window: **2026-12-18T00:35:54.904Z to 00:35:58.582Z UTC**. Primary RPC `https://base-rpc.publicnode.com`. Second RPC `https://mainnet.base.org` matched the block hash at `2026-12-18T00:35:55.337Z`. Source: https://basescan.org/block/71818899.
+- Pools and fee tiers, confirmed by Factory `0x33128a8fC17869897dcE68Ed026d694621f6FDfD` `getPool` at block 71818899:
+  - `cbBTC/USDC` fee **500 (0.05%)**, pool `0xfbb6eed8e7aa03b138556eedaf5d271a5e1e43ef`, token0 USDC, token1 cbBTC, tick -61162, liquidity 1060022864924, `sqrtPriceX96` 3722604837814467112484371512.
+  - `USDC/cbZEC` fee **10000 (1.00%)**, pool `0x824ed9d2f9ca65636eba5a89d3bc3c9fe7cc3f9a`, token0 USDC, token1 cbZEC, tick -18909, liquidity 166777784361, `sqrtPriceX96` 30782964486604663298139682416. Only fee tier 10000 exists for USDC/cbZEC; tiers 100, 500 and 3000 return the zero address.
+  - Pool and factory reads: `2026-12-18T00:35:56.111Z` to `00:35:57.973Z`. Sources: https://basescan.org/address/0xfbb6eed8e7aa03b138556eedaf5d271a5e1e43ef ; https://basescan.org/address/0x824ed9d2f9ca65636eba5a89d3bc3c9fe7cc3f9a ; https://basescan.org/address/0x33128a8fC17869897dcE68Ed026d694621f6FDfD.
+- Prices (Dexscreener token endpoints, read `00:35:55.652Z` to `00:35:55.960Z`): cbBTC **$45,376.44** (pair `0x7AeA2E8A3843516afa07293a10Ac8E49906dabD1`), cbZEC **$663.42** (pair `0xE7030bE388b8E247aBe0C9fa876673e83fBcBD3C`), ETH **$1,449.71** (pair `0x6c561B446416E1A00E8E93E221854d6eA4171372`), USDC **$0.9999**. Other cbZEC pairs at the same read: `0x00278697f1264852eF465b6CAC9183639db22AA7` $662.81 and the route pool `0x824ed9d2f9ca65636eba5a89d3bc3c9fe7cc3f9a` $662.42.
+- Input: `0.0009917 cbBTC` = **$44.999815548** at the read price (target $45.00). Quote: Uniswap V3 QuoterV2 Base `0x3d4e44Eb1374240CE5F1B871ab261CD16335B76a`, path `cbBTC --500--> USDC --10000--> cbZEC`, output **0.06709306 cbZEC** (raw 6,709,306) = **$44.5108778652** at $663.42. Path quote read `2026-12-18T00:35:58.077Z`; second RPC path read `00:35:58.226Z` matched to 0 wei.
+- Cross-checks: QuoterV2 single-hop chain gave 44,897,868 USDC (`00:35:58.321Z`) then 0.06709306 cbZEC (`00:35:58.438Z`), matching the path quote to **0 wei**. Local constant-liquidity V3 integer math from the same-block `slot0` and `liquidity` gave the same 44,897,868 USDC and 6,709,306 cbZEC, **0 wei difference**. QuoterV2 single-hop reports 1 initialized tick crossed on each hop; the local same-tick formula still matched the quote to 0 wei.
+- Gas: `eth_gasPrice` **6,002,390 wei = 0.00600239 gwei**, read `00:35:55.432Z`; QuoterV2 gas estimate **181,957**; gas cost = 181,957 × 6,002,390 wei × $1,449.71 = **$0.0015833397406891033**.
+- Base L1 fee: GasPriceOracle `0x420000000000000000000000000000000000000F` `getL1Fee` on the 160-byte `0x01` placeholder = **979,167,375 wei = $0.00000141950873521125**, read `00:35:55.539Z`. Source: https://basescan.org/address/0x420000000000000000000000000000000000000F.
+- Gross spread is the same-block pool-spot value before pool fee and price impact, minus actual input USD. `spot_zero_fee_out_usd` = $44.987916561007384867; `spot_after_fee_out_usd` = $44.515768376699612363; `quoteOutUsd` = $44.5108778652. The components below add to the net.
+
+| Component | USD | bps of actual input ($44.999815548) |
+| --- | --- | --- |
+| Gross spread (before pool fee and price impact) | -$0.011898986992615132738 | -2.6442301702 |
+| Pool fee (0.05% + 1.00%, 1.0495%) | -$0.472148184307772504182 | -104.9222488044 |
+| Price impact | -$0.004890511499612363080 | -1.0867847879 (1.0986020635 bps of spot output) |
+| Gas | -$0.001583339740689103300 | -0.3518547179 |
+| L1 fee | -$0.000001419508735211250 | -0.0003154477 |
+| **Net after swap cost, gas and L1 (m31 method)** | **-$0.49052244204942431455** | **-109.0054339281** |
+| 30 bps slippage reserve (full rule set) | -$0.1335326335956 | — |
+| Revert reserve = gas + L1 (full rule set) | -$0.00158475924942431455 | — |
+| **Full rule-set net profit against $45.00 notional** | **-$0.62582428689444862910** | **-139.0720637543** (fails 30 bps) |
+
+### Why m31 said the route loses
+
+m31 used the same Base chain, the same fee tier pair (0.05% + 1.00%) and the same two pools. It tested $50, $100, $500 and $1,000, not $45. A replay at m31 block **71782248** (`0x3e891fa5531da1a3efc061b1ecf39d809011adafde366ee9b43ba8f7bb7e7fba`, timestamp `2026-12-17T22:33:45Z`) with m31's documented prices (cbBTC $45,558.49, cbZEC $673.90, ETH $1,473.92, USDC $0.9999) reproduces the m31 row:
+
+- $50: quote 0.0731492 cbZEC; gross spread -$0.17573259447137668896 (-35.1465278987 bps); pool fee -$0.52290555198112240165; price impact -$0.00610316364750090939 (1.2379303540 bps); gas -$0.00161716144128; L1 -$0.0000019448482069856; net **-$0.7063604163894869856** (**-141.2721194715 bps**). This matches m31's recorded `-$0.706360416389486985` to all printed digits.
+- $45: quote 0.06583469 cbZEC; gross spread -$0.15815917490196503909 (-35.1465278987 bps); pool fee -$0.47061452032714087691; price impact -$0.00517162637089408399 (1.1655375466 bps); net **-$0.63556590867031338432** (**-141.2370477680 bps**).
+
+So size did not cause the difference: at m31's block the route lost about 141 bps at both $50 and $45. The cause was the negative gross spread before the 1.0495% pool fee, not the fee tier or the pool.
+
+### Why m60 said the route clears
+
+m60 used block **71813382** (`0x000abe27004ff618235b2bdb3eab581df2f68987211aceb3719d2962eabeec51`, timestamp `2026-12-18T00:17:32Z`). Its raw quote `0.06754222 cbZEC` for `0.00099750 cbBTC` is real: a replay at that block matches path, single-hop and local math to 0 wei. m60 valued that output at cbZEC **$672.65** from Dexscreener pair `0x00278697f1264852eF465b6CAC9183639db22AA7` (read `2026-12-18T00:17:32.020Z`), giving `$45.432274283` and the +65.06 bps pass.
+
+But at the same block 71813382, the route's own USDC/cbZEC pool `0x824ed9d2f9ca65636eba5a89d3bc3c9fe7cc3f9a` implied **$662.427395437466284160** per cbZEC. At that price, the same `0.06754222 cbZEC` output is worth **$44.741816876664344007**, below the $45 input. The $672.65 mark was about 1.54% above the price of the pool the route actually uses. At the fresh block 71818899, the top Dexscreener cbZEC pair is $663.42 and the other pairs are $662.81 and $662.42, close to the pool's $662.4273954375. The m60 edge came from that price mark, not from the quote.
+
+**What is right now:** m31's result is right now. At fresh Base block 71818899, cbBTC>cbZEC $45 loses **$0.49052244204942431455** (**-109.0054339281 bps**) after swap cost, gas and L1, and **$0.62582428689444862910** (**-139.0720637543 bps**) under the full 30 bps rule set. It does not clear 30 bps. Do not open a new proposal or hold a new vote for cbBTC>cbZEC $45 on Base. The stale passed proposals 4 and 5 stay stale.
