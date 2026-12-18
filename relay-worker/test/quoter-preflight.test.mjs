@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 import {
   BATCH2_GROSS_EDGE_GUARDS,
   CHAINS,
+  comparisonCandidates,
   DEFAULT_ROUTE_ID,
   evaluatePreflight,
   FAILED_ATTEMPT_GUARDS,
@@ -24,6 +25,8 @@ import {
   roundTripNetUsd,
   runAllRoutes,
   runPreflight,
+  runRouteComparison,
+  selectBestRoute,
 } from "../scripts/quoter-preflight.mjs";
 
 let pass = 0;
@@ -215,9 +218,11 @@ function mockFetch(opts) {
       const [{ to, data }] = body.params;
       const toLower = String(to).toLowerCase();
       if (toLower === CHAINS.base.quoter.toLowerCase() || toLower === CHAINS.arbitrum.quoter.toLowerCase()) {
-        const outRaw = opts.quoteOutByQuoter && opts.quoteOutByQuoter[toLower]
-          ? opts.quoteOutByQuoter[toLower]
-          : opts.quoteOutRaw;
+        const outRaw = typeof opts.quoteOutFor === "function"
+          ? opts.quoteOutFor(data, toLower)
+          : (opts.quoteOutByQuoter && opts.quoteOutByQuoter[toLower]
+            ? opts.quoteOutByQuoter[toLower]
+            : opts.quoteOutRaw);
         return rpcReply("0x" + w(outRaw || 0n) + w(0x80) + w(0xc0) + w(opts.gasEstimate || 96430));
       }
       if (toLower === CHAINS.base.gasOracle.toLowerCase()) {
@@ -229,6 +234,9 @@ function mockFetch(opts) {
       }
       if (sqrtByPool[toLower] !== undefined) {
         return rpcReply("0x" + w(sqrtByPool[toLower]) + w(0) + w(0) + w(0) + w(0) + w(0) + w(0));
+      }
+      if (opts.defaultSqrt !== undefined && data && String(data).startsWith("0x3850c7bd")) {
+        return rpcReply("0x" + w(opts.defaultSqrt) + w(0) + w(0) + w(0) + w(0) + w(0) + w(0));
       }
       if (data && String(data).startsWith("0x3850c7bd")) {
         return rpcReply("0x" + w(0) + w(0) + w(0) + w(0) + w(0) + w(0) + w(0));
@@ -369,6 +377,166 @@ try {
   readError = e;
 }
 check("failed read: runPreflight rejects with the reason", Boolean(readError) && readError.message.includes("mock read failed"), String(readError));
+
+// m101 B39 comparison tests: a02 route choice, a06 fee-tier choice, a08 pool
+// comparison. Each mocked quote is keyed by the exact candidate path so the
+// test proves every candidate was quoted at the same block before selection.
+function comparisonRouteKey(data, toLower) {
+  const hex = String(data || "").replace(/^0x/, "").toLowerCase();
+  if (!hex.startsWith("cdca1753") || hex.length < 200) return null;
+  const byteLen = Number(BigInt("0x" + hex.slice(136, 200)));
+  const path = hex.slice(200, 200 + byteLen * 2);
+  const lastFee = parseInt(path.slice(-46, -40), 16);
+  if (toLower === CHAINS.base.quoter.toLowerCase()) {
+    if (path.includes("cbb7c0000ab88b473b1f5afd9ef808440eed33bf")) {
+      return lastFee === 500 ? "base:cbBTC>WETH" : `base:cbBTC>WETH@${lastFee}`;
+    }
+    if (path.includes("4200000000000000000000000000000000000006") && path.includes("833589fcd6edb6e08f4c7c32d4f71b54bda02913")) {
+      return lastFee === 3000 ? "base:WETH>USDC" : `base:WETH>USDC@${lastFee}`;
+    }
+  }
+  if (toLower === CHAINS.arbitrum.quoter.toLowerCase()) {
+    if (path.includes("af88d065e77c8cc2239327c5edb3a432268e5831")) return "arbitrum:WETH>USDC>WBTC@500+500";
+    if (path.includes("2f2a2543b76a4166549f7aab2e75bef0aefc5b0f")) {
+      return lastFee === 500 ? "arbitrum:WETH>WBTC" : `arbitrum:WETH>WBTC@${lastFee}`;
+    }
+  }
+  return null;
+}
+
+function comparisonMockFetch(outByKey) {
+  return mockFetch({
+    defaultSqrt: 1n << 96n,
+    gasPriceWei: 1000000,
+    l1Wei: 0n,
+    quoteOutFor: (data, toLower) => {
+      const key = comparisonRouteKey(data, toLower);
+      if (key !== null && Object.prototype.hasOwnProperty.call(outByKey, key)) return outByKey[key];
+      throw new Error("mock comparison has no quote for " + String(key));
+    },
+  });
+}
+
+const a02Candidates = comparisonCandidates("arbitrum:WETH>WBTC");
+const a02Ids = ["arbitrum:WETH>WBTC@100", "arbitrum:WETH>WBTC", "arbitrum:WETH>WBTC@3000", "arbitrum:WETH>WBTC@10000", "arbitrum:WETH>USDC>WBTC@500+500"];
+const a02Issues = a02Candidates.map((c) => [c.id, routeConfigIssue(c)]).filter(([, issue]) => issue);
+check(
+  "a02 route comparison: candidates cover direct WBTC fee tiers and WETH>USDC>WBTC before selection",
+  a02Candidates.map((c) => c.id).join(",") === a02Ids.join(",") && a02Candidates.some((c) => c.hops.length === 2 && c.hops[0].to === "USDC" && c.hops[1].to === "WBTC") && a02Issues.length === 0,
+  JSON.stringify({ ids: a02Candidates.map((c) => c.id), issues: a02Issues })
+);
+const a02Compare = await runRouteComparison({
+  routeId: "arbitrum:WETH>WBTC",
+  amountUsd: 50,
+  fetchImpl: comparisonMockFetch({
+    "arbitrum:WETH>WBTC@100": 99900n,
+    "arbitrum:WETH>WBTC": 99900n,
+    "arbitrum:WETH>WBTC@3000": 99800n,
+    "arbitrum:WETH>WBTC@10000": 99700n,
+    "arbitrum:WETH>USDC>WBTC@500+500": 100800n,
+  }),
+  blockNumber: "534353461",
+  readAt: "2026-12-18T00:00:00Z",
+});
+check(
+  "a02 route choice: same-block comparison picks WETH>USDC>WBTC over the direct route when only the multi-hop clears the floor",
+  a02Compare.decision === "PASS" && a02Compare.chosenRouteId === "arbitrum:WETH>USDC>WBTC@500+500" && a02Compare.bestRouteId === a02Compare.chosenRouteId && a02Compare.swapFeeBps === 10 && a02Compare.compared.length === 5 && a02Compare.compared.filter((c) => c.decision === "PASS").map((c) => c.routeId).join(",") === "arbitrum:WETH>USDC>WBTC@500+500" && a02Compare.results.every((r) => r.result.blockNumber === a02Compare.blockNumber),
+  JSON.stringify(a02Compare.compared)
+);
+const a02TierCompare = await runRouteComparison({
+  routeId: "arbitrum:WETH>WBTC",
+  amountUsd: 50,
+  fetchImpl: comparisonMockFetch({
+    "arbitrum:WETH>WBTC@100": 100800n,
+    "arbitrum:WETH>WBTC": 99900n,
+    "arbitrum:WETH>WBTC@3000": 99800n,
+    "arbitrum:WETH>WBTC@10000": 99700n,
+    "arbitrum:WETH>USDC>WBTC@500+500": 99900n,
+  }),
+  readAt: "2026-12-18T00:00:00Z",
+});
+check(
+  "a02 WBTC fee-tier choice: comparison picks the 0.01% tier when it beats the 0.05% direct route and the multi-hop",
+  a02TierCompare.decision === "PASS" && a02TierCompare.chosenRouteId === "arbitrum:WETH>WBTC@100" && a02TierCompare.swapFeeBps === 1,
+  JSON.stringify(a02TierCompare.compared)
+);
+
+const a06Candidates = comparisonCandidates("base:cbBTC>WETH");
+check(
+  "a06 fee-tier comparison: candidates include the 5 bps and 30 bps cbBTC>WETH tiers with sources",
+  a06Candidates.length === 2 && a06Candidates[0].hops[0].fee === 500 && a06Candidates[1].hops[0].fee === 3000 && a06Candidates.every((c) => routeConfigIssue(c) === null && c.hops[0].source && c.hops[0].source.url && c.hops[0].source.readAt),
+  JSON.stringify(a06Candidates.map((c) => [c.id, c.hops[0].fee, routeConfigIssue(c)]))
+);
+const a06Compare = await runRouteComparison({
+  routeId: "base:cbBTC>WETH",
+  amountUsd: 50,
+  fetchImpl: comparisonMockFetch({
+    "base:cbBTC>WETH": 25200000000000000n,
+    "base:cbBTC>WETH@3000": 24980000000000000n,
+  }),
+  readAt: "2026-12-18T00:00:00Z",
+});
+check(
+  "a06 fee-tier choice: comparison picks the 5 bps tier when it clears the 30 bps floor and the 30 bps tier does not",
+  a06Compare.decision === "PASS" && a06Compare.chosenRouteId === "base:cbBTC>WETH" && a06Compare.swapFeeBps === 5 && a06Compare.compared.length === 2 && a06Compare.compared.map((c) => c.swapFeeBps).sort((a, b) => a - b).join(",") === "5,30" && a06Compare.compared.some((c) => c.routeId === "base:cbBTC>WETH@3000" && c.swapFeeBps === 30 && c.decision === "REFUSE"),
+  JSON.stringify(a06Compare.compared)
+);
+const a06Below = await runRouteComparison({
+  routeId: "base:cbBTC>WETH",
+  amountUsd: 50,
+  fetchImpl: comparisonMockFetch({
+    "base:cbBTC>WETH": 24990000000000000n,
+    "base:cbBTC>WETH@3000": 24900000000000000n,
+  }),
+  readAt: "2026-12-18T00:00:00Z",
+});
+check(
+  "a06 fee-tier choice: no tier is chosen when even the cheaper 5 bps tier net is below the 30 bps floor",
+  a06Below.decision === "REFUSE" && a06Below.chosenRouteId === null && a06Below.bestRouteId === "base:cbBTC>WETH" && a06Below.swapFeeBps === 5 && a06Below.clearsFloor === false && a06Below.netProfitUsd < 0,
+  JSON.stringify(a06Below.compared)
+);
+const feeTie = selectBestRoute([
+  { status: "PASS", routeId: "base:cbBTC>WETH@3000", label: "Base cbBTC>WETH 0.30%", result: { decision: "PASS", clearsFloor: true, netProfitUsd: 0.2, edgeBps: 40, grossEdgeBps: 45, swapFeeBps: 30 } },
+  { status: "PASS", routeId: "base:cbBTC>WETH", label: "Base cbBTC>WETH", result: { decision: "PASS", clearsFloor: true, netProfitUsd: 0.2, edgeBps: 40, grossEdgeBps: 50, swapFeeBps: 5 } },
+]);
+check("a06 fee-tier tie: equal net picks the cheaper 5 bps tier", feeTie.chosenRouteId === "base:cbBTC>WETH", JSON.stringify(feeTie));
+
+const a08Candidates = comparisonCandidates("base:WETH>USDC");
+check(
+  "a08 pool comparison: candidates check the 0.01% and 0.05% WETH>USDC pools before the 0.30% pool",
+  a08Candidates.map((c) => c.hops[0].fee).join(",") === "100,500,3000" && a08Candidates.every((c) => routeConfigIssue(c) === null && c.hops[0].source && c.hops[0].source.url && c.hops[0].source.readAt),
+  JSON.stringify(a08Candidates.map((c) => [c.id, c.hops[0].fee, routeConfigIssue(c)]))
+);
+const a08Compare = await runRouteComparison({
+  routeId: "base:WETH>USDC",
+  amountUsd: 50,
+  fetchImpl: comparisonMockFetch({
+    "base:WETH>USDC@100": 49990000n,
+    "base:WETH>USDC@500": 50400000n,
+    "base:WETH>USDC": 49850000n,
+  }),
+  readAt: "2026-12-18T00:00:00Z",
+});
+check(
+  "a08 pool choice: comparison picks the lower-fee 0.05% pool over the 0.30% pool when it clears the floor",
+  a08Compare.decision === "PASS" && a08Compare.chosenRouteId === "base:WETH>USDC@500" && a08Compare.swapFeeBps === 5 && a08Compare.compared.length === 3 && a08Compare.compared.some((c) => c.routeId === "base:WETH>USDC" && c.swapFeeBps === 30 && c.decision === "REFUSE"),
+  JSON.stringify(a08Compare.compared)
+);
+const a08Below = await runRouteComparison({
+  routeId: "base:WETH>USDC",
+  amountUsd: 50,
+  fetchImpl: comparisonMockFetch({
+    "base:WETH>USDC@100": 49950000n,
+    "base:WETH>USDC@500": 49980000n,
+    "base:WETH>USDC": 49850000n,
+  }),
+  readAt: "2026-12-18T00:00:00Z",
+});
+check(
+  "a08 pool choice: refuses when the best pool still leaves net below the 30 bps floor",
+  a08Below.decision === "REFUSE" && a08Below.chosenRouteId === null && a08Below.bestRouteId === "base:WETH>USDC@500" && a08Below.swapFeeBps === 5 && a08Below.edgeBps < 30 && a08Below.netProfitUsd < 0,
+  JSON.stringify(a08Below.compared)
+);
 
 // Red proof: the real CLI with a failed read prints FAILED and exits non-zero.
 const here = dirname(fileURLToPath(import.meta.url));

@@ -314,6 +314,51 @@ export const ROUTES = {
   },
 };
 
+// Comparison sets for the three failed m100 routes that need a route,
+// fee-tier or pool comparison before selection (B39 a02, a06, a08). Every
+// alternative pool address below was read from the Uniswap V3 factory
+// getPool(tokenA, tokenB, fee) on the named chain at 2026-12-18T05:51Z and
+// confirmed with fee() at the same block. No route is invented.
+const COMPARISON_READ = "2026-12-18T05:51:00Z";
+
+function comparisonRoute({ id, chain, pair, label, tableRoute, tokenIn, tokenOut, hops }) {
+  return {
+    id,
+    chain,
+    pair,
+    label,
+    tableRoute: tableRoute || label,
+    tokenIn,
+    tokenOut,
+    hops: hops.map(([from, to, fee, pool]) => ({
+      from,
+      to,
+      fee,
+      pool,
+      source: poolSource(CHAINS[chain].explorerAddress, pool, COMPARISON_READ),
+    })),
+  };
+}
+
+export const ROUTE_COMPARISONS = {
+  "arbitrum:WETH>WBTC": [
+    comparisonRoute({ id: "arbitrum:WETH>WBTC@100", chain: "arbitrum", pair: "WETH>WBTC", label: "Arbitrum WETH>WBTC 0.01%", tokenIn: "WETH", tokenOut: "WBTC", hops: [["WETH", "WBTC", 100, "0x03a3be7ab4aa263d42d63b6cc594f4fb3d3f3951"]] }),
+    ROUTES["arbitrum:WETH>WBTC"],
+    comparisonRoute({ id: "arbitrum:WETH>WBTC@3000", chain: "arbitrum", pair: "WETH>WBTC", label: "Arbitrum WETH>WBTC 0.30%", tokenIn: "WETH", tokenOut: "WBTC", hops: [["WETH", "WBTC", 3000, "0x149e36e72726e0bcea5c59d40df2c43f60f5a22d"]] }),
+    comparisonRoute({ id: "arbitrum:WETH>WBTC@10000", chain: "arbitrum", pair: "WETH>WBTC", label: "Arbitrum WETH>WBTC 1.00%", tokenIn: "WETH", tokenOut: "WBTC", hops: [["WETH", "WBTC", 10000, "0x99dfc0126ed31e0169fc32db6b89adf9fee9a77e"]] }),
+    comparisonRoute({ id: "arbitrum:WETH>USDC>WBTC@500+500", chain: "arbitrum", pair: "WETH>WBTC", label: "Arbitrum WETH>USDC>WBTC 0.05% + 0.05%", tokenIn: "WETH", tokenOut: "WBTC", hops: [["WETH", "USDC", 500, "0xc6962004f452be9203591991d15f6b388e09e8d0"], ["USDC", "WBTC", 500, "0x0e4831319a50228b9e450861297ab92dee15b44f"]] }),
+  ],
+  "base:cbBTC>WETH": [
+    ROUTES["base:cbBTC>WETH"],
+    comparisonRoute({ id: "base:cbBTC>WETH@3000", chain: "base", pair: "cbBTC>WETH", label: "Base cbBTC>WETH 0.30%", tokenIn: "cbBTC", tokenOut: "WETH", hops: [["cbBTC", "WETH", 3000, "0x8c7080564b5a792a33ef2fd473fba6364d5495e5"]] }),
+  ],
+  "base:WETH>USDC": [
+    comparisonRoute({ id: "base:WETH>USDC@100", chain: "base", pair: "WETH>USDC", label: "Base WETH>USDC 0.01%", tokenIn: "WETH", tokenOut: "USDC", hops: [["WETH", "USDC", 100, "0xb4cb800910b228ed3d0834cf79d697127bbb00e5"]] }),
+    comparisonRoute({ id: "base:WETH>USDC@500", chain: "base", pair: "WETH>USDC", label: "Base WETH>USDC 0.05%", tokenIn: "WETH", tokenOut: "USDC", hops: [["WETH", "USDC", 500, "0xd0b53d9277642d899df5c87a3966a349a798f224"]] }),
+    ROUTES["base:WETH>USDC"],
+  ],
+};
+
 export const ROUTE_IDS = [
   "base:cbBTC>cbZEC",
   "base:cbBTC>WETH",
@@ -336,6 +381,58 @@ export function routeFeeBps(route) {
     bps += hop.fee / 100;
   }
   return bps;
+}
+
+// Every route a selection compares before a send: the comparison set for the
+// three routes that have alternatives, otherwise the single reviewed route.
+export function comparisonCandidates(routeId) {
+  const listed = ROUTE_COMPARISONS[routeId];
+  if (listed) return listed;
+  return ROUTES[routeId] ? [ROUTES[routeId]] : [];
+}
+
+// Picks the candidate with the highest net profit from results that share one
+// block and one set of prices. A tie picks the cheaper fee tier. A candidate is
+// chosen only when its net clears the floor and its decision is PASS; when no
+// candidate clears, the best quote is still reported (bestRouteId) but
+// chosenRouteId is null and the decision is REFUSE.
+export function selectBestRoute(results) {
+  const entries = (results || []).filter((entry) => entry && entry.result && Number.isFinite(entry.result.netProfitUsd));
+  const sorted = [...entries].sort((a, b) => {
+    const d = b.result.netProfitUsd - a.result.netProfitUsd;
+    if (d !== 0) return d;
+    const fa = Number.isFinite(a.result.swapFeeBps) ? a.result.swapFeeBps : Infinity;
+    const fb = Number.isFinite(b.result.swapFeeBps) ? b.result.swapFeeBps : Infinity;
+    if (fa !== fb) return fa - fb;
+    return String(a.routeId).localeCompare(String(b.routeId));
+  });
+  const best = sorted[0] || null;
+  const viable = Boolean(best && best.result.decision === "PASS" && best.result.clearsFloor && best.result.netProfitUsd > 0);
+  const compared = (results || []).map((entry) => {
+    if (!entry) return null;
+    const r = entry.result;
+    if (!r) return { routeId: entry.routeId, label: entry.label, status: entry.status, reason: entry.reason };
+    return {
+      routeId: entry.routeId, label: entry.label, status: entry.status,
+      decision: r.decision, swapFeeBps: r.swapFeeBps, quoteOutUsd: r.quoteOutUsd,
+      costsUsd: r.costsUsd, netProfitUsd: r.netProfitUsd, edgeBps: r.edgeBps,
+      grossEdgeBps: r.grossEdgeBps, clearsFloor: r.clearsFloor,
+    };
+  }).filter(Boolean);
+  return {
+    decision: viable ? "PASS" : "REFUSE",
+    chosenRouteId: viable ? best.routeId : null,
+    bestRouteId: best ? best.routeId : null,
+    swapFeeBps: best ? best.result.swapFeeBps : null,
+    quoteOutUsd: best ? best.result.quoteOutUsd : null,
+    costsUsd: best ? best.result.costsUsd : null,
+    netProfitUsd: best ? best.result.netProfitUsd : null,
+    edgeBps: best ? best.result.edgeBps : null,
+    grossEdgeBps: best ? best.result.grossEdgeBps : null,
+    clearsFloor: best ? best.result.clearsFloor : false,
+    reasons: best ? best.result.reasons : ["no candidate quote"],
+    compared,
+  };
 }
 
 // One concrete guard per failed attempt from m100. A guard is reported with
@@ -865,14 +962,114 @@ export async function runAllRoutes(o = {}) {
   return results;
 }
 
+// Quotes every candidate for one route at the same block with one price read,
+// then selects by net profit. This is the route-choice, fee-tier and pool
+// comparison path; nothing is sent.
+export async function runRouteComparison(o = {}) {
+  const routeId = o.routeId;
+  if (!routeId) throw new Error("routeId is required for a route comparison");
+  const candidates = o.candidates || comparisonCandidates(routeId);
+  if (!candidates.length) throw new Error("unknown route " + routeId + "; use one of " + ROUTE_IDS.join(", "));
+  const amount = o.amountUsd === undefined ? 50 : Number(o.amountUsd);
+  if (!(amount > 0)) throw new Error("amount USD must be above $0");
+  const chainName = candidates[0].chain;
+  const firstChain = CHAINS[chainName];
+  if (!firstChain) throw new Error("unknown chain " + chainName);
+  const f = o.fetchImpl || fetch;
+  const caps = o.caps || loadCaps();
+  const urls = o.rpcUrls || firstChain.rpc;
+  const blockParam = o.blockNumber === undefined || o.blockNumber === null
+    ? "latest"
+    : "0x" + BigInt(o.blockNumber).toString(16);
+  const block = await rpc(urls, "eth_getBlockByNumber", [blockParam, false], f);
+  const blockNumber = BigInt(block.number).toString();
+  const tokenMap = new Map();
+  for (const c of candidates) {
+    if (c.chain !== chainName) throw new Error("comparison candidates must share one chain");
+    for (const sym of [c.tokenIn, c.tokenOut, firstChain.gasToken]) {
+      const token = firstChain.tokens[sym];
+      if (token && !tokenMap.has(sym)) tokenMap.set(sym, token);
+    }
+  }
+  const prices = {};
+  for (const [sym, token] of tokenMap) {
+    const pinned = o.prices && (o.prices[sym] || (sym === firstChain.gasToken ? o.prices.ETH : null));
+    prices[sym] = pinned || await price(firstChain, token, f);
+  }
+  const readAt = o.readAt || new Date().toISOString();
+  const results = [];
+  for (const candidate of candidates) {
+    const label = candidate.tableRoute || candidate.label || candidate.id;
+    try {
+      const issue = routeConfigIssue(candidate);
+      if (issue) {
+        const err = new Error(issue);
+        err.code = "SKIPPED";
+        throw err;
+      }
+      const r = await runPreflight({
+        amountUsd: amount,
+        routeId: candidate.id,
+        routeDef: candidate,
+        includeImpact: true,
+        caps,
+        flashFeeBps: o.flashFeeBps,
+        rpcUrls: o.rpcUrls,
+        fetchImpl: f,
+        blockNumber,
+        prices,
+        readAt,
+      });
+      results.push({ status: r.decision, routeId: candidate.id, label, result: r });
+    } catch (err) {
+      results.push({
+        status: err && err.code === "SKIPPED" ? "SKIPPED" : "FAILED",
+        routeId: candidate.id,
+        label,
+        reason: err && err.message ? err.message : String(err),
+      });
+    }
+  }
+  const selection = selectBestRoute(results);
+  return {
+    routeId,
+    chain: chainName,
+    amountUsd: amount,
+    blockNumber,
+    blockTime: new Date(Number(BigInt(block.timestamp)) * 1000).toISOString(),
+    readAt,
+    sourceUrl: firstChain.explorerBlock + blockNumber,
+    prices,
+    ...selection,
+    results,
+  };
+}
+
+export function formatComparison(r) {
+  const lines = [`${r.decision} comparison ${r.routeId} $${r.amountUsd.toFixed(2)}`];
+  if (r.blockNumber) lines.push(`block ${r.blockNumber} at ${r.blockTime}`);
+  lines.push(`source URL ${r.sourceUrl}`);
+  lines.push(`read time UTC ${r.readAt}`);
+  lines.push(`best route ${r.bestRouteId || "none"} | chosen ${r.chosenRouteId || "none"} | swap fee ${Number.isFinite(r.swapFeeBps) ? r.swapFeeBps + " bps" : "n/a"} | net ${Number.isFinite(r.netProfitUsd) ? signedMoney(r.netProfitUsd) : "n/a"} | edge ${Number.isFinite(r.edgeBps) ? r.edgeBps.toFixed(1) + " bps" : "n/a"}`);
+  for (const c of r.compared || []) {
+    const fee = Number.isFinite(c.swapFeeBps) ? " fee " + c.swapFeeBps + " bps" : "";
+    const net = Number.isFinite(c.netProfitUsd) ? " net " + signedMoney(c.netProfitUsd) : "";
+    const edge = Number.isFinite(c.edgeBps) ? " edge " + c.edgeBps.toFixed(1) + " bps" : "";
+    lines.push(`  ${c.routeId}: ${c.decision || c.status}${fee}${net}${edge}${c.reason ? " " + c.reason : ""}`);
+  }
+  for (const x of r.reasons || []) lines.push("  - " + x);
+  return lines.join("\n");
+}
+
 const USAGE =
-  "usage: node scripts/quoter-preflight.mjs [usd] [--all] [--route <route-id>]\n" +
+  "usage: node scripts/quoter-preflight.mjs [usd] [--all] [--route <route-id>] [--compare <route-id>]\n" +
   "routes: " + ROUTE_IDS.join(", ");
 
 function parseArgs(argv) {
   let amount = 45;
   let all = false;
   let routeId = null;
+  let compare = null;
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === "--all") all = true;
@@ -880,15 +1077,21 @@ function parseArgs(argv) {
       routeId = argv[i + 1];
       i += 1;
       if (!routeId) throw new Error(USAGE);
+    } else if (a === "--compare") {
+      compare = argv[i + 1];
+      i += 1;
+      if (!compare) throw new Error(USAGE);
     } else if (a.startsWith("--")) throw new Error("unknown option " + a + "\n" + USAGE);
     else {
       amount = Number(a);
       if (!(amount > 0)) throw new Error(USAGE);
     }
   }
-  if (all && routeId) throw new Error("use either --all or --route, not both\n" + USAGE);
+  if ([all, routeId !== null, compare !== null].filter(Boolean).length > 1) {
+    throw new Error("use only one of --all, --route or --compare\n" + USAGE);
+  }
   if (!(amount > 0) || !Number.isFinite(amount)) throw new Error(USAGE);
-  return { amount, all, routeId };
+  return { amount, all, routeId, compare };
 }
 
 async function main() {
@@ -897,6 +1100,17 @@ async function main() {
     const results = await runAllRoutes({ amountUsd: args.amount, includeImpact: true });
     console.log(formatAllResults(results));
     process.exitCode = results.every((r) => r.status === "PASS") ? 0 : 1;
+    return;
+  }
+  if (args.compare) {
+    try {
+      const r = await runRouteComparison({ amountUsd: args.amount, routeId: args.compare });
+      console.log(formatComparison(r));
+      process.exitCode = r.decision === "PASS" ? 0 : 1;
+    } catch (e) {
+      console.log(`FAILED comparison ${args.compare}: ${e && e.message ? e.message : e}`);
+      process.exitCode = 1;
+    }
     return;
   }
   if (args.routeId) {
