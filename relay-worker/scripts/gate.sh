@@ -21,7 +21,8 @@ done
 sh -n scripts/termux-setup.sh
 sh -n scripts/gate.sh
 sh -n scripts/prove-live.sh
-printf '  ok scripts/termux-setup.sh scripts/gate.sh scripts/prove-live.sh\n'
+sh -n scripts/write-test.sh
+printf '  ok scripts/termux-setup.sh scripts/gate.sh scripts/prove-live.sh scripts/write-test.sh\n'
 
 for cmd in "node test/fake-kv.test.mjs" "node test/keeper.test.mjs" "node test/relay-agent.test.mjs" "node test/regression.test.mjs" "node test/components.test.mjs" "node test/trading.test.mjs" "node test/docs.test.mjs" "node test/rollback-doc.test.mjs" "node test/executive-override-doc.test.mjs" "node test/quoter-preflight.test.mjs" "node test/intent-gate.test.mjs" "node skills/check.mjs" "node test/intent-preflight.test.mjs" "node test/main-vp-release.test.mjs"
 do

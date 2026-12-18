@@ -70,6 +70,7 @@ nothing.
 - The AI review writes one `ai_findings` row with `status = "open"` when it proposes a
   change, plus one `agent_events` row that says what it looked at.
 
-All of that is written by the Worker through this function, with the token. The
-Worker needs two secrets of its own: `SUPABASE_URL` and `RELAY_TOKEN` (the token it
-already has).
+Every call is signed by an approved device, with no shared token. To test the write
+path from a machine with an approved device key (`~/.chronos/device.key`, or
+`CHRONOS_DEVICE_KEY`), run `sh scripts/write-test.sh`. It signs the request with
+that device's Ed25519 key and writes one `agent_events` row.
