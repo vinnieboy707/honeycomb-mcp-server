@@ -324,6 +324,64 @@ export const ROUTE_IDS = [
   "arbitrum:WETH>WBTC",
   "arbitrum:ARB>WETH",
 ];
+
+// Sum of the declared pool fee tiers in basis points. For a two-hop route this
+// is 5 + 100 = 105 bps for 0.05% + 1.00%; the USD cost in the quote compounds
+// the two legs slightly (104.95 effective bps at the attempted size).
+export function routeFeeBps(route) {
+  if (!route || !Array.isArray(route.hops) || route.hops.length === 0) return NaN;
+  let bps = 0;
+  for (const hop of route.hops) {
+    if (!Number.isFinite(hop.fee) || hop.fee <= 0) return NaN;
+    bps += hop.fee / 100;
+  }
+  return bps;
+}
+
+// One concrete guard per failed attempt from m100. A guard is reported with
+// the attempt id and blocks when the fresh quote cannot pay its costs plus the
+// floor, or when its specific fee or round-trip condition fails.
+export const FAILED_ATTEMPT_GUARDS = {
+  "arbitrum:WETH>USDC": {
+    attemptId: "m100-a01", code: "G-A01",
+    requirement: "record gross edge before costs; compare WETH>USDC fee tiers and multi-hop paths; refuse when gross edge cannot clear costs plus the 30 bps floor",
+  },
+  "arbitrum:WETH>WBTC": {
+    attemptId: "m100-a02", code: "G-A02",
+    requirement: "record gross edge before costs; compare direct WETH>WBTC with WETH>USDC>WBTC and WBTC fee tiers; drop routes below costs plus the 30 bps floor",
+  },
+  "arbitrum:ARB>WETH": {
+    attemptId: "m100-a03", code: "G-A03",
+    requirement: "record gross edge and pool fee; sweep ARB>WETH sizes; select only when gross edge clears costs plus the 30 bps floor",
+  },
+  "base:cbBTC>cbZEC": {
+    attemptId: "m100-a05", code: "G-A05", combinedFeeFloorBps: 100,
+    requirement: "store combined fee bps (5 + 100 = 105); flag combined fees at or above 100 bps unless gross edge exceeds the fee plus the 30 bps floor",
+  },
+  "base:cbBTC>WETH": {
+    attemptId: "m100-a06", code: "G-A06",
+    requirement: "store swap fee bps; compare 5 vs 30 bps cbBTC>WETH fee tiers; pick the cheaper tier only when net clears the 30 bps floor",
+  },
+  "base:WETH>cbBTC": {
+    attemptId: "m100-a07", code: "G-A07", roundTrip: true,
+    requirement: "quote WETH>cbBTC and the reverse on the same block; skip a round trip whose combined net is not above $0",
+  },
+  "base:WETH>USDC": {
+    attemptId: "m100-a08", code: "G-A08", poolFeeFloorBps: 30,
+    requirement: "store swap fee bps; check lower-fee WETH>USDC pools before the 30 bps pool; refuse when the best pool net is below the 30 bps floor",
+  },
+  "base:cbBTC>USDC": {
+    attemptId: "m100-a09", code: "G-A09",
+    requirement: "store swap fee bps; add a size sweep and a same-block re-quote; refuse when gross edge does not clear costs plus the 30 bps floor",
+  },
+};
+
+export function roundTripNetUsd(forwardNetUsd, reverseNetUsd) {
+  const a = Number(forwardNetUsd), b = Number(reverseNetUsd);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+  return a + b;
+}
+
 export function loadCaps() {
   const c = JSON.parse(readFileSync(join(root, "contract.json"), "utf8"));
   const caps = {};
@@ -455,15 +513,58 @@ export function evaluatePreflight(i) {
   const net = out - costs;
   const edge = net - amount;
   const edgeBps = amount > 0 ? (edge / amount) * 10000 : -Infinity;
+  const poolFees = Number(i.poolFeesUsd || 0);
+  const declaredFee = i.swapFeeBps === undefined || i.swapFeeBps === null ? NaN : Number(i.swapFeeBps);
+  const swapFeeBps = Number.isFinite(declaredFee) && declaredFee >= 0
+    ? declaredFee
+    : (amount > 0 ? (poolFees / amount) * 10000 : NaN);
+  const swapFeeEffectiveBps = amount > 0 ? (poolFees / amount) * 10000 : NaN;
+  const grossEdge = out - amount;
+  const grossEdgeBps = amount > 0 ? (grossEdge / amount) * 10000 : -Infinity;
+  const floorUsd = amount > 0 ? (amount * c.MIN_EDGE_BPS) / 10000 : NaN;
+  const requiredOutUsd = amount + costs + floorUsd;
+  const clearsCostsPlusFloor = Number.isFinite(out) && out > 0 && Number.isFinite(costs) && Number.isFinite(requiredOutUsd) && out >= requiredOutUsd;
   if (edgeBps < c.MIN_EDGE_BPS) {
     reasons.push(`net edge ${Number.isFinite(edgeBps) ? edgeBps.toFixed(1) : "invalid"} bps is below MIN_EDGE_BPS ${c.MIN_EDGE_BPS}`);
   }
+  if (!clearsCostsPlusFloor) {
+    reasons.push(`gross edge ${Number.isFinite(grossEdgeBps) ? grossEdgeBps.toFixed(1) : "invalid"} bps does not clear costs $${Number.isFinite(costs) ? costs.toFixed(6) : "invalid"} plus ${c.MIN_EDGE_BPS} bps floor`);
+  }
+  const guard = i.routeId ? FAILED_ATTEMPT_GUARDS[i.routeId] : null;
+  let attemptGuard = null;
+  if (guard) {
+    const failures = [];
+    if (!clearsCostsPlusFloor) {
+      failures.push(`gross edge ${Number.isFinite(grossEdgeBps) ? grossEdgeBps.toFixed(1) : "invalid"} bps does not clear costs plus ${c.MIN_EDGE_BPS} bps floor`);
+    }
+    if (guard.combinedFeeFloorBps !== undefined && Number.isFinite(swapFeeBps) && swapFeeBps >= guard.combinedFeeFloorBps) {
+      failures.push(`combined pool fee ${swapFeeBps} bps is at or above ${guard.combinedFeeFloorBps} bps`);
+    }
+    if (guard.poolFeeFloorBps !== undefined && Number.isFinite(swapFeeBps) && swapFeeBps >= guard.poolFeeFloorBps) {
+      failures.push(`pool fee ${swapFeeBps} bps is at or above the ${c.MIN_EDGE_BPS} bps floor`);
+    }
+    if (guard.roundTrip && i.roundTripNetUsd !== undefined) {
+      const rt = Number(i.roundTripNetUsd);
+      if (!Number.isFinite(rt) || rt <= 0) {
+        failures.push(`round-trip net ${Number.isFinite(rt) ? "$" + rt.toFixed(6) : "invalid"} is not above $0`);
+      }
+    }
+    attemptGuard = {
+      attemptId: guard.attemptId, code: guard.code, routeId: i.routeId,
+      blocked: failures.length > 0, failures, requirement: guard.requirement,
+    };
+    if (failures.length > 0) {
+      reasons.push(`failed-attempt guard ${guard.code} (${guard.attemptId}): ${failures.join("; ")}; ${guard.requirement}`);
+    }
+  }
   return {
-    decision: reasons.length ? "REFUSE" : "PASS", route: i.route || ROUTE, amountUsd: amount,
-    poolFeesUsd: Number(i.poolFeesUsd || 0), poolFeeLabel: i.poolFeeLabel || "0.05% + 1.00%",
+    decision: reasons.length ? "REFUSE" : "PASS", route: i.route || ROUTE, routeId: i.routeId || null, amountUsd: amount,
+    poolFeesUsd: poolFees, swapFeeUsd: poolFees, swapFeeBps, swapFeeEffectiveBps,
+    poolFeeLabel: i.poolFeeLabel || "0.05% + 1.00%",
     quoteOutUsd: out, slippageBps: c.SLIPPAGE_BPS, slippageUsd: slip, gasGwei: gwei, gasUsd: gas,
     l1Usd: l1, revertUsd: rev, flashFeeBps: flashOk ? flashFeeBps : NaN, flashFeeUsd: flash,
     costsUsd: costs, netUsd: net, edgeUsd: edge, edgeBps, netProfitUsd: edge,
+    grossEdgeUsd: grossEdge, grossEdgeBps, floorUsd, requiredOutUsd, clearsCostsPlusFloor, attemptGuard,
     attemptPass: Number.isFinite(edge) && edge > 0,
     floorBps: c.MIN_EDGE_BPS, clearsFloor: Number.isFinite(edgeBps) && edgeBps >= c.MIN_EDGE_BPS, reasons,
   };
@@ -493,11 +594,14 @@ export function formatRouteDetail(r) {
   lines.push(`notional $${r.amountUsd.toFixed(2)}`);
   lines.push(`quoted out ${r.quoteOut} (${money(r.quoteOutUsd)})`);
   lines.push(`price impact ${formatImpact(r.priceImpactBps)}`);
-  lines.push(`pool fee ${moneyFine(r.poolFeesUsd)} (${r.poolFeeLabel}, inside router quote)`);
+  lines.push(`pool fee ${moneyFine(r.poolFeesUsd)} (${r.poolFeeLabel}, ${Number.isFinite(r.swapFeeBps) ? r.swapFeeBps + " bps" : "n/a bps"}, inside router quote)`);
+  lines.push(`swap fee effective ${Number.isFinite(r.swapFeeEffectiveBps) ? r.swapFeeEffectiveBps.toFixed(2) + " bps" : "n/a"}`);
+  lines.push(`gross edge ${signedMoney(r.grossEdgeUsd)} (${Number.isFinite(r.grossEdgeBps) ? r.grossEdgeBps.toFixed(1) : "n/a"} bps) | clears costs plus floor: ${r.clearsCostsPlusFloor ? "YES" : "NO"} (needs ${moneyFine(r.requiredOutUsd)})`);
   lines.push(`network fee ${moneyFine(r.networkFeeUsd)} (gas ${r.gasGwei} gwei = ${moneyFine(r.gasUsd)}; L1 ${moneyFine(r.l1Usd)})`);
   lines.push(`flash fee ${moneyFine(r.flashFeeUsd)} (${r.flashFeeBps} bps)`);
   lines.push(`net gap ${signedMoney(r.edgeUsd)}`);
   lines.push(`net profit ${signedMoney(r.netProfitUsd)} | attempt ${r.attemptPass ? "PASS" : "FAIL"}`);
+  if (r.attemptGuard) lines.push(`failed-attempt guard ${r.attemptGuard.code} (${r.attemptGuard.attemptId}): ${r.attemptGuard.blocked ? "BLOCKED" : "CLEAR"}`);
   lines.push(`net edge ${Number.isFinite(r.edgeBps) ? r.edgeBps.toFixed(1) : "n/a"} bps`);
   lines.push(`clears MIN_EDGE_BPS ${r.floorBps}: ${r.clearsFloor ? "YES" : "NO"} (net edge ${Number.isFinite(r.edgeBps) ? r.edgeBps.toFixed(1) : "n/a"} bps)`);
   lines.push(`block ${r.blockNumber} at ${r.blockTime}`);
@@ -665,9 +769,11 @@ export async function runPreflight(o = {}) {
   const quoteAgeSec = Number.isFinite(Date.parse(readAt)) ? Math.max(0, (Date.parse(readAt) - blockTimeMs) / 1000) : null;
   const r = evaluatePreflight({
     route: route.label,
+    routeId: route.id,
     amountUsd: amount,
     quoteOutUsd: outHuman * pOut.priceUsd,
     poolFeesUsd: fees,
+    swapFeeBps: routeFeeBps(route),
     poolFeeLabel,
     gasGwei,
     gasUsd,

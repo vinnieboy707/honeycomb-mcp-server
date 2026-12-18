@@ -10,13 +10,17 @@ import {
   CHAINS,
   DEFAULT_ROUTE_ID,
   evaluatePreflight,
+  FAILED_ATTEMPT_GUARDS,
   formatAllResults,
   formatPreflight,
+  formatRouteDetail,
   loadCaps,
   priceImpactBps,
   ROUTE_IDS,
   ROUTES,
   routeConfigIssue,
+  routeFeeBps,
+  roundTripNetUsd,
   runAllRoutes,
   runPreflight,
 } from "../scripts/quoter-preflight.mjs";
@@ -77,6 +81,50 @@ check(
   winResult.netProfitUsd > 0 && winResult.attemptPass === true,
   "netProfitUsd=" + winResult.netProfitUsd + " attemptPass=" + winResult.attemptPass
 );
+
+// m101 gap fixes: every failed m100 route has a non-null swap fee bps, a gross
+// edge guard, its own failed-attempt guard code, and a recorded-value check.
+const expectedFeeBps = {
+  "base:cbBTC>cbZEC": 105,
+  "base:cbBTC>WETH": 5,
+  "base:WETH>cbBTC": 5,
+  "base:WETH>USDC": 30,
+  "base:cbBTC>USDC": 5,
+  "arbitrum:WETH>USDC": 5,
+  "arbitrum:WETH>WBTC": 5,
+  "arbitrum:ARB>WETH": 5,
+};
+const feeBpsIssues = ROUTE_IDS.filter((id) => routeFeeBps(ROUTES[id]) !== expectedFeeBps[id]);
+check("fee bps: every route has a non-null declared swap fee bps", feeBpsIssues.length === 0, JSON.stringify(feeBpsIssues.map((id) => [id, routeFeeBps(ROUTES[id])])));
+check("fee bps: two-hop cbBTC>cbZEC is 5 + 100 = 105 bps", ROUTES["base:cbBTC>cbZEC"].hops.map((h) => h.fee / 100).join("+") === "5+100" && routeFeeBps(ROUTES["base:cbBTC>cbZEC"]) === 105, "bps=" + routeFeeBps(ROUTES["base:cbBTC>cbZEC"]));
+check("round trip: sum of two legs is negative when one leg loses", roundTripNetUsd(-0.102767, -0.05) === -0.152767 && roundTripNetUsd(-0.05, 0.08) === 0.03, "got " + roundTripNetUsd(-0.102767, -0.05));
+const failedAttemptCases = [
+  { attemptId: "m100-a01", routeId: "arbitrum:WETH>USDC", quoteOutUsd: 49.949922064800006, poolFeesUsd: 0.025, swapFeeBps: 5, gasGwei: 0.020094, gasUsd: 0.00394575077113308, l1Usd: 0.00001140406958964, revertUsd: 0.00395715484072272 },
+  { attemptId: "m100-a02", routeId: "arbitrum:WETH>WBTC", quoteOutUsd: 49.977913467300006, poolFeesUsd: 0.025, swapFeeBps: 5, gasGwei: 0.020094, gasUsd: 0.0039559800496343405, l1Usd: 0.00001143272303082, revertUsd: 0.00396741277266516 },
+  { attemptId: "m100-a03", routeId: "arbitrum:ARB>WETH", quoteOutUsd: 50.007278064844115, poolFeesUsd: 0.025, swapFeeBps: 5, gasGwei: 0.02, gasUsd: 0.0038413065054, l1Usd: 0.0000113507212, revertUsd: 0.0038526572266000003 },
+  { attemptId: "m100-a05", routeId: "base:cbBTC>cbZEC", quoteOutUsd: 49.5082589502, poolFeesUsd: 0.52475, swapFeeBps: 105, gasGwei: 0.006, gasUsd: 0.001560553169952, l1Usd: 0.000000620346553265901, revertUsd: 0.001561173516505266 },
+  { attemptId: "m100-a06", routeId: "base:cbBTC>WETH", quoteOutUsd: 49.90041879215809, poolFeesUsd: 0.025, swapFeeBps: 5, gasGwei: 0.006, gasUsd: 0.000736360003062, l1Usd: 0.000000620346553265901, revertUsd: 0.0007369803496152659 },
+  { attemptId: "m100-a07", routeId: "base:WETH>cbBTC", quoteOutUsd: 50.0489757473, poolFeesUsd: 0.025, swapFeeBps: 5, gasGwei: 0.006, gasUsd: 0.0007971708597360001, l1Usd: 0.000000620346553265901, revertUsd: 0.000797791206289266 },
+  { attemptId: "m100-a08", routeId: "base:WETH>USDC", quoteOutUsd: 49.8450279987, poolFeesUsd: 0.15, swapFeeBps: 30, gasGwei: 0.006, gasUsd: 0.0006231939595560001, l1Usd: 0.000000620346553265901, revertUsd: 0.000623814306109266 },
+  { attemptId: "m100-a09", routeId: "base:cbBTC>USDC", quoteOutUsd: 50.0012273772, poolFeesUsd: 0.025, swapFeeBps: 5, gasGwei: 0.006, gasUsd: 0.0006836123229779999, l1Usd: 0.000000620346553265901, revertUsd: 0.0006842326695312658 },
+];
+for (const c of failedAttemptCases) {
+  const guard = FAILED_ATTEMPT_GUARDS[c.routeId];
+  const result = evaluatePreflight({ ...c, amountUsd: 50, flashFeeBps: 0, caps });
+  const detail = formatRouteDetail({ ...result, route: ROUTES[c.routeId].label, tableRoute: ROUTES[c.routeId].tableRoute, quoteOut: "mock", priceImpactBps: 0, networkFeeUsd: c.gasUsd + c.l1Usd, blockNumber: "1", blockTime: "2026-12-18T03:00:00Z", quoteTimeUtc: "2026-12-18T03:00:00Z", quoteAgeSec: 1, sourceUrl: "https://example.invalid/1", readAt: "2026-12-18T03:00:00Z" });
+  check(
+    "failed-attempt guard: " + c.attemptId + " has " + (guard ? guard.code : "missing") + " and blocks its loss",
+    Boolean(guard) && guard.attemptId === c.attemptId && result.swapFeeBps === c.swapFeeBps && Number.isFinite(result.grossEdgeBps) && result.clearsCostsPlusFloor === false && result.attemptPass === false && result.decision === "REFUSE" && result.attemptGuard && result.attemptGuard.code === guard.code && result.attemptGuard.blocked === true && result.reasons.some((x) => x.includes(guard.code)),
+    "guard=" + JSON.stringify(result.attemptGuard) + " swapFeeBps=" + result.swapFeeBps + " gross=" + result.grossEdgeBps + " reasons=" + result.reasons.join("; ")
+  );
+  check("failed-attempt detail: " + c.attemptId + " prints gross edge, swap fee bps and guard code", detail.includes("gross edge") && detail.includes("bps") && detail.includes(guard.code), detail);
+}
+const rtGuard = evaluatePreflight({ ...failedAttemptCases[5], amountUsd: 50, flashFeeBps: 0, roundTripNetUsd: -0.05, caps });
+check("failed-attempt guard: a07 rejects a negative WETH>cbBTC round trip", rtGuard.attemptGuard && rtGuard.attemptGuard.code === "G-A07" && rtGuard.attemptGuard.failures.some((x) => x.includes("round-trip net")), JSON.stringify(rtGuard.attemptGuard));
+const feeGuard = evaluatePreflight({ ...failedAttemptCases[3], amountUsd: 50, flashFeeBps: 0, caps });
+check("failed-attempt guard: a05 reports combined fee 105 bps at or above 100 bps", feeGuard.attemptGuard && feeGuard.attemptGuard.failures.some((x) => x.includes("combined pool fee 105")) && feeGuard.swapFeeBps === 105, JSON.stringify(feeGuard.attemptGuard));
+const poolGuard = evaluatePreflight({ ...failedAttemptCases[6], amountUsd: 50, flashFeeBps: 0, caps });
+check("failed-attempt guard: a08 reports pool fee 30 bps at or above the floor", poolGuard.attemptGuard && poolGuard.attemptGuard.failures.some((x) => x.includes("pool fee 30")) && poolGuard.swapFeeBps === 30, JSON.stringify(poolGuard.attemptGuard));
 
 const capResult = evaluatePreflight({ ...base, amountUsd: 51, quoteOutUsd: 52.7 });
 check("refuse: size above $50 cap", capResult.decision === "REFUSE" && capResult.reasons.some((r) => r.includes("MAX_TRADE_USD")), "got " + capResult.decision + " reasons=" + capResult.reasons.join("; "));
