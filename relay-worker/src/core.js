@@ -30,6 +30,7 @@ const BEAT_KEY = "beat:last";
 const BEAT_STALE_MS = 10 * 60 * 1000;
 const ALERT_KEY_PREFIX = "alert:";
 const ALERT_DEDUP_MS = 60 * 60 * 1000;
+const OUTBOUND_TIMEOUT_MS = 10_000;
 const DAY_KEY_PREFIX = "day:";
 
 // The hourly candle run. The pool list is not fixed: the Worker makes the same pick
@@ -269,6 +270,7 @@ async function notify(env, text, level) {
         tags: level === "alert" ? "rotating_light" : "information_source",
       },
       body: String(text).slice(0, 4000),
+      signal: AbortSignal.timeout(OUTBOUND_TIMEOUT_MS),
     });
     if (!res.ok) {
       console.log("phone push failed: HTTP " + res.status);
@@ -383,6 +385,7 @@ async function sendReport(env, report, idempotencyKey) {
       method: "POST",
       headers: headers,
       body: JSON.stringify({ from: reportFrom(env), to: [to], subject: report.subject, text: report.text }),
+      signal: AbortSignal.timeout(OUTBOUND_TIMEOUT_MS),
     });
     if (res.ok) return { sent: "sent", detail: "" };
     // 409: this idempotency key was already used today. The mail of that run stands.
@@ -443,6 +446,7 @@ async function rpc(method, params) {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: method, params: params || [] }),
+        signal: AbortSignal.timeout(OUTBOUND_TIMEOUT_MS),
       });
       if (!res.ok) {
         const why = method + " -> HTTP " + res.status + " at " + hostOf(RPC_URLS[i]);
@@ -776,6 +780,7 @@ async function httpJson(meter, url) {
   meter.calls = meter.calls + 1;
   const res = await fetch(url, {
     headers: { accept: "application/json", "user-agent": "honeycomb-relay/1.0 (read only)" },
+    signal: AbortSignal.timeout(OUTBOUND_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error("HTTP " + res.status + " from " + hostOf(url));
   try {

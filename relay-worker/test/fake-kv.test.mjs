@@ -495,7 +495,7 @@ globalThis.fetch = async function (url, init) {
     return new Response(JSON.stringify({ id: 'mail-' + resendCalls.length }), { status: 200, headers: { 'content-type': 'application/json' } });
   }
   if (host === 'ntfy.sh') {
-    ntfyCalls.push({ url: String(url), title: (init.headers && init.headers.title) || '', priority: (init.headers && init.headers.priority) || '', body: String(init.body || '') });
+    ntfyCalls.push({ url: String(url), title: (init.headers && init.headers.title) || '', priority: (init.headers && init.headers.priority) || '', body: String(init.body || ''), signal: init.signal });
     if (ntfyMode === 'throw') throw new Error('ntfy unreachable');
     if (ntfyMode === 'fail') return new Response('no', { status: 500 });
     return new Response('ok', { status: 200 });
@@ -511,7 +511,7 @@ globalThis.fetch = async function (url, init) {
     return new Response(JSON.stringify({ data: GECKO_POOLS[token] || [] }), { status: 200, headers: { 'content-type': 'application/json' } });
   }
   const body = JSON.parse(init.body);
-  rpcCalls.push({ method: body.method, params: body.params, host });
+  rpcCalls.push({ method: body.method, params: body.params, host, signal: init.signal });
   if (rpcMode === 'first-host-down' && host === 'base-rpc.publicnode.com') {
     return new Response('down', { status: 503 });
   }
@@ -735,7 +735,7 @@ const pushedAlert = await post('/alert', { text: 'push me', key: 'push-1' });
 check('a red alert is pushed when a topic is set', pushedAlert.body.pushed === 'sent', JSON.stringify(pushedAlert.body));
 check(
   'the push carries the text, the title and a high priority',
-  ntfyCalls.length === 1 && ntfyCalls[0].body === 'push me' && ntfyCalls[0].title === 'Honeycomb relay' && ntfyCalls[0].priority === 'high',
+  ntfyCalls.length === 1 && ntfyCalls[0].body === 'push me' && ntfyCalls[0].title === 'Honeycomb relay' && ntfyCalls[0].priority === 'high' && ntfyCalls[0].signal instanceof AbortSignal && rpcCalls.every((c) => c.signal instanceof AbortSignal),
   JSON.stringify(ntfyCalls)
 );
 delete env.NTFY_TOPIC;
