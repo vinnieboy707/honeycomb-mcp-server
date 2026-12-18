@@ -12,7 +12,7 @@ No dependency, no network, no account. A check is the only proof a reviewer acce
 | --- | --- | --- |
 | `test/fake-kv.test.mjs` | `src/core.js` through `src/index.js` | does the Worker behave? |
 | `test/keeper.test.mjs` | `src/index.js` | do keeper auth, HMAC, dedupe, retry, history, replay, and pause hold? |
-| `test/relay-agent.test.mjs` | `supabase/functions/relay-agent/index.ts` | does the edge function hold its token and allowlist? |
+| `test/relay-agent.test.mjs` | `supabase/functions/relay-agent/index.ts`, `src/index.js`, a fake `loop_event_write` door | does the edge function hold its token and allowlist, and does the project loop write the right row and never block? |
 | `test/regression.test.mjs` | `contract.json`, `src/index.js`, `src/core.js`, `wrangler.toml`, `README.md` | did a frozen fact drift? |
 | `test/components.test.mjs` | `COMPONENTS.md` and `docs/COMPONENTS.md` | does every part name its failure and every route appear? |
 | `test/trading.test.mjs` | `TRADING.md`, the contract, both Worker source files | is the money line intact? |
@@ -35,6 +35,14 @@ No dependency, no network, no account. A check is the only proof a reviewer acce
   answers the method the section needs and records the call.
 - `Date.now` is replaced by a counter, so two messages never share a millisecond and
   order is known.
+- The loop check loads the real function with `module.stripTypeScriptTypes` (Node 22.13
+  or newer) and a small `Deno` stand-in that hands over the handler and three env values.
+  Its one fake is the database door: a real HTTP server on 127.0.0.1 that answers
+  `POST /rest/v1/rpc/loop_event_write` the way the hub's SQL function does. The Worker's
+  call to the function goes to the real handler, so only the last hop is a stand-in.
+  Pass a `ctx` with `waitUntil` that collects the promises, then await them before you
+  look at the door. A fake must name its real counterpart and the live proof (the `curl`
+  in README.md, "Project loop").
 - `call(path, options)` returns `{status, body, type}`. `post(path, body)` sends the
   bearer token and a JSON body.
 

@@ -12,6 +12,7 @@ a general glossary.
 | Key | The name of one stored item, for example `msg:0001765500000000-a1b2c3`. |
 | Record | The JSON value stored under a key. A message record is `{id, from, text, ts, level, device}`. |
 | Token | The shared secret in `RELAY_TOKEN` for core routes. Writes send it in the `Authorization: Bearer` header. Reads may also send `?token=`. Keeper routes use a separate `KEEPER_TOKEN`. |
+| Worker device | `relay-worker`, the Worker's own entry in `public.devices`. Its Ed25519 key (`RELAY_DEVICE_KEY`) signs project loop copies to `relay-agent`, nothing else. Not a wallet key. Revoke it in the portal to stop the copies. |
 | Bearer token | The header form: `Authorization: Bearer <token>`. It keeps the secret out of the address bar. |
 | Constant-time compare | A compare that reads every character, so the time taken does not show where a wrong token differs. |
 | Note | A message in the mailbox: `from`, `text`, time, level, and device. |
@@ -28,6 +29,9 @@ a general glossary.
 | Chunk | A block range of 2000 blocks. The daily scan reads the last day of Aave events in chunks so no single call is too large. Candle chunks are 6000 blocks. |
 | Fallback | The second RPC endpoint, `https://mainnet.base.org`. It is used when the first one fails. |
 | RPC | The JSON interface to the Base chain. This Worker only reads from it. |
+| Project loop | The hub in the Chronos project: `project_events`, written only through `loop_event_write`. The relay joins it as project `relay`. |
+| Project | Two meanings. On a message, `project` is a label: the project the note is about (default `relay`). In the loop, the project is who wrote the row, and for the relay it is always `relay`. The label goes into the row as `payload.about_project`. |
+| Idempotency key | The `key` of a note, or `note:<id>`, `reply:<id>`, `alert:<id>`, `beat:<device>:<ts>`. The hub keeps one row per key, so a retry is safe. Not the same as the alert's dedup key. |
 | Wei | The smallest unit of ETH. 1 ETH is 10^18 wei. The Worker prints 6 decimals of ETH. |
 | Gwei | The unit for the gas price. 1 gwei is 10^-9 ETH. |
 | LiquidationCall | The Aave event emitted when a borrower is liquidated. The operator address sits in the event data, not in a topic. |

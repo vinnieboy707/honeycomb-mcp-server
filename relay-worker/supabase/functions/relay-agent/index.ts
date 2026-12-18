@@ -1,5 +1,8 @@
 // relay-agent - the one write path from the Honeycomb relay into Chronos.
 //
+// Two kinds of write: {table, rows} into one of the five tables below, and
+// {table:'project_events', rows} through the project loop door loop_event_write.
+//
 // Every call must be signed by an APPROVED device: Ed25519 over `${ts}.${body}`
 // (headers x-device-pub, x-chronos-ts, x-chronos-sig), 60-second window. There is
 // no shared secret: a device that is not approved, or is revoked, is refused.
@@ -44,6 +47,64 @@ const TABLES: Record<string, { cols: string[]; conflict?: string; kinds?: string
     conflict: "service",
   },
 };
+
+// The project loop (chronos-console server/migrations/2026-12-14-project-loop.sql).
+// {table:'project_events', rows} is not a table insert: each row goes through the
+// loop_event_write door, one call per row, and gets its own result. The project is
+// always 'relay' and the mode always 'live': the caller is the relay's approved device, so a
+// row can never speak for another project or call itself a simulation, whatever it
+// carries. The kinds are the ones the hub allows the relay. The door checks the same
+// fields again; these checks name the bad field first.
+const LOOP_TABLE = "project_events";
+const LOOP_PROJECT = "relay";
+const LOOP_MODE = "live";
+const LOOP_KINDS = ["heartbeat", "owner_note", "owner_reply", "alert", "status"];
+const LOOP_SEVERITIES = ["debug", "info", "warn", "error", "fatal"];
+const LOOP_MAX_PAYLOAD = 8000; // characters of JSON
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function loopRowProblem(r: any): string | null {
+  if (!r || typeof r !== "object" || Array.isArray(r)) return "row must be an object";
+  if (typeof r.kind !== "string" || !LOOP_KINDS.includes(r.kind)) return `kind must be one of ${LOOP_KINDS.join(", ")}`;
+  if (r.severity !== undefined && !LOOP_SEVERITIES.includes(r.severity)) return `severity must be one of ${LOOP_SEVERITIES.join(", ")}`;
+  if (r.subject !== undefined && (typeof r.subject !== "string" || r.subject.length > 200)) return "subject must be text of at most 200 characters";
+  if (r.payload !== undefined && (!r.payload || typeof r.payload !== "object" || Array.isArray(r.payload))) return "payload must be an object";
+  if (r.payload !== undefined && JSON.stringify(r.payload).length > LOOP_MAX_PAYLOAD) return `payload must be at most ${LOOP_MAX_PAYLOAD} characters as JSON`;
+  if (r.correlation_id !== undefined && r.correlation_id !== null && (typeof r.correlation_id !== "string" || !UUID.test(r.correlation_id))) return "correlation_id must be a uuid";
+  if (typeof r.idempotency_key !== "string" || r.idempotency_key.length < 1 || r.idempotency_key.length > 128) return "idempotency_key is required, 1 to 128 characters";
+  return null;
+}
+
+// One row through the door. The service key goes in the headers only, never in a result.
+async function loopWrite(base: string, key: string, r: any): Promise<unknown> {
+  let res: Response;
+  try {
+    res = await fetch(`${base}/rest/v1/rpc/loop_event_write`, {
+      method: "POST",
+      headers: { apikey: key, authorization: `Bearer ${key}`, "content-type": "application/json" },
+      body: JSON.stringify({
+        p_project: LOOP_PROJECT,
+        p_kind: r.kind,
+        p_severity: r.severity ?? "info",
+        p_mode: LOOP_MODE,
+        p_subject: r.subject ?? "",
+        p_payload: r.payload ?? {},
+        p_correlation_id: r.correlation_id ?? null,
+        p_idempotency_key: r.idempotency_key,
+      }),
+    });
+  } catch {
+    return { ok: false, code: "rpc_unreachable" };
+  }
+  const text = await res.text();
+  if (!res.ok) return { ok: false, code: "rpc_error", status: res.status, detail: text.slice(0, 200) };
+  try {
+    const data = JSON.parse(text);
+    return data && typeof data === "object" ? data : { ok: false, code: "rpc_bad_answer" };
+  } catch {
+    return { ok: false, code: "rpc_bad_answer" };
+  }
+}
 
 const out = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -144,6 +205,25 @@ Deno.serve(async (req: Request) => {
   }
 
   const table = String(body?.table ?? "");
+
+  if (table === LOOP_TABLE) {
+    const input: unknown[] = Array.isArray(body?.rows) ? body.rows : [];
+    if (input.length === 0 || input.length > MAX_ROWS) return out(400, { error: `rows must be 1..${MAX_ROWS}` });
+    const base = Deno.env.get("SUPABASE_URL");
+    const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!base || !key) return out(503, { error: "Supabase env is missing" });
+    const results: unknown[] = [];
+    for (const r of input) {
+      const problem = loopRowProblem(r);
+      if (problem) {
+        results.push({ ok: false, code: "bad_row", why: problem });
+        continue;
+      }
+      results.push(await loopWrite(base, key, r));
+    }
+    return out(200, { ok: true, table, project: LOOP_PROJECT, mode: LOOP_MODE, results });
+  }
+
   const spec = TABLES[table];
   if (!spec) return out(400, { error: "unknown table" });
 

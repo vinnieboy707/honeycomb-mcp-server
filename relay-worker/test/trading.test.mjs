@@ -47,7 +47,13 @@ function need(condition, id, what, why, fix, alt, doc) {
 
 const contract = JSON.parse(readFileSync(join(root, "contract.json"), "utf8"));
 const indexSource = readFileSync(join(root, contract.source.file), "utf8");
-const coreSource = readFileSync(join(root, "src/core.js"), "utf8");
+const coreSource = [
+  "src/core.js",
+  "src/core-base.js",
+  "src/core-keeper.js",
+  "src/core-candles.js",
+  "src/core-page.js",
+].map((file) => readFileSync(join(root, file), "utf8")).join("\n");
 const source = indexSource + "\n" + coreSource;
 
 const t = contract.trading;

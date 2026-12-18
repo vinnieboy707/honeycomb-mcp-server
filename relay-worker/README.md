@@ -24,7 +24,9 @@ the test harness. Read the one that matches the area before you edit it.
   `POST /keeper/pause`), runs keeper pending retries on the 5 minute cron, and sends
   every other request to `src/core.js`.
 - `src/core.js` handles the other 14 route method pairs, the core request guard and log
-  line, and the three cron jobs.
+  line, and the three cron jobs. Shared helpers, keeper checks, the candle pipeline,
+  and the phone page live in `src/core-base.js`, `src/core-keeper.js`,
+  `src/core-candles.js`, and `src/core-page.js`.
 - `src/intent-gate.js` is the pure trade-intent rule gate. It has no network, key,
   signer or send path and is not wired to a route. See `../docs/TRADE-INTENT-EXECUTOR.md`.
 - `../scripts/intent-preflight.mjs` reads the newest intent row and its council proposal
@@ -54,13 +56,13 @@ A known path other than `/health` with the wrong method is
 | --- | --- | --- | --- | --- |
 | `GET /health` | none | none | `200 {ok:true}` | Any method on `/health` returns this answer. |
 | `GET /` | `RELAY_TOKEN` header or query | `?token=` | HTML page, title `Honeycomb relay` | 401; the page retries every 15 seconds on a load failure. |
-| `POST /note` | Bearer `RELAY_TOKEN` header only | JSON `{from,text}`; `from` is `chenzo` or `buffy`; text cut to 4000 characters | `200 {ok,id,from,text,ts,level,device}` | 401, 400 `body must be JSON`, `text must be a string`, `text is empty`, or `from must be "chenzo" or "buffy"`; 500 JSON on a core crash or KV failure. |
-| `POST /reply` | Bearer `RELAY_TOKEN` header only | JSON `{text}`; text cut to 4000 characters | Same shape as `/note`, with `from` forced to `buffy` and level `info` | Same 401 and 400 answers as `/note`; 500 JSON on a core crash or KV failure. |
-| `POST /alert` | Bearer `RELAY_TOKEN` header only | JSON `{text,level?,key?}`; level is `alert`, `warn`, or `info`; default `alert`; text cut to 4000 characters | `200 {ok,deduped,id,ts,level,text,device,pushed}`; `deduped` is `false` or a repeat inside one hour returns `200 {ok:true,deduped:true}` | 401, 400 `text is empty`; 500 JSON on a core crash or KV failure. `pushed` is `sent`, `off`, `http <code>`, or `error`. A damaged dedupe mark logs `alert dedupe record damaged` and the answer adds `partial:true`, `skipped`, and `warnings`; a failed phone push logs `phone push failed: HTTP <code>` or `phone push failed: <error>`. |
-| `POST /heartbeat` | Bearer `RELAY_TOKEN` header only | JSON `{note?}`; note cut to 200 characters | `200 {ok,ts,note,device}`; stored as `beat:last` for 7 days | 401; 500 JSON on a KV failure. A bad or missing JSON body still stores a heartbeat with an empty note. |
+| `POST /note` | Bearer `RELAY_TOKEN` header only | JSON `{from,text,project?,key?}`; `from` is `chenzo` or `buffy`; `project` is 2 to 32 of `a-z`, `0-9` and `_`, starting with a letter, default `relay`; `key` is 1 to 128 visible characters; text cut to 4000 characters | `200 {ok,id,from,text,ts,level,device,project,loop}`; `loop` is `queued`, `off`, or `skipped` for a note from buffy | 401, 400 `body must be JSON`, `text must be a string`, `text is empty`, `from must be "chenzo" or "buffy"`, `project must be 2 to 32 of a-z, 0-9 and _, starting with a letter`, or `key must be 1 to 128 visible characters`; 500 JSON on a core crash or KV failure. A bad `project` or `key` stores nothing. See [Project loop](README-PROJECT-LOOP.md). |
+| `POST /reply` | Bearer `RELAY_TOKEN` header only | JSON `{text}`; text cut to 4000 characters | Same shape as `/note`, with `from` forced to `buffy`, level `info`, and a copy to the loop as `owner_reply` | Same 401 and 400 answers as `/note`; 500 JSON on a core crash or KV failure. |
+| `POST /alert` | Bearer `RELAY_TOKEN` header only | JSON `{text,level?,key?}`; level is `alert`, `warn`, or `info`; default `alert`; text cut to 4000 characters | `200 {ok,deduped,id,ts,level,text,device,pushed,loop}`; `deduped` is `false` or a repeat inside one hour returns `200 {ok:true,deduped:true}` | 401, 400 `text is empty`; 500 JSON on a core crash or KV failure. `pushed` is `sent`, `off`, `http <code>`, or `error`. A stored alert is copied to the loop as `alert`; a deduped one is not. A damaged dedupe mark logs `alert dedupe record damaged` and the answer adds `partial:true`, `skipped`, and `warnings`; a failed phone push logs `phone push failed: HTTP <code>` or `phone push failed: <error>`. |
+| `POST /heartbeat` | Bearer `RELAY_TOKEN` header only | JSON `{note?}`; note cut to 200 characters | `200 {ok,ts,note,device,loop}`; stored as `beat:last` for 7 days; copied to the loop as `heartbeat` | 401; 500 JSON on a KV failure. A bad or missing JSON body still stores a heartbeat with an empty note. |
 | `GET /notes` | `RELAY_TOKEN` header or query | `since` in epoch milliseconds; default 0 | `200 {ok,messages,notes,next}`; messages newer than `since`, oldest first | 401, 400 `since must be a number`, 500 JSON on a core crash or KV failure. A damaged message logs `damaged message skipped`; the answer adds `partial:true`, `skipped`, and `warnings`. |
 | `GET /latest` | `RELAY_TOKEN` header or query | none | `200 {ok,messages,notes}`; last 50 messages, oldest first | 401, 500 JSON on a core crash or KV failure. A damaged message logs `damaged message skipped`; the answer adds `partial:true`, `skipped`, and `warnings`. |
-| `GET /stats` | `RELAY_TOKEN` header or query | `days` 1 to 30; default 7 | `200 {ok,days,records}`; newest first; `days` is the count returned | 401, 400 `days must be 1 to 30`, 500 JSON on a core crash or KV failure. A damaged day record logs `damaged day record skipped`; the answer adds `partial:true`, `skipped`, and `warnings`. |
+| `GET /stats` | `RELAY_TOKEN` header or query | `days` 1 to 30; default 7 | `200 {ok,days,records,loop:{on,failures}}`; newest first; `days` is the count returned; `loop.on` says whether the project loop is on and `loop.failures` lists failed copies for the same window | 401, 400 `days must be 1 to 30`, 500 JSON on a core crash or KV failure. A damaged day record logs `damaged day record skipped`; a damaged loop failure record logs `damaged loop failure record skipped`; the answer adds `partial:true`, `skipped`, and `warnings`. |
 | `POST /report` | Bearer `RELAY_TOKEN` header only | none; sends the newest `day:` record | `200 {ok:true,sent:"sent",day}` | 401, 404 before the first day record, 500 `the newest day record is empty or damaged`, 503 `sent:"off"` when `RESEND_API_KEY` or `REPORT_TO` is not valid, 502 with `sent` and Resend detail when the send fails. Writes no KV key. A missing or damaged newest record logs `newest day record missing` or `newest day record damaged`; a failed send logs `report send failed`; a non-JSON error body names `response body was not JSON`. |
 | `GET /candles` | `RELAY_TOKEN` header or query | `pool`, `from`, `to`; `pool` matches `pool` or `poolAddress` in any case; `from` and `to` are hour text such as `2026-12-12T07:00:00Z` | `200 {ok,count,candles}`; oldest first | 401, 400 with the hour shape for a bad `from` or `to`, 500 JSON on a core crash or KV failure. A damaged row logs `damaged candle row skipped`; the answer adds `partial:true`, `skipped`, and `warnings`. |
 | `GET /ai/models` | `RELAY_TOKEN` header or query | none | `200 {ok,default,models}` with four model entries | 401, 500 JSON on a core crash. |
@@ -71,22 +73,6 @@ A known path other than `/health` with the wrong method is
 | `GET /keeper/history` | `KEEPER_TOKEN` header or Bearer | none | `200 {ok:true,count,history}` newest first; at most 100 rows | 401, 405, 503 on a store read failure, including a damaged or non-list stored value; logs `store_damaged` then `store_failed`. |
 | `POST /keeper/replay` | `KEEPER_TOKEN` header or Bearer | JSON `{key}` or `{id}`; `historyId` and `history_id` are also read as an id | `200` with `ok:true`, `replayed:true`, `id`, `event`, `key`, `originalKey`, `pushed`, `status`, `ts` | 400, 401, 404, 405, 503; see the webhook document. A damaged stored history or pending value answers 503 and logs `store_damaged`. Replay does not check the pause flag, dedupe, or flood limit. |
 | `POST /keeper/pause` | `KEEPER_TOKEN` header or Bearer | JSON `{"paused":true}` or `{"paused":false}` | `200 {ok:true,paused,resumed,failed,damaged,ts}` | 400, 401, 405, 503. Resume pushes held events in arrival order and returns 503 if any held push fails or a held item is damaged (`damaged` in the answer); logs `resume_damaged`. |
-
-### Chat and embedding models in the code
-
-- `@cf/meta/llama-3.3-70b-instruct-fp8-fast` - default chat model.
-- `@cf/meta/llama-4-scout-17b-16e-instruct` - bigger Meta model, slower.
-- `@cf/qwen/qwen2.5-coder-32b-instruct` - Qwen chat model.
-- `@cf/baai/bge-base-en-v1.5` - embeddings, used by `/embed`.
-
-`POST /ai` accepts any model id string. It does not check the id against this list.
-
-### Devices
-
-`/note`, `/reply`, `/alert`, and `/heartbeat` read the optional header
-`X-Relay-Device: phone-a`. A value outside lowercase letters, digits, and hyphens
-becomes `unknown`. A missing header is `unknown` for these four routes. An alert raised
-inside a cron (`watchdog`, `keeperCheck`) is stamped `worker`. See [DEVICES.md](DEVICES.md).
 
 ## Cron jobs (three, read from `wrangler.toml`)
 
@@ -100,79 +86,13 @@ watchdog in `src/core.js`.
 | `*/5 * * * *` | Every 5 minutes | Core watchdog, then keeper pending retry in `src/index.js` | `alert:` dedupe marks and alert notes only when the heartbeat is missing or older than 10 minutes; updates to `keeper:pending` and `keeper:history` when a retry is due | A heartbeat older than 10 minutes raises `keeper watchdog: last heartbeat N minutes ago`; a missing heartbeat raises `keeper watchdog: no heartbeat yet`; both are level `alert` with one hour dedupe. A damaged heartbeat logs `heartbeat record damaged, treating as no heartbeat` and the alert names the damage. Retry store or push errors write a `keeper_webhook` JSON log line. |
 | `7 * * * *` | Minute 7 of every hour | Hourly swap candle run for the last full hour | One `candle:<hour>:<pool>` record per pool, one `msg:` note per pool, `pick:last`, and `poolmeta:<pool>` | A failed read writes `candle <pool> <hour> rpc_failed: <reason>` at level `warn` and stores no row. A failed Dexscreener pick reuses `pick:last` and says `reused pick`; with no stored pick it writes one `rpc_failed` line and no row. A failed GeckoTerminal lookup logs `GeckoTerminal pool lookup failed`, refuses that candidate as `source_unavailable`, and names it in the pick warning; if no pick passes, the run writes one `none` line and no row. A stored-pick write failure logs `pick:last write failed` and adds a warning. A damaged `pick:last`, `poolmeta`, failed fee read, malformed swap log, non-list log answer, or failed candle read logs its reason and appears in the note (`warnings:`, `skipped N`, `store_failed`, `rpc_failed`). |
 
-### Daily keeper check detail
+## More detail
 
-The 15:17 UTC run reads Base through `https://base-rpc.publicnode.com` and, if that
-fails, `https://mainnet.base.org`. It reads the block number, the logs on
-`0xb157626af1afc4438222895540fad665d97c807d` over the last 3000 blocks, the ETH balance
-of the operator `0x7e0E77002DDb8482707086F9e3d97c8F9cd1350f` and the owner
-`0xbdf5cC5F73e81E5BE2d495f04BAc1A864372407a`, the operator nonce, the gas price, and
-the operator's `LiquidationCall` events on the Aave V3 Pool
-`0xA238Dd80C259a72e81d7e4664a9801593F98d1c5` over the last 43200 blocks in 2000-block
-chunks. A failed liquidation chunk is skipped and counted in `chunksFailed`, logs
-`liquidation chunk failed: blocks X-Y: <reason>`, and the note then says
-`scan incomplete: <N> chunks failed` with the last reason. A non-list `eth_getLogs`
-answer fails the check. The gas price read is optional; a failure stores
-`gasGwei: "unknown"`, logs `keeper gas price read failed: <reason>`, and names the
-reason in the note. Each failed RPC host is logged as `RPC host failed: <reason>` and
-all failed hosts are kept in the error.
+The daily keeper check fields, watchdog and retry timing, and candle pick and pool
+metadata rules, model ids, and device rules are in [README-DETAIL.md](README-DETAIL.md).
 
-The day record holds `day`, `block`, `logs`, `operatorEth`, `ownerEth`, `nonce`,
-`gasGwei`, `liquidations`, `assets`, `chunksFailed`, and `ts`. It lives 90 days. The
-ledger counts liquidations and distinct debt assets. It prints no USD value.
-
-When `RESEND_API_KEY` and a valid `REPORT_TO` are set, the run mails a plain text report
-through Resend before it writes the note. The `Idempotency-Key` is
-`relay-report/<day>/<block>`, or `relay-report/<day>/failed` when the check failed. The
-note ends with `, report sent`, `, report duplicate`, `, report http <code>`, or
-`, report error`. With either secret missing or invalid, nothing is sent and the note
-text is unchanged. A failed send logs `report send failed` with the HTTP status and
-detail; a non-JSON Resend error body names `response body was not JSON`. `REPORT_FROM`
-is optional; an invalid value falls back to `Honeycomb relay <onboarding@resend.dev>`.
-
-### Watchdog and retry detail
-
-The 5 minute run reads `beat:last`. A heartbeat is stale when it is older than
-`BEAT_STALE_MS` (10 minutes). The watchdog dedupe window is one hour, but the
-`alert:<key>` mark is stored with a 2 hour TTL. The same 5 minute tick also runs the
-keeper pending retries in `src/index.js`: a failed phone push is retried after about
-1, 5, 30, and 120 minutes, up to 4 retries (5 attempts total). While `keeper:paused` is
-true, the cron does not push. The full retry and pause rules are in
-[WEBHOOKS-RELAY.md](../../docs/WEBHOOKS-RELAY.md).
-
-### Candle pick detail
-
-The pool list is not fixed. The Worker makes the same pick as the hunter
-(`honeycomb/hunt.py`) from two public sources. Dexscreener search `USDC base` supplies
-Base pairs. The Worker keeps a pair with liquidity at or over 100000 and a finite 24
-hour price change, keeps the deepest pair per token, and ranks by the 24 hour change.
-GeckoTerminal supplies the token pools. The Worker keeps pools where the token is the
-base, takes the deepest one, and refuses it when it is not the pair Dexscreener showed,
-when its reserve is under 100000, or when its 24 hour volume is under 250000. The top 3
-picks are candled.
-
-`pick:last` holds the last good pick for 90 days. If the Dexscreener pick request
-fails, the run reuses it and writes `candle pick <hour> reused the pick stored at
-<time>: <reason>`. A GeckoTerminal lookup that fails for one candidate is refused as
-`source_unavailable`; the run continues with the other candidates. When no pick
-passes, the run writes `candle pick <hour> none: <reasons>` and stores no row. A live
-pick with fewer pools than the stored pick keeps the fuller stored pick; the stored
-pool the live pick missed still gets a row marked `pick: "reused"` and
-`pickStoredAt`. The Worker stops at the pool pick; it does not apply the hunter's 24
-filled candle hours rule. It writes no row when the pool wrote no `Swap` log; the line
-says `no swaps`.
-
-`poolmeta:<pool>` caches token0, token1, decimals, and fee for 90 days. The quote is
-the USDC side, whichever token that is; the price is turned over when USDC is token0.
-Aerodrome Slipstream emits the same `Swap` event as Uniswap V3. The block range comes
-from the chain timestamps near the hour edges. The block rate starts from a 2 second
-guess and is corrected from fetched blocks; the run needs a block within 2 seconds of
-each edge after at most 4 lookups. Chunks are 6000 blocks, at most 6 chunks per run
-(36000 blocks); a wider window is cut and the note says `range cut`. Each candle holds
-`pool`, `poolAddress`, `pair`, `fee`, `unit`, `fromBlock`, `toBlock`, `open`, `high`,
-`low`, `close`, `volume`, `swaps`, `skipped`, `calls`, `cut`, `hour`, `ts`, `pick`, and
-optional `pickStoredAt`. The price is a pool ratio, not an oracle quote. A key that
-already has a row is not rewritten.
+The project loop rules and setup steps are in
+[README-PROJECT-LOOP.md](README-PROJECT-LOOP.md).
 
 ## Configuration (every value used by this Worker)
 
@@ -195,7 +115,10 @@ the answer; it never appears in a log or response.
 
 | Name | Kind | If missing or invalid | Used by |
 | --- | --- | --- | --- |
-| `RELAY_TOKEN` | Secret | Core token checks answer 401; AI and Resend error reasons hide it. | Core routes and error scrubbing. |
+| `RELAY_TOKEN` | Secret | Core token checks answer 401; AI and Resend error reasons hide it. | Core routes and error scrubbing. The project loop copy does not send it. |
+| `RELAY_AGENT_URL` | Optional secret | The project loop is off and nothing is copied. Must be an `https://` address. | Project loop copy. |
+| `RELAY_DEVICE_KEY` | Optional secret | The project loop is off. The private half of the Worker's own Ed25519 device `relay-worker`, PKCS8 as one base64 line or the PEM file `scripts/worker-device.mjs` writes. An unreadable key, or one that does not match `RELAY_DEVICE_PUB`, sends nothing and counts `device key unreadable` or `device key mismatch` under `loopfail:<day>`. Never in a file, a log or KV. | Project loop copy: signs each copy as an approved device. |
+| `RELAY_DEVICE_PUB` | Optional secret | The project loop is off unless it is base64 (40 to 120 characters). The device's public key, base64 SPKI, as approved in the portal (`public.devices.pubkey`); sent as `x-device-pub`. | Project loop copy. |
 | `KEEPER_TOKEN` | Secret | Keeper routes answer 401. | `GET`, `POST` `/keeper`, history, replay, pause. |
 | `KEEPER_HMAC_SECRET` | Optional secret | `POST /keeper` accepts requests without a signature. When set, `X-Keeper-Signature: sha256=<hex>` over the raw body is required. | `POST /keeper`. |
 | `NTFY_TOPIC` | Optional secret | Phone push returns `pushed: "off"`. Must match `^[A-Za-z0-9_-]{4,64}$`. | Core alerts and `POST /keeper`. |
@@ -222,10 +145,11 @@ KV is the only store. The binding is `RELAY`.
 
 | Key | Written by | Value | TTL |
 | --- | --- | --- | --- |
-| `msg:<13-digit ms>-<6 hex>` | Core notes, replies, alerts, keeper notes, candle notes | JSON message `{id,from,text,ts,level,device}` | None |
+| `msg:<13-digit ms>-<6 hex>` | Core notes, replies, alerts, keeper notes, candle notes | JSON message `{id,from,text,ts,level,device,project}` | None |
 | `alert:<key>` | Core `raiseAlert` dedupe | Epoch milliseconds as text | 7200 seconds (2 hours) |
 | `beat:last` | `POST /heartbeat` | JSON `{ts,note,device}` | 604800 seconds (7 days) |
 | `day:<YYYY-MM-DD>` | Daily keeper check | JSON day record | 7776000 seconds (90 days) |
+| `loopfail:<YYYY-MM-DD>` | Project loop copy on a failed copy | JSON `{day,count,last_why,last_at}` | 2592000 seconds (30 days) |
 | `candle:<YYYY-MM-DDTHH:00:00Z>:<pool address>` | Hourly candle run | JSON candle | 7776000 seconds (90 days) |
 | `pick:last` | Hourly candle run | JSON `{at,picks}` | 7776000 seconds (90 days) |
 | `poolmeta:<pool address>` | Hourly candle run | JSON token0, token1, decimals0, decimals1, quoteIsToken0, baseDecimals, quoteDecimals, fee | 7776000 seconds (90 days) |
@@ -239,7 +163,8 @@ KV is the only store. The binding is `RELAY`.
 array, or the 200 page cap is reached before the list is complete, it logs the reason
 and throws: the route answers 500 and never returns an incomplete list as complete.
 Messages have no TTL and accumulate. Cloudflare sets KV and request quotas outside this
-repository; check the Cloudflare plan before high-volume use.
+repository; check the Cloudflare plan before high-volume use. The project loop writes to
+KV only when a copy fails: one write per failure, none per message.
 
 ## Trading boundary
 
@@ -277,6 +202,14 @@ accepts only an approved-device Ed25519 signed call (`x-device-pub`, `x-chronos-
 through `SUPABASE_URL` and `SUPABASE_SERVICE_KEY` and never writes. See
 `supabase/README.md` for the edge function.
 
+With `RELAY_AGENT_URL`, `RELAY_DEVICE_KEY` and `RELAY_DEVICE_PUB` set, the Worker also
+sends one copy of each owner note, reply, stored alert and heartbeat to `relay-agent`
+(see "Project loop"). It signs each copy as its own approved device `relay-worker`
+(Ed25519 over `${ts}.${body}`, the same three headers), with no relay token. The device
+is made once by `node scripts/worker-device.mjs enroll` and approved by the owner in the
+portal. A refused copy (pending, unknown or revoked device, a bad key) is counted under
+`loopfail:<day>`, which `/stats` shows, and writes nothing.
+
 ## Deploy (run from the repo root, one line each)
 
 Run the gate first. A red check means no deploy (see [POLICY.md](POLICY.md)). One
@@ -303,6 +236,9 @@ node test/intent-preflight.test.mjs
 node test/main-vp-release.test.mjs
 ```
 
+`test/relay-agent.test.mjs` needs Node 22.13 or newer: it loads the real TypeScript of
+the function with `module.stripTypeScriptTypes`.
+
 The twelve gate checks run in GitHub Actions on every push
 that touches `relay-worker/`, on pull requests, and once a day at 15:20 UTC
 (`.github/workflows/relay.yml`). That workflow is a signal, not a stop. The Cloudflare
@@ -323,24 +259,3 @@ After deploy, run `sh scripts/prove-live.sh`. It requires `/health` 200 and
 `/keeper/history` 401 without a token. A 404 on `/keeper/history` means the older build
 is still live. An authenticated smoke test is still needed for HMAC, dedupe, push, mail,
 history, replay, and pause.
-
-## Strict mode
-
-`src/index.js`, `src/core.js`, `src/intent-gate.js`, and the tests are ES modules. ES modules always run in
-strict mode, so the Worker is strict with no directive at the top. The test proves it: a
-module that assigns to an undeclared name must throw a `ReferenceError`.
-
-## Logs and redaction
-
-Core routes log one JSON line per request through the guard in `src/core.js`:
-`{route, status, ms, device}`. It holds no token and no message text. A log failure does
-not replace the answer. Keeper routes are handled before the core guard, so they log
-`keeper_webhook` JSON lines for delivery, retry, store failure, and replay/pause events;
-they do not log one line for every request. Keeper logs redact `KEEPER_HMAC_SECRET`,
-`KEEPER_TOKEN`, `RELAY_TOKEN`, and `NTFY_TOPIC` as `[hidden]`. Resend error detail
-hides `RESEND_API_KEY`; AI and embed errors hide `RELAY_TOKEN`. A damaged stored record
-is logged with a `console.log` line, not silently dropped; routes add `partial:true`,
-`skipped`, and `warnings` to the answer. A failed list or core guard writes
-`relay route error: <reason>` with tokens scrubbed. Failure paths also log
-`phone push failed`, `report send failed`, `request body rejected`, `alert dedupe record
-damaged`, `keeper check failed`, and `request log line failed`.

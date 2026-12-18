@@ -35,6 +35,11 @@ Worker routes and its KV reads, `relay-worker/supabase/functions/relay-agent/ind
 - The relay writes only these tables, and only these columns: `agent_events`,
   `ai_findings`, `reports`, `heartbeats`, `watchdog_state`. A new table or column
   in `TABLES` is a ledger change. It needs a vote.
+- One more write, not in `TABLES`: `{table:"project_events"}` goes row by row through
+  the hub's door `loop_event_write`, never a direct insert. The function forces
+  project `relay`, mode `live` and the relay's kinds (`heartbeat`, `owner_note`,
+  `owner_reply`, `alert`, `status`). Widening that list, or taking any of the three
+  from the caller, is a ledger change and needs a vote.
 - Honeycomb reads state, scores, votes, then refuses or dispatches. Only the
   money-path contract writes on-chain, and only after a passing vote.
 - Vote rules: a trade needs a majority of voting cells plus main VP oversight; a
@@ -72,3 +77,8 @@ in this table.
   status `approved` in `public.devices`). Keep that split and fail closed.
 - The function never reads a private key, never signs and never touches an
   execution or trading table. A change that breaks that sentence is refused.
+- The Worker reaches `relay-agent` only for project loop copies, signed as its own
+  approved device `relay-worker` (`signLoopBody` in `src/core-base.js`, secrets
+  `RELAY_DEVICE_KEY` and `RELAY_DEVICE_PUB`). That key signs loop copies only, is never
+  logged or written to KV, and is never a wallet key. Do not weaken the function's check
+  to let an unsigned copy in.

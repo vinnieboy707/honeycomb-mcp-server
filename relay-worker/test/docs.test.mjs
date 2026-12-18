@@ -38,7 +38,13 @@ function read(path) {
 }
 
 const indexSource = read(join(root, "src/index.js"));
-const coreSource = read(join(root, "src/core.js"));
+const coreSource = [
+  "src/core.js",
+  "src/core-base.js",
+  "src/core-keeper.js",
+  "src/core-candles.js",
+  "src/core-page.js",
+].map((file) => read(join(root, file))).join("\n");
 const toml = read(join(root, "wrangler.toml"));
 const readme = read(join(root, "README.md"));
 const relayComponents = read(join(root, "COMPONENTS.md"));
@@ -106,13 +112,13 @@ const keyConstants = new Map();
 for (const source of [coreSource, indexSource]) {
   for (const m of source.matchAll(/const\s+([A-Z0-9_]*(?:KEY|PREFIX))\s*=\s*"([^"]+)"/g)) {
     const value = m[2];
-    if (/^(msg:|beat:|alert:|day:|candle:|pick:|poolmeta:|keeper:)/.test(value)) {
+    if (/^(msg:|beat:|alert:|day:|loopfail:|candle:|pick:|poolmeta:|keeper:)/.test(value)) {
       keyConstants.set(value, m[1]);
     }
   }
 }
 const keys = [...keyConstants.keys()].sort();
-check("kv:count", keys.length === 12, "found " + keys.length + " keys: " + keys.join(", "));
+check("kv:count", keys.length === 13, "found " + keys.length + " keys: " + keys.join(", "));
 const missingKeys = keys.filter((key) => !readme.includes(key));
 check("kv:readme", missingKeys.length === 0, "missing KV keys in README: " + missingKeys.join(", "));
 
@@ -124,7 +130,7 @@ for (const source of [coreSource, indexSource]) {
   }
 }
 const envList = [...envNames].sort();
-check("config:env-count", envList.length === 9, "found " + envList.length + " env names: " + envList.join(", "));
+check("config:env-count", envList.length === 12, "found " + envList.length + " env names: " + envList.join(", "));
 const missingEnv = envList.filter((name) => !readme.includes(name));
 check("config:env-readme", missingEnv.length === 0, "missing env names in README: " + missingEnv.join(", "));
 

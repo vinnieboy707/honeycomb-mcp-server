@@ -27,14 +27,19 @@ keeper addresses, the AI model ids, the heartbeat key, the day key and the two t
 windows are frozen. `test/regression.test.mjs` reads both Worker source files. (I.2,
 IV.4.1)
 
-R3. No key, no signing, no send. The Worker holds no private key, no Supabase key,
-and it never signs or sends a transaction. (III.3.1, IX.9.1)
+R3. No wallet key, no transaction signing, no send. The Worker holds no wallet or
+transaction key and no Supabase key, and it never signs or sends a transaction. Its one
+key is the Ed25519 device key `RELAY_DEVICE_KEY` of the approved device `relay-worker`,
+a Worker secret that only signs project loop copies to `relay-agent`; the owner revokes it
+in the portal. (III.3.1, IX.9.1)
 
-R4. One secret, one place. `RELAY_TOKEN` is a Worker secret and a Supabase function
-secret. It is never in a file, a log, a screenshot or this document. (II.2.3)
+R4. One secret, one place. `RELAY_TOKEN` and `RELAY_DEVICE_KEY` are Worker secrets.
+`relay-agent` reads neither: it checks device signatures. A secret is never in a file of
+this repo, a log, KV, a screenshot or this document. (II.2.3)
 
 R5. Every write is named. The edge function writes a short allowlist of columns only.
-A new column needs a line in `supabase/README.md` first. (III.3.1)
+The loop door writes through `loop_event_write` only, with project `relay`, mode `live`
+and the relay kinds forced. A new column needs a line in `supabase/README.md` first. (III.3.1)
 
 R6. A change is disclosed. A change to a frozen fact needs the reason in the commit
 message and a line in `README.md`. A silent change is a regression. (VIII.8.1)
@@ -60,8 +65,9 @@ prints a price computed from the pool's own `sqrtPriceX96` and the decimals its 
 tokens report on chain. It is a pool ratio, not an oracle quote. (I.1.3, V.5.3)
 
 R10. The relay fails open for the mailbox and closed for the money. If Supabase is
-down, KV keeps working. If the token is wrong, nothing is written. A core failure
-returns JSON and logs a line; a keeper failure returns JSON and logs a line. (VII.7.3)
+down, KV keeps working. If the token is wrong, nothing is written. A copy to the project
+loop never holds up or fails a request. A core failure returns JSON and logs a line; a
+keeper failure returns JSON and logs a line. (VII.7.3)
 
 R11. A claim has a check or a label. Every rule in this file has one name that works in
 `POLICY.md`, in `relay_policy_rules` and in the test output. Every other statement
@@ -73,7 +79,8 @@ R12. Recording is not moving money. The relay reads, records and alerts. It hold
 key, never signs and never sends. The plan for a trader, and the caps it must obey,
 live in `TRADING.md` and in the `trading` row of `contract.json`. The signer is not
 built. A read-only preflight script exists with no key and no send path. A part that
-holds a key is never in this folder. (III.3.1, X.10.1)
+holds a wallet or transaction key is never in this folder; the loop device key of R3
+signs no transaction. (III.3.1, X.10.1)
 
 ## Where each rule is enforced
 
@@ -82,13 +89,13 @@ holds a key is never in this folder. (III.3.1, X.10.1)
 | R1 | `test/regression.test.mjs`, `test/components.test.mjs`, `test/docs.test.mjs` | a route or a route line in the docs is gone |
 | R2 | `test/regression.test.mjs`, checks `const:*` over both source files | a frozen string changed |
 | R3 | `test/regression.test.mjs` and `test/trading.test.mjs`, checks `forbid:*` over both source files | unsafe text entered the Worker |
-| R4 | review, plus the token scrub in `src/core.js` and `src/index.js` | a token could reach a log or an error body |
-| R5 | `supabase/functions/relay-agent/index.ts` allowlist | a column outside the list is sent |
+| R4 | review, plus the token scrub in `src/core.js` and `src/index.js`; `test/relay-loop.test.mjs` checks no KV value holds the token or the device key | a token or the device key could reach a log, KV or an error body |
+| R5 | `supabase/functions/relay-agent/index.ts` allowlist, and its loop door with project `relay`, mode `live` and the relay kinds forced; `test/relay-agent.test.mjs`, `test/regression.test.mjs` checks `loop:*` | a column outside the list is sent, or a loop row could name another project, mode or kind |
 | R6 | this file and the commit rule | a frozen fact changes with no reason |
 | R7 | `scripts/gate.sh`, the syntax pass and twelve checks, run before the deploy | a check is red |
 | R8 | `test/regression.test.mjs`, check `docs:*`; `test/docs.test.mjs` | README lost a route, or a route, cron, key, config value, or deploy command is missing |
 | R9 | review of `src/core.js`, plus the known-price check in `test/fake-kv.test.mjs` | a USD number is invented, or the candle price stops matching the square root it reads |
-| R10 | `src/core.js` and `src/index.js` guards and logs, review | a missing binding or RPC stops the mailbox silently |
+| R10 | `src/core.js` and `src/index.js` guards and logs, the loop copy under `ctx.waitUntil`, review, `test/relay-agent.test.mjs` | a missing binding or RPC stops the mailbox silently, or a slow or failing loop copy changes an answer |
 | R11 | `test/regression.test.mjs`, checks `rule:*` | a rule in this file has no row in `relay_policy_rules`, or a row has no rule here |
 | R12 | `test/trading.test.mjs` and `test/regression.test.mjs`, checks `trading:*` | a cap drifts, trading or signing text enters the Worker, or the plan names a signer that does not exist |
 

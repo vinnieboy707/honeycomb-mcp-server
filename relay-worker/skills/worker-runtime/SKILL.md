@@ -57,6 +57,7 @@ repo, so a write is a budget and a promise.
 | `keeper:pending` | failed or held deliveries | none; no size cap |
 | `keeper:history` | newest 100 delivery rows | none |
 | `keeper:paused` | the pause flag | none |
+| `loopfail:<YYYY-MM-DD>` | failed project loop copies that day: `{day,count,last_why,last_at}` | 30 days |
 
 Rules for a write:
 
@@ -78,6 +79,17 @@ Rules for a write:
    store value answers 503. Never read a damaged value as empty, false, or zero.
 8. **No empty-list fallback on a chain or AI answer.** A non-list reply is an error
    (`eth_getLogs returned no log list`), never an empty list.
+
+## The project loop copy
+
+A stored note from chenzo, a reply, a stored alert and a heartbeat each send one copy to
+relay-agent. The copy runs under `ctx.waitUntil` after the answer is built, so it never
+holds up or changes the answer. It is off unless `RELAY_AGENT_URL` is an https address
+and `RELAY_DEVICE_KEY` and `RELAY_DEVICE_PUB` are set. Each copy is signed as the
+Worker's approved device (`signLoopBody` in `src/core-base.js`); the key is imported once
+per isolate, never exported, never logged and never written to KV. A good copy writes nothing to KV; a failed one writes the one
+`loopfail:` key. Never `await` the copy inside a route, and never put its reason, a
+header or a body into the answer.
 
 ## Before you add a write
 

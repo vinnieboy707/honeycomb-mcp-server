@@ -31,6 +31,31 @@ function can never decide one.
 It does not touch `executions`, `approvals`, `payouts`, `route_stats` or any trading
 table. It never signs anything.
 
+## The project loop door (`project_events`)
+
+One more write, not a table insert. `{table:"project_events", rows}` (1 to 50 rows)
+sends each row through the function `loop_event_write` of the project loop
+(chronos-console `server/migrations/2026-12-14-project-loop.sql`), with
+`POST /rest/v1/rpc/loop_event_write`:
+
+| Argument | Comes from |
+| --- | --- |
+| `p_project` | always `relay`, never the caller |
+| `p_mode` | always `live`, never the caller |
+| `p_kind` | the row, one of `heartbeat`, `owner_note`, `owner_reply`, `alert`, `status` |
+| `p_severity` | the row, one of `debug`, `info`, `warn`, `error`, `fatal`; default `info` |
+| `p_subject` | the row, at most 200 characters; default empty |
+| `p_payload` | the row, an object of at most 8000 characters as JSON; default `{}` |
+| `p_correlation_id` | the row, a uuid, or null |
+| `p_idempotency_key` | the row, required, 1 to 128 characters |
+
+A row that fails a check here is not sent; its result is `{ok:false,code:"bad_row",why}`.
+The answer is `{"ok":true,"table":"project_events","project":"relay","mode":"live","results":[...]}`,
+one result per row, in order: the door's own `{ok,id,duplicate}` or `{ok:false,code}`,
+`rpc_error` with the HTTP status, or `rpc_unreachable`. The same key twice is one row.
+The migration grants `loop_event_write` to `service_role` only, which is the key this
+function holds.
+
 ## Call it
 
 ```
@@ -57,6 +82,9 @@ Run on vdizzle, inside `relay-worker/`:
 npx supabase functions deploy relay-agent --project-ref cgahfflzotplqsanetbb --no-verify-jwt
 ```
 
+`--no-verify-jwt` is needed on every deploy: a device-signed call carries no Supabase
+JWT, so without it the platform answers 401 before the function runs.
+
 `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are provided by Supabase. Do not copy
 them anywhere else. The old `RELAY_TOKEN` secret is no longer read by this function.
 The function refuses every call when it cannot read `public.devices`, and writes
@@ -74,3 +102,9 @@ Every call is signed by an approved device, with no shared token. To test the wr
 path from a machine with an approved device key (`~/.chronos/device.key`, or
 `CHRONOS_DEVICE_KEY`), run `sh scripts/write-test.sh`. It signs the request with
 that device's Ed25519 key and writes one `agent_events` row.
+
+The project loop door is built: `{table:"project_events", rows}` goes row by row
+through `loop_event_write` as project `relay`, mode `live`, behind the same device
+signature. The relay Worker signs its copies as its own device `relay-worker` (see
+../README-PROJECT-LOOP.md); they land once the owner approves that device and sets its
+secrets. The other three writes above are planned, not built.
