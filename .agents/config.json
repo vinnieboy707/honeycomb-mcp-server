@@ -3,21 +3,77 @@
   "versionFile": null,
   "test": "python3 -X dev -W error -m unittest discover -s tests",
   "gates": [
-    { "name": "python-syntax", "run": "python3 -m compileall -q honeycomb scripts tests honeycomb_mcp_server.py pickle_rick_terminal.py" },
-    { "name": "python-tests-strict", "run": "python3 -X dev -W error -m unittest discover -s tests" },
-    { "name": "queue-rules", "run": "python3 scripts/check_queue.py" },
-    { "name": "governance-rules", "run": "python3 scripts/check_governance.py" },
-    { "name": "agent-rules", "run": "python3 scripts/check_agent_rules.py" },
-    { "name": "canon-claims", "run": "python3 scripts/check_canon.py" },
-    { "name": "checkpoints", "run": "python3 scripts/check_checkpoints.py" },
-    { "name": "database-snapshot", "run": "python3 scripts/supabase_audit.py --snapshot config/supabase_audit.json" },
-    { "name": "secret-scan", "run": "python3 -m unittest tests.test_rule_r1.TestSecretScan" },
-    { "name": "relay-gate", "run": "sh relay-worker/scripts/gate.sh" },
-    { "name": "chaos-suite", "run": "python3 scripts/run_chaos_suite.py" },
-    { "name": "ruff", "run": "ruff check --no-cache ." },
-    { "name": "handoff-selftest", "run": "node --test .agents/test/handoff.test.mjs" },
-    { "name": "handoff-ledger", "run": "node .agents/handoff.mjs check" }
+    {
+      "name": "python-syntax",
+      "run": "python3 -m compileall -q honeycomb scripts tests honeycomb_mcp_server.py pickle_rick_terminal.py"
+    },
+    {
+      "name": "python-tests-strict",
+      "run": "python3 -X dev -W error -m unittest discover -s tests"
+    },
+    {
+      "name": "queue-rules",
+      "run": "python3 scripts/check_queue.py"
+    },
+    {
+      "name": "governance-rules",
+      "run": "python3 scripts/check_governance.py"
+    },
+    {
+      "name": "agent-rules",
+      "run": "python3 scripts/check_agent_rules.py"
+    },
+    {
+      "name": "canon-claims",
+      "run": "python3 scripts/check_canon.py"
+    },
+    {
+      "name": "checkpoints",
+      "run": "python3 scripts/check_checkpoints.py"
+    },
+    {
+      "name": "database-snapshot",
+      "run": "python3 scripts/supabase_audit.py --snapshot config/supabase_audit.json"
+    },
+    {
+      "name": "secret-scan",
+      "run": "python3 -m unittest tests.test_rule_r1.TestSecretScan"
+    },
+    {
+      "name": "relay-gate",
+      "run": "sh relay-worker/scripts/gate.sh"
+    },
+    {
+      "name": "chaos-suite",
+      "run": "python3 scripts/run_chaos_suite.py"
+    },
+    {
+      "name": "ruff",
+      "run": "ruff check --no-cache ."
+    },
+    {
+      "name": "python-tests-strictest",
+      "run": "python3 -X dev -X warn_default_encoding -W error -m unittest discover -s tests"
+    },
+    {
+      "name": "mypy-strict",
+      "run": "mypy honeycomb scripts tests honeycomb_mcp_server.py pickle_rick_terminal.py"
+    },
+    {
+      "name": "pyright-strict",
+      "run": "pyright"
+    },
+    {
+      "name": "handoff-selftest",
+      "run": "node --test .agents/test/handoff.test.mjs"
+    },
+    {
+      "name": "handoff-ledger",
+      "run": "node .agents/handoff.mjs check"
+    }
   ],
-  "envFiles": [".env"],
+  "envFiles": [
+    ".env"
+  ],
   "protocolStart": "cdd55265b0f9a0161a46a9e431218932fda9adbc"
 }
