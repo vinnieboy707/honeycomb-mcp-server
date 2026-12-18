@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "id": "gate-ruff-clear-the-1018-ruff-findings",
+      "title": "Gate ruff: clear the 1018 ruff findings",
+      "state": "open",
+      "opened": "2026-12-18T20:01:25Z",
+      "next": "Run 'ruff check --no-cache --fix .' (fixes 879 of 1018), review the diff, then fix the rest by hand (EXE001 shebang without +x, BLE001 blind except, PLW1510 subprocess.run without check and the rest), rerun the strict unittest and relay gate, and commit file by file",
+      "route": "ruff 0.16.9 default rules over 59 files on main cdd5526: 1018 findings, top UP006 328, UP032 308, UP045 137, UP035 62, RUF100 41, EXE001 20; worst files honeycomb/router.py 83, honeycomb/drpc.py 54, honeycomb/cell_log.py 51",
+      "owner": "claude",
+      "progress": [],
+      "estimateMin": 180
+    },
+    {
+      "id": "strict-audit-13-bare-except-pass-and-2-false-pos",
+      "title": "Strict audit: 13 bare except-pass and 2 false positives",
+      "state": "open",
+      "opened": "2026-12-18T20:01:25Z",
+      "next": "Give each of the 13 bare 'except: pass' a handled path or a one-line comment saying why (honeycomb_mcp_server.py 66, 78, 87, 301, 308, 319; honeycomb/cell_log.py 279; envfile.py 223; httpd.py 343, 349; vault.py 115; pickle_rick_terminal.py 27; scripts/_harness.py 91), then have Chenzo decide how the audit treats the two deliberate fixtures (see route)",
+      "route": "node .agents/handoff.mjs audit --all on claude/handoff-protocol: 13 silent errors in repo code, plus 2 false positives that are deliberate test data: relay-worker/test/fixtures/main-vp-release/malformed.json is malformed JSON on purpose (syntax row), and .agents/test/handoff.test.mjs:291 is the kit's own planted empty catch inside a string (kit file, byte-identical, must not be edited here)",
+      "owner": "claude",
+      "progress": [],
+      "estimateMin": 60
+    }
+  ]
+}
