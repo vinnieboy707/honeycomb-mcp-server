@@ -1,5 +1,10 @@
 {
-  "kit": "1.0.0",
+  "kit": "1.0.1",
   "nodeMajor": 22,
-  "requiredEnv": ["DRPC_STATISTICS_TOKEN", "DRPC_KEYS_TOKEN", "DRPC_NODECORE_TOKEN", "DRPC_NODECORE_OWNER_ID"]
+  "requiredEnv": [
+    "DRPC_STATISTICS_TOKEN",
+    "DRPC_KEYS_TOKEN",
+    "DRPC_NODECORE_TOKEN",
+    "DRPC_NODECORE_OWNER_ID"
+  ]
 }
