@@ -30,6 +30,7 @@ export const BEAT_KEY = "beat:last";
 export const BEAT_STALE_MS = 10 * 60 * 1000;
 const ALERT_KEY_PREFIX = "alert:";
 const ALERT_DEDUP_MS = 60 * 60 * 1000;
+export const OUTBOUND_TIMEOUT_MS = 10_000;
 export const DAY_KEY_PREFIX = "day:";
 
 // The project loop (chronos-console server/migrations/2026-12-14-project-loop.sql).
@@ -387,6 +388,7 @@ async function notify(env, text, level) {
         tags: level === "alert" ? "rotating_light" : "information_source",
       },
       body: String(text).slice(0, 4000),
+      signal: AbortSignal.timeout(OUTBOUND_TIMEOUT_MS),
     });
     if (!res.ok) {
       console.log("phone push failed: HTTP " + res.status);
@@ -501,6 +503,7 @@ export async function sendReport(env, report, idempotencyKey) {
       method: "POST",
       headers: headers,
       body: JSON.stringify({ from: reportFrom(env), to: [to], subject: report.subject, text: report.text }),
+      signal: AbortSignal.timeout(OUTBOUND_TIMEOUT_MS),
     });
     if (res.ok) return { sent: "sent", detail: "" };
     // 409: this idempotency key was already used today. The mail of that run stands.

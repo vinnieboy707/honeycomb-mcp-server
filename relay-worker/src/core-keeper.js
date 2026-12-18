@@ -14,6 +14,7 @@ import {
   LIQ_TOPIC,
   OPERATOR_LOWER,
   OPERATOR_MIN_WEI,
+  OUTBOUND_TIMEOUT_MS,
   OWNER_MIN_WEI,
   RPC_URLS,
   addNote,
@@ -43,6 +44,7 @@ export async function rpc(method, params) {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: method, params: params || [] }),
+        signal: AbortSignal.timeout(OUTBOUND_TIMEOUT_MS),
       });
       if (!res.ok) {
         const why = method + " -> HTTP " + res.status + " at " + hostOf(RPC_URLS[i]);

@@ -3,17 +3,28 @@
 // Two kinds of write: {table, rows} into one of the five tables below, and
 // {table:'project_events', rows} through the project loop door loop_event_write.
 //
-// The relay Worker holds no Supabase key. It calls this function with the shared
-// relay token. The function holds the service role key and writes only the columns
-// listed below. It never reads a private key, never signs a transaction and never
+// Every call must be signed by an APPROVED device: Ed25519 over `${ts}.${body}`
+// (headers x-device-pub, x-chronos-ts, x-chronos-sig), 60-second window. There is
+// no shared secret: a device that is not approved, or is revoked, is refused.
+// The function holds the service role key and writes only the columns listed
+// below. It never reads a private key, never signs a transaction and never
 // touches executions, approvals or any trading table.
 //
-// Deploy: see ../../README.md. Set the function secret RELAY_TOKEN in Supabase.
-// SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are set by Supabase itself.
+// Deploy: see ../../README.md. SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are set
+// by Supabase itself.
 
 type Row = Record<string, unknown>;
 
 const MAX_ROWS = 50;
+const MAX_BODY = 1_000_000;
+const WINDOW_MS = 60_000;
+const PUB = /^[A-Za-z0-9+/=]{40,120}$/;
+const b64d = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const enc = new TextEncoder();
+
+function reason(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
 
 // Table -> the exact columns this function may write.
 const TABLES: Record<string, { cols: string[]; conflict?: string; kinds?: string[] }> = {
@@ -40,7 +51,7 @@ const TABLES: Record<string, { cols: string[]; conflict?: string; kinds?: string
 // The project loop (chronos-console server/migrations/2026-12-14-project-loop.sql).
 // {table:'project_events', rows} is not a table insert: each row goes through the
 // loop_event_write door, one call per row, and gets its own result. The project is
-// always 'relay' and the mode always 'live': the caller holds the relay token, so a
+// always 'relay' and the mode always 'live': the caller is the relay's approved device, so a
 // row can never speak for another project or call itself a simulation, whatever it
 // carries. The kinds are the ones the hub allows the relay. The door checks the same
 // fields again; these checks name the bad field first.
@@ -98,17 +109,75 @@ async function loopWrite(base: string, key: string, r: any): Promise<unknown> {
 const out = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-// Compare two strings without an early exit, so the time does not leak the match.
-function same(a: string, b: string): boolean {
-  if (typeof a !== "string" || typeof b !== "string") return false;
-  const x = new TextEncoder().encode(a);
-  const y = new TextEncoder().encode(b);
-  if (x.length !== y.length || x.length === 0) return false;
-  let d = 0;
-  for (let i = 0; i < x.length; i = i + 1) d = d | (x[i] ^ y[i]);
-  return d === 0;
-}
+// Refuse unless the body carries a valid Ed25519 signature from an approved device.
+// Every failure is logged and answered; nothing is written on any refusal path.
+async function authentic(req: Request): Promise<{ raw: string; device: string } | Response> {
+  if (req.method !== "POST") return out(405, { error: "POST only" });
+  const raw = await req.text();
+  if (raw.length > MAX_BODY) return out(413, { error: "too large" });
+  const pub = req.headers.get("x-device-pub") || "";
+  const ts = req.headers.get("x-chronos-ts") || "";
+  const sig = req.headers.get("x-chronos-sig") || "";
+  if (!PUB.test(pub) || !/^\d{13}$/.test(ts) || Math.abs(Date.now() - Number(ts)) > WINDOW_MS) {
+    console.error("relay-agent: refused: stale or missing device signature");
+    return out(401, { error: "stale or missing device signature" });
+  }
+  let ok = false;
+  try {
+    const key = await crypto.subtle.importKey("spki", b64d(pub), { name: "Ed25519" }, false, ["verify"]);
+    ok = await crypto.subtle.verify("Ed25519", key, b64d(sig), enc.encode(`${ts}.${raw}`));
+  } catch (error) {
+    console.error("relay-agent: refused: signature check error: " + reason(error));
+    ok = false;
+  }
+  if (!ok) {
+    console.error("relay-agent: refused: bad signature");
+    return out(401, { error: "bad signature" });
+  }
 
+  const base = Deno.env.get("SUPABASE_URL");
+  const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!base || !key) {
+    console.error("relay-agent: refused: Supabase env is missing");
+    return out(503, { error: "Supabase env is missing" });
+  }
+
+  let res: Response;
+  try {
+    res = await fetch(`${base}/rest/v1/devices?select=id,status,code&pubkey=eq.${encodeURIComponent(pub)}`, {
+      headers: { apikey: key, authorization: `Bearer ${key}` },
+    });
+  } catch (error) {
+    console.error("relay-agent: device lookup failed: " + reason(error));
+    return out(503, { error: "device lookup failed" });
+  }
+  if (!res.ok) {
+    console.error(`relay-agent: device lookup returned HTTP ${res.status}`);
+    return out(503, { error: "device lookup failed", status: res.status });
+  }
+
+  let list: unknown;
+  try {
+    list = await res.json();
+  } catch (error) {
+    console.error("relay-agent: device lookup returned bad JSON: " + reason(error));
+    return out(503, { error: "device lookup failed" });
+  }
+  if (!Array.isArray(list)) {
+    console.error("relay-agent: device lookup returned a non-list answer");
+    return out(503, { error: "device lookup failed" });
+  }
+  const dev = list[0] as { id?: unknown; status?: unknown; code?: unknown } | undefined;
+  if (!dev) {
+    console.error("relay-agent: refused: unknown device");
+    return out(403, { error: "unknown device: run chronos device" });
+  }
+  if (dev.status !== "approved") {
+    console.error(`relay-agent: refused: device ${String(dev.status)}`);
+    return out(403, { error: `device ${String(dev.status)}: approve it in the portal (code ${String(dev.code)})` });
+  }
+  return { raw, device: String(dev.id) };
+}
 function clip(value: unknown, max: number): string | undefined {
   if (typeof value !== "string") return undefined;
   const text = value.trim();
@@ -125,17 +194,12 @@ function keep(row: Row, cols: string[]): Row {
 }
 
 Deno.serve(async (req: Request) => {
-  if (req.method !== "POST") return out(405, { error: "POST only" });
-
-  const want = Deno.env.get("RELAY_TOKEN") ?? "";
-  if (want.length === 0) return out(503, { error: "RELAY_TOKEN is not set for this function" });
-  const header = req.headers.get("authorization") ?? "";
-  const got = header.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : "";
-  if (!same(got, want)) return out(401, { error: "bad or missing token" });
+  const a = await authentic(req);
+  if (a instanceof Response) return a;
 
   let body: any;
   try {
-    body = await req.json();
+    body = JSON.parse(a.raw);
   } catch {
     return out(400, { error: "body must be JSON" });
   }

@@ -6,10 +6,13 @@ the edge function `relay-agent`.
 
 ## Why a function and not a key in the Worker
 
-The Worker must not hold a service role key. It holds one shared token, the same
-`RELAY_TOKEN` it already uses. The edge function holds the Supabase key and writes
-only the columns listed below. If the Worker leaks, the attacker gets one narrow
-path with a token you can rotate, not the database.
+The Worker must not hold a service role key. The edge function holds the Supabase
+key and writes only the columns listed below. Every call must be signed by an
+approved device: Ed25519 over `${ts}.${body}` with headers `x-device-pub`,
+`x-chronos-ts`, `x-chronos-sig`, inside a 60-second window. The device must exist
+in `public.devices` with status `approved`. There is no shared secret: a missing,
+bad, stale, unknown, pending or revoked device signature is refused and writes
+nothing. If a device key leaks, revoke that device in the portal.
 
 ## Tables it writes (they already exist - nothing new is created)
 
@@ -57,16 +60,19 @@ function holds.
 
 ```
 POST https://cgahfflzotplqsanetbb.supabase.co/functions/v1/relay-agent
-authorization: Bearer <RELAY_TOKEN>
 content-type: application/json
+x-device-pub: <base64 SPKI Ed25519 public key of an approved device>
+x-chronos-ts: <13-digit epoch milliseconds>
+x-chronos-sig: <base64 Ed25519 signature over "<ts>.<exact body text>">
 
 {"table":"agent_events","rows":[{"agent":"cloudflare-ai","severity":"warn","source":"relay/daily","message":"operator balance under 0.0002 ETH"}]}
 ```
 
 Answer: `{"ok":true,"table":"agent_events","written":1,"rows":[...]}`.
 
-Errors: `401` wrong token, `400` bad table or row, `422` the database refused the
-write (the message says why), `503` a secret is missing.
+Errors: `401` stale, missing or bad signature, `403` unknown, pending or revoked
+device, `400` bad table or row, `422` the database refused the write (the message
+says why), `503` the Supabase env is missing or the device lookup failed.
 
 ## Deploy the function
 
@@ -76,20 +82,13 @@ Run on vdizzle, inside `relay-worker/`:
 npx supabase functions deploy relay-agent --project-ref cgahfflzotplqsanetbb --no-verify-jwt
 ```
 
-`--no-verify-jwt` is needed on every deploy: the relay token is not a Supabase JWT, so
-without it the platform answers 401 before the function runs.
-
-Then set the one secret it needs, in the Supabase dashboard under Project Settings ->
-Edge Functions -> Secrets, or with the CLI:
-
-```
-npx supabase secrets set RELAY_TOKEN=<the same value as the Worker secret> --project-ref cgahfflzotplqsanetbb
-```
+`--no-verify-jwt` is needed on every deploy: a device-signed call carries no Supabase
+JWT, so without it the platform answers 401 before the function runs.
 
 `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are provided by Supabase. Do not copy
-them anywhere else.
-
-Until `RELAY_TOKEN` is set, the function answers `503` and writes nothing.
+them anywhere else. The old `RELAY_TOKEN` secret is no longer read by this function.
+The function refuses every call when it cannot read `public.devices`, and writes
+nothing.
 
 ## What the relay does with it
 
@@ -99,9 +98,13 @@ Until `RELAY_TOKEN` is set, the function answers `503` and writes nothing.
 - The AI review writes one `ai_findings` row with `status = "open"` when it proposes a
   change, plus one `agent_events` row that says what it looked at.
 
-Those three are planned, not built: the Worker does not write them yet.
+Every call is signed by an approved device, with no shared token. To test the write
+path from a machine with an approved device key (`~/.chronos/device.key`, or
+`CHRONOS_DEVICE_KEY`), run `sh scripts/write-test.sh`. It signs the request with
+that device's Ed25519 key and writes one `agent_events` row.
 
-What is built is the project loop: a note from chenzo, a reply, a stored alert and a
-heartbeat each go to `project_events` through this function (see ../README.md,
-"Project loop"). The Worker needs one secret for it, `RELAY_AGENT_URL`, plus the
-`RELAY_TOKEN` it already has. It holds no Supabase key.
+The project loop door is built: `{table:"project_events", rows}` goes row by row
+through `loop_event_write` as project `relay`, mode `live`, behind the same device
+signature. The relay Worker's copies (see ../README.md, "Project loop") still carry
+`RELAY_TOKEN` and are refused until the Worker signs as an approved device. The other
+three writes above are planned, not built.

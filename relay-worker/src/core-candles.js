@@ -13,6 +13,7 @@ import {
   HUNTER_POOLS,
   HUNTER_QUERY,
   HUNTER_SEARCH,
+  OUTBOUND_TIMEOUT_MS,
   PICK_KEY,
   PICK_TTL,
   POOL_META_PREFIX,
@@ -114,6 +115,7 @@ async function httpJson(meter, url) {
   meter.calls = meter.calls + 1;
   const res = await fetch(url, {
     headers: { accept: "application/json", "user-agent": "honeycomb-relay/1.0 (read only)" },
+    signal: AbortSignal.timeout(OUTBOUND_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error("HTTP " + res.status + " from " + hostOf(url));
   try {

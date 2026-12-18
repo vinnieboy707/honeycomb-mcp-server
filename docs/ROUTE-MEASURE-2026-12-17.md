@@ -363,3 +363,310 @@ Size is the USD value of weETH sold at the same-block Aave oracle price, so the 
 - **Still conditional:** rank 1 health factor is 1.00068469 at block 26651497, above 1.00, so it cannot be liquidated at this block. No vote is proposed from these quotes.
 
 **Clear answer:** At $50, $200 and $1,000, the current 0.01% weETH pool beats the deeper 0.05% pool by about 4 bps on net after swap cost and gas (up to $0.40 at $1,000), and it clears the 30 bps floor only at $1,000, not at $50 or $200.
+
+## Hottest account — exact break-even size on the 0.01% path (19:51 UTC)
+
+This section keeps every earlier table unchanged. It makes a fresh read for the same hottest account `0xe83f596297dc4ebbd97e7e17843716103cddbdf6` at pinned block **26652269** (chain 1) through `https://eth.drpc.org`, from **2026-12-17T19:51:42.350Z to 19:51:43.719Z UTC**. Scope: read-only. No keys, no signatures, no sends, no money moved.
+
+**Key result:** at block 26652269, the current allowlisted 0.01% weETH/WETH path first clears the 30 bps floor at **$61.13956327280502767475864780** (exact USD at the same-block Aave oracle price; `0.036980360189277258` weETH in). At the current `MAX_TRADE_USD` 50, no allowed size clears: the $50 quote gives 17.034470489647771931 bps. The path first clears a 50 bps target at **$93.15371846333911309461811770** and a 75 bps target at **$269.67787607845920958254310290**. `MAX_TRADE_USD_CEILING` 1000 is above all three sizes, so the ceiling does not need to change for these targets. At the $1,000 ceiling the measured net edge is 84.626845064416931542 bps; a target floor above that would need a size above the ceiling and a ceiling change.
+
+### Fresh read at block 26652269
+
+- Block: **26652269**, hash `0x0a8dce945f610770047e719f51dc213be037673863ebebff53c8d3e84e9ed40a`, timestamp 2026-12-17T19:51:35.000Z, base fee 204,383,433 wei (0.204383433 gwei), read 2026-12-17T19:51:42.580Z. Source: https://etherscan.io/block/26652269.
+- Prices: AaveOracle `0x54586bE62E3c3580375aE3723C145253060Ca0C2`, weETH **$1,653.2982091** (read 19:51:42.751Z) and WETH **$1,488.43969495** (read 19:51:42.849Z), at block 26652269. Source: https://etherscan.io/address/0x54586bE62E3c3580375aE3723C145253060Ca0C2.
+- Gas: `eth_gasPrice` = 204,398,410 wei = **0.20439841 gwei**, read 19:51:42.693Z. Gas units **1,169,527** are carried from the same-block 17:16 read. Gas cost = 1,169,527 × 204,398,410 wei × $1,488.43969495 = **$0.35581070420711352595604650** per liquidation.
+- Pool: `0x202A6012894Ae5c288eA824cbc8A9bfb26A49b93`, fee 100 (**1 bp**), token0 WETH, token1 weETH, liquidity `519117980724812657131062`, `sqrtPriceX96` `75209424028648229868050664428`, tick -1042, balances 464.472464551507003775 weETH / 1534.082139722117538521 WETH, `allowedPath` true (path hash `0xd7e1ad3e4ff7fe13935450b10c3f4c4540476b2e98e012b869798137762f71e8`, FlashLiquidator `0xeD36Fb8eb38804bf3E9685aeEc9190E36BDeC0Fa`), all at block 26652269, read 2026-12-17T19:51:42.945Z. Source: https://etherscan.io/address/0x202A6012894Ae5c288eA824cbc8A9bfb26A49b93.
+- Quotes: Uniswap V3 QuoterV2 `0x61fFE014bA17989E743c5F6cB21bF9697530B21e`, `quoteExactInput(bytes path, uint256 amountIn)` on the 43-byte weETH→WETH path at block 26652269. Source: https://etherscan.io/address/0x61fFE014bA17989E743c5F6cB21bF9697530B21e.
+- Account terms: e-mode 1 bonus 10100 bps and protocol fee 1000 bps give bonus after protocol = **90000/1009 bps** (the carried rank-1 value printed as 89.1972249752 bps in the earlier section). Flash fee is 0 (Balancer V2). Net formula: `net = size × (9/1009 − 1/10000) − size × priceImpactBps / 10000 − gas`; net edge bps = `net / size × 10000`. Price impact = `(spotOut − quotedWethOut) / spotOut × 10000` at the same block, with spotOut after the 1 bp pool fee.
+
+### Exact smallest clearing sizes at block 26652269
+
+A trade clears a target floor when net edge bps is at or above it. Each row is the smallest weETH input in 1 wei steps that clears; the previous wei row is one wei less and does not clear. The quoted output at each threshold and at the previous wei was checked with a real QuoterV2 call and matched the exact same-tick formula to 0 wei. **0 FAILED, 0 excluded.** Size values and token amounts are exact decimals. Price impact and net edge bps are shown to 18 decimal places (truncated, not rounded); exact ratios are `(spotOut − quotedOut) / spotOut` and `net / size`.
+
+| Target floor (bps) | Smallest clearing size (USD) | weETH in | WETH out | Price impact (bps) | Net edge (bps) | Previous wei size (USD) | Previous net edge (bps) | Quote read time (UTC) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 30 | 61.13956327280502767475864780 | 0.036980360189277258 | 0.041033854543135811 | 0.000750358699246128 | 30.000000000000164794 | 61.13956327280502602146043870 | 29.999999999999946231 | 2026-12-17T19:51:43.185Z |
+| 50 | 93.15371846333911309461811770 | 0.056344171880551947 | 0.062520171534992563 | 0.001143264631429168 | 50.000000000000080727 | 93.15371846333911144131990860 | 49.999999999999937633 | 2026-12-17T19:51:43.340Z |
+| 75 | 269.67787607845920958254310290 | 0.163115083893584319 | 0.180994421876304141 | 0.003309724140410271 | 75.000000000000024214 | 269.67787607845920792924489380 | 74.999999999999974939 | 2026-12-17T19:51:43.448Z |
+
+All three quotes use the pool and QuoterV2 above at block 26652269. Source URL for every quote: https://etherscan.io/address/0x202A6012894Ae5c288eA824cbc8A9bfb26A49b93.
+
+Reference quotes at requested sizes (actual USD at oracle price):
+
+- $50: actual **49.99999999999999967443684320**, weETH in 0.030242577972196752, WETH out 0.033557530433309668, price impact 0.000613644152515475 bps, net **$0.085172352448238859**, net edge **17.034470489647771931 bps**, clears 30: **No** (read 2026-12-17T19:51:43.562Z).
+- $200: actual **199.99999999999999869774737280**, weETH in 0.120970311888787008, WETH out 0.134230097022384449, price impact 0.002454576157013082 bps, net **$1.408084703774206062**, net edge **70.404235188710303566 bps**, clears 30: **Yes** (read 2026-12-17T19:51:43.620Z).
+- $1,000: actual **999.99999999999999844863149130**, weETH in 0.604851559443935043, WETH out 0.671149826156577839, price impact 0.012272868734926254 bps, net **$8.462684506441693141**, net edge **84.626845064416931542 bps**, clears 30: **Yes** (read 2026-12-17T19:51:43.715Z).
+
+### Exact cap and floor lines to change
+
+**No change needed for the 30 bps floor; the cap is too low.** `MAX_TRADE_USD` is 50 and the gate refuses when notional is greater than the cap (`relay-worker/src/intent-gate.js:192`). Because the first 30 bps clearing size is `$61.13956327280502767475864780`, raise the exact minimum cap to that value (or higher). For a 50 bps floor the exact minimum cap is `$93.15371846333911309461811770`; for a 75 bps floor it is `$269.67787607845920958254310290`. The ceiling `MAX_TRADE_USD_CEILING` 1000 stays, because all three values are at or below it.
+
+| File and line | Current text | Change needed and why |
+| --- | --- | --- |
+| `relay-worker/src/intent-gate.js:8` | `export const MAX_TRADE_USD = 50;` | Raise to at least `61.13956327280502767475864780` for the 30 bps floor (or at least the chosen target's exact size above). Line 192 then stops refusing those sizes. |
+| `relay-worker/src/intent-gate.js:7` | `export const MIN_EDGE_BPS = 30;` | No change for a 30 bps floor. Change to `50` (or `75`) only if the higher target becomes the required floor. |
+| `relay-worker/contract.json:76` | `{ "id": "MAX_TRADE_USD", "value": 50 }` | Same raised cap. Line 73 (`MIN_EDGE_BPS` 30) stays unless the floor changes; line 77 (`MAX_TRADE_USD_CEILING` 1000) stays. |
+| `relay-worker/TRADING.md:112` | caps table row: `MAX_TRADE_USD` 50 | Same raised cap. Line 119 repeats `MAX_TRADE_USD 50`; line 109 is `MIN_EDGE_BPS` 30 and line 113 is ceiling 1000. |
+| `docs/TRADE-INTENT-EXECUTOR.md:20` | `export const MAX_TRADE_USD = 50;` | Same raised cap. Lines 28-29, 94 and 306 repeat `MAX_TRADE_USD` 50 or `$50`. For a higher floor, also line 19, lines 26-27, lines 93 and 110, and the 30 bps example/red-proof lines 122, 304, 318 and 327-331. |
+| `relay-worker/README.md:255` | prose: `MIN_EDGE_BPS` 30, `MAX_TRADE_USD` 50 | Same raised cap; change the floor value there only if the floor changes. |
+| `relay-worker/skills/rules-and-claims/SKILL.md:68-69` | cap list: `MAX_TRADE_USD` 50, `MAX_TRADE_USD_CEILING` 1000 | Same raised cap; change `MIN_EDGE_BPS` 30 only if the floor changes. |
+| `relay-worker/test/intent-gate.test.mjs:108`, `:123`, `:308-314`; `relay-worker/test/intent-preflight.test.mjs:53` | checks pin `MAX_TRADE_USD` 50 and the refusal text `MAX_TRADE_USD 50` | Update with the cap change. Tests that pin `MIN_EDGE_BPS` 30 (`intent-gate.test.mjs:107`, `:122`, `:257-271`; `intent-preflight.test.mjs:52`; `quoter-preflight.mjs:503`; `quoter-preflight.test.mjs:179`) also need the floor change if the floor moves. |
+
+If the cap stays at $50 and the floor stays at 30 bps, no size is allowed that clears. Lowering the floor to the $50 net edge (17.034470489647771931 bps) would make the $50 quote clear, but that needs `MIN_EDGE_BPS` to drop below 30 and is below the trading test's 20 bps guard; this run does not propose it. Rank 1 health factor was 1.00068469 at the earlier block 26651497 and is not rechecked here; these remain conditional estimates, not a vote or an executed trade.
+
+**Clear answer:** At block 26652269 the 0.01% weETH path first clears 30 bps at **$61.13956327280502767475864780** (50 bps at **$93.15371846333911309461811770**, 75 bps at **$269.67787607845920958254310290**), so `MAX_TRADE_USD` must rise above 50 to at least the exact 30 bps size; the $1,000 ceiling already covers these targets.
+
+## Second independent check — break-even size confirmation (21:37 UTC)
+
+This section keeps every earlier table unchanged. It is a read-only second check of the 30 bps break-even size at block 26652269 and a fresh-block read at block 26652797. No keys, no signatures, no sends, no money moved.
+
+**Result: PASS for the m16 value at block 26652269.** A different method (exact local Uniswap V3 same-tick math from fresh pool state, not a QuoterV2 threshold search) and a different RPC (`https://cloudflare-eth.com` archive reads, not `https://eth.drpc.org`) reproduce **$61.13956327280502767475864780** to the wei. A direct QuoterV2 call through Cloudflare returns the same WETH out at the threshold and at one wei less (0 wei difference). The fresh-block value at block 26652797 with the fresh Cloudflare gas price is **$41.61029538186762680493837805**. It differs from the old value because the fresh gas price is lower (0.138994703 gwei vs 0.204398410 gwei) and the pool and oracle state moved slightly. That is an input change, not a method disagreement: with m16's gas price applied to the fresh block state the value is $61.19019733891836597825007503; with the fresh gas price applied to the old block state it is $41.57586342294349652913904030.
+
+### Side-by-side values
+
+| Check | Block | Method and source | Read time (UTC) | Smallest 30 bps size (USD) | Agreement |
+| --- | --- | --- | --- | --- | --- |
+| m16 (first measure) | 26652269 | Uniswap V3 QuoterV2 `quoteExactInput` + same-tick formula via `https://eth.drpc.org` | 2026-12-17T19:51:43.185Z | 61.13956327280502767475864780 | Baseline |
+| m25 (second method, same block) | 26652269 | Exact local V3 same-tick math from `slot0` + `liquidity` via `https://cloudflare-eth.com`; QuoterV2 cross-check via Cloudflare | 2026-12-17T21:37:45.827Z | 61.13956327280502767475864780 | **PASS (exact match)** |
+| m25 (fresh block, fresh gas) | 26652797 | Same local V3 math and QuoterV2 cross-check via `https://cloudflare-eth.com`; fresh `eth_gasPrice` from Cloudflare | 2026-12-17T21:37:47.379Z | 41.61029538186762680493837805 | Differs: gas price and state moved; cause below |
+
+### Old block 26652269 — independent method details
+
+- Block: **26652269**, hash `0x0a8dce945f610770047e719f51dc213be037673863ebebff53c8d3e84e9ed40a`, timestamp 2026-12-17T19:51:35Z, base fee 204,383,433 wei; read 2026-12-17T21:37:44.554Z via `https://cloudflare-eth.com`. Source: https://etherscan.io/block/26652269.
+- Prices: AaveOracle `0x54586bE62E3c3580375aE3723C145253060Ca0C2`, weETH **$1,653.29820910** (read 21:37:44.644Z) and WETH **$1,488.43969495** (read 21:37:44.711Z), at block 26652269. Source: https://etherscan.io/address/0x54586bE62E3c3580375aE3723C145253060Ca0C2.
+- Pool: `0x202A6012894Ae5c288eA824cbc8A9bfb26A49b93`, fee 100 (1 bp), token0 WETH, token1 weETH, `sqrtPriceX96` `75209424028648229868050664428`, tick -1042, liquidity `519117980724812657131062`; `slot0` read 21:37:44.775Z, `liquidity` read 21:37:44.837Z. Source: https://etherscan.io/address/0x202A6012894Ae5c288eA824cbc8A9bfb26A49b93.
+- Gas price: m16's block gas price **204,398,410 wei** (0.204398410 gwei) is carried for the same-block method check. The fresh `eth_gasPrice` read from Cloudflare at 21:37:45.488Z is **138,994,703 wei** (0.138994703 gwei). Gas units 1,169,527, flash fee 0, floor 30 bps, bonus after protocol 90000/1009 bps and pool fee 1 bp are the same assumptions as m16.
+- Local method: `amountAfterFee = floor(A × 9999 / 10000)`; `sqrtNext = S + floor((amountAfterFee << 96) / L)`; `WETH out = floor(floor((L << 96) × (sqrtNext − S) / sqrtNext) / S)`; `size = A × weETH price / 1e26`; `impact = 1 − WETH out / (A × 2^192 × 9999 / (S^2 × 1e6))`; `net = size × 9/1009 − size × 1/10000 − size × impact − gas`; `net edge bps = net / size × 10000`.
+- At the threshold **A = 36,980,360,189,277,258 wei weETH** (`0.036980360189277258` weETH): local WETH out **41,033,854,543,135,811 wei** (`0.041033854543135811` WETH), QuoterV2 WETH out 41,033,854,543,135,811 wei (0 wei difference; quote read 21:37:45.827Z). Size **$61.13956327280502767475864780**; impact **0.000750358699246128 bps**; gas **$0.35581070420711352595604650**; net **$0.183418689818416090568445542329**; net edge **30.000000000000164794 bps**. At A − 1 wei (`36,980,360,189,277,257`): WETH out 41,033,854,543,135,809 wei (QuoterV2 matches, 0 wei difference; read 21:37:45.534Z); size **$61.13956327280502602146043870**; net edge **29.999999999999946231 bps**. Both values match m16 exactly.
+
+### Fresh block 26652797 — fresh gas and state
+
+- Block: **26652797**, hash `0xd1b33ed2e9f3403665b710d0b76d1c75040e1d9d9ed97197f10b15a4e81aa718`, timestamp 2026-12-17T21:37:35Z, base fee 138,982,201 wei; read 2026-12-17T21:37:46.163Z via `https://cloudflare-eth.com`. Source: https://etherscan.io/block/26652797.
+- Prices: weETH **$1,654.68602849** (read 21:37:46.430Z) and WETH **$1,489.67237867** (read 21:37:46.583Z), at block 26652797.
+- Pool: same pool and fee 100 (1 bp), token0 WETH, token1 weETH; `sqrtPriceX96` `75207961953443219389339558023`, tick -1042, liquidity `519117980724812657131062`; `slot0` read 21:37:46.671Z, `liquidity` read 21:37:46.832Z. The threshold quote stays inside tick -1042 (sqrtNext `75207965791004106952828153117` is below the next tick boundary `75210016877405489294338135922`).
+- Fresh gas price: `eth_gasPrice` **138,994,703 wei** (0.138994703 gwei), read 2026-12-17T21:37:47.257Z via `https://cloudflare-eth.com`.
+- At the threshold **A = 25,146,943,084,930,445 wei weETH** (`0.025146943084930445` weETH): local WETH out **27,904,437,513,989,951 wei** (`0.027904437513989951` WETH), QuoterV2 WETH out 27,904,437,513,989,951 wei (0 wei difference; quote read 21:37:47.379Z). Size **$41.61029538186762680493837805**; impact **0.000510259897370073 bps**; gas **$0.24215824895589744095419027**; net **$0.124830886145603592441184168197**; net edge **30.000000000000171117 bps**. At A − 1 wei (`25,146,943,084,930,444`): WETH out 27,904,437,513,989,949 wei (QuoterV2 matches, 0 wei difference; read 21:37:47.300Z); size **$41.61029538186762515025234956**; net edge **29.999999999999849734 bps**.
+- Cause of the difference from m16's $61.13956327280502767475864780: fixed gas cost is lower at the fresh Cloudflare gas price, so a smaller trade spreads gas over the 30 bps margin. Control values with one input swapped: old block 26652269 state + fresh gas price = **$41.57586342294349652913904030** (threshold A 25,147,225,826,595,433 wei; net edge 30.000000000000300686 bps); fresh block 26652797 state + old gas price 0.204398410 gwei = **$61.19019733891836597825007503** (threshold A 36,979,944,403,566,447 wei; net edge 30.000000000000061409 bps). This isolates the cause as gas price, with a small pool/oracle state effect.
+- Limits: n=1 per block. The fresh-block value moves with gas price and pool state; it is not a fixed threshold. No vote is proposed from this confirmation. Rank 1 health factor was not rechecked at block 26652797.
+
+**Clear answer:** PASS for the m16 break-even size at block 26652269: **$61.13956327280502767475864780** (QuoterV2 via drpc, 19:51:43.185Z) and **$61.13956327280502767475864780** (local V3 math + QuoterV2 cross-check via Cloudflare, 21:37:45.827Z) agree to the wei. The fresh block 26652797 value with fresh Cloudflare gas is **$41.61029538186762680493837805**; it differs because gas price fell from 0.204398410 to 0.138994703 gwei.
+
+## Fresh Base route scan — fee tiers and sizes $50–$1,000 (22:33–22:36 UTC)
+
+**No route clears the 30 bps floor at any size.** This read-only run scanned **26 routes** at sizes **$50, $100, $500 and $1,000** (104 path quotes) at one pinned Base block. Every size on every route is below +30 bps after swap cost and gas. The best route is **Base `cbBTC>USDC` 0.05%** at **$100**: net **$0.117791938232113014** (**11.779196841017973715 bps**). The other positive routes at $100 are `WETH>USDC` 0.01% (+$0.093071831075313066, 9.307183107531306628 bps), `WETH>USDC` 0.05% (+$0.028235137890033066, 2.823513789003306625 bps) and `cbBTC>WETH` 0.05% (+$0.017693342645533041, 1.769334717853320236 bps). All other routes lose money at $100. **No vote is proposed from this run.**
+
+- Block: **71782248**, chain id 8453 (Base), hash `0x3e891fa5531da1a3efc061b1ecf39d809011adafde366ee9b43ba8f7bb7e7fba`, timestamp **2026-12-17T22:33:45Z**, base fee 5,000,000 wei, read 2026-12-17T22:36:22.156Z via `https://base-rpc.publicnode.com` (fallback `https://mainnet.base.org`). Source: https://basescan.org/block/71782248.
+- Scope: read-only chain calls. No keys, no signatures, no sends, no money moved, no code or constant changed. **0 FAILED, 0 excluded.**
+- Gas: `eth_gasPrice` = **6,000,000 wei = 0.006 gwei**, read 2026-12-17T22:36:22.592Z. Base L1 fee: GasPriceOracle `0x420000000000000000000000000000000000000F`, `getL1Fee` on the 160-byte `0x01` placeholder = **1,319,507,305 wei = $0.000001944848206985**, read 2026-12-17T22:36:22.701Z. Source: https://basescan.org/address/0x420000000000000000000000000000000000000F.
+- Prices (Dexscreener token endpoints, top Base pair by liquidity at the read time): WETH **$1,473.92** (pair `0x6c561B446416E1A00E8E93E221854d6eA4171372`, read 22:36:22.332Z), USDC **$0.9999** (pair `0x0E635F8EeED4F7279d56692D552F034ECE136019`, read 22:36:22.374Z), cbBTC **$45,558.49** (pair `0x7AeA2E8A3843516afa07293a10Ac8E49906dabD1`, read 22:36:22.414Z), cbZEC **$673.90** (pair `0xE7030bE388b8E247aBe0C9fa876673e83fBcBD3C`, read 22:36:22.471Z). Source format: `https://api.dexscreener.com/latest/dex/tokens/<token address>`.
+- Quoter: Uniswap V3 QuoterV2 on Base `0x3d4e44Eb1374240CE5F1B871ab261CD16335B76a`, `quoteExactInput(bytes path, uint256 amountIn)` at block 71782248. Source: https://basescan.org/address/0x3d4e44Eb1374240CE5F1B871ab261CD16335B76a and https://developers.uniswap.org/docs/protocols/v3/deployments/v3-base-deployments (deployment page read 2026-12-17T16:07:33Z).
+- Pools: Uniswap V3 Factory `0x33128a8fC17869897dcE68Ed026d694621f6FDfD`, `getPool(tokenA, tokenB, fee)`, then pool `fee()`, `slot0()`, `liquidity()`, `token0()` and `token1()` at block 71782248. Pool reads: 2026-12-17T22:36:22.826Z to 22:36:23.440Z. Source: https://basescan.org/address/0x33128a8fC17869897dcE68Ed026d694621f6FDfD.
+- Method: each route was measured at the same pinned block. Size is the USD value of the input token at the same-block read price: `amountIn = floor(target USD × 10^decimalsIn / priceIn)`. Swap fee and price impact are inside the QuoterV2 output. `quoteOutUsd = quoted output × output price`; `gasUsd = gasEstimate × gasPrice × WETH price`; `l1Usd` is the L1 fee in USD; `netUsd = quoteOutUsd − inputUsd − gasUsd − l1Usd`; `edgeBps = netUsd / inputUsd × 10000`. **No 30 bps slippage reserve and no revert reserve are subtracted**; net is after swap cost and gas only, as requested. Values are truncated, not rounded.
+- Second quote method cross-check: every path quote was checked with QuoterV2 `quoteExactInputSingle` on each hop in sequence. The final output matched the path quote to **0 wei in all 104 quotes**. As an extra check, exact local V3 same-tick integer math from the same-block `slot0` and `liquidity` matched to **0 wei in all 6 quotes where no initialized tick was crossed**.
+
+### Pools found at block 71782248
+
+For cbBTC/USDC, cbBTC/WETH and WETH/USDC, all three requested tiers exist: 100 (0.01%), 500 (0.05%) and 3000 (0.30%). USDC/cbZEC has **no** 0.01%, 0.05% or 0.30% pool; only the prior 10000 (1.00%) pool exists.
+
+| Pair | Fee tier | Pool address | Tick | Liquidity | Slot0 read (UTC) |
+| --- | --- | --- | --- | --- | --- |
+| USDC/cbZEC | 10000 (1.00%) | `0x824ed9d2f9ca65636eba5a89d3bc3c9fe7cc3f9a` | -19134 | 158137463888 | 2026-12-17T22:36:23.440Z |
+| WETH/USDC | 100 (0.01%) | `0xb4cb800910b228ed3d0834cf79d697127bbb00e5` | -203352 | 39860698387575974 | 2026-12-17T22:36:23.389Z |
+| WETH/USDC | 500 (0.05%) | `0xd0b53d9277642d899df5c87a3966a349a798f224` | -203355 | 350103355757779648 | 2026-12-17T22:36:23.390Z |
+| WETH/USDC | 3000 (0.30%) | `0x6c561b446416e1a00e8e93e221854d6ea4171372` | -203364 | 12558177796713139084 | 2026-12-17T22:36:23.401Z |
+| cbBTC/USDC | 100 (0.01%) | `0xe9e25e35aa99a2a60155010802b81a25c45ba185` | -61204 | 3196139 | 2026-12-17T22:36:22.826Z |
+| cbBTC/USDC | 500 (0.05%) | `0xfbb6eed8e7aa03b138556eedaf5d271a5e1e43ef` | -61237 | 1083717994133 | 2026-12-17T22:36:22.827Z |
+| cbBTC/USDC | 3000 (0.30%) | `0xec558e484cc9f2210714e345298fdc53b253c27d` | -61237 | 335558033141 | 2026-12-17T22:36:22.828Z |
+| cbBTC/WETH | 100 (0.01%) | `0x4c1e404a013bf1917faf2dbf5e5cef3e9bafb5aa` | -264588 | 2224570461034 | 2026-12-17T22:36:22.829Z |
+| cbBTC/WETH | 500 (0.05%) | `0x7aea2e8a3843516afa07293a10ac8e49906dabd1` | -264590 | 367191238246990796 | 2026-12-17T22:36:22.830Z |
+| cbBTC/WETH | 3000 (0.30%) | `0x8c7080564b5a792a33ef2fd473fba6364d5495e5` | -264587 | 67974931974384293 | 2026-12-17T22:36:22.831Z |
+
+Pool source URLs: `https://basescan.org/address/<pool address>` at the slot0 read time above.
+
+### Ranked by net profit at $100
+
+All 26 routes are ranked by net profit at $100, highest first. Every route clears 30 bps at **none** of the four sizes. Quote read windows cover all four sizes on that route; full timestamps in UTC.
+
+| Rank | Route | Fee tier | Net $50 (USD) | Net $100 (USD) | Net $500 (USD) | Net $1,000 (USD) | Net edge at $100 (bps) | Clears 30 bps | Quote read window (UTC) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | Base `cbBTC>USDC` | 0.05% | $0.058648542032113014 | $0.117791938232113014 | $0.583599611900593014 | $1.146184857673873014 | 11.779196841017973715 | No — none of 4 sizes | 2026-12-17T22:36:24.322Z to 2026-12-17T22:36:24.352Z |
+| 2 | Base `WETH>USDC` | 0.01% | $0.047809627843793777 | $0.093071831075313066 | $0.383798919222353273 | $0.536100822517713532 | 9.307183107531306628 | No — none of 4 sizes | 2026-12-17T22:36:26.139Z to 2026-12-17T22:36:26.323Z |
+| 3 | Base `WETH>USDC` | 0.05% | $0.013980063590033777 | $0.028235137890033066 | $0.128804531224433273 | $0.221128155928113532 | 2.823513789003306625 | No — none of 4 sizes | 2026-12-17T22:36:26.508Z to 2026-12-17T22:36:26.600Z |
+| 4 | Base `cbBTC>WETH` | 0.05% | $0.008472577817230581 | $0.017693342645533041 | $0.091317126227489861 | $0.181737305512338015 | 1.769334717853320236 | No — none of 4 sizes | 2026-12-17T22:36:25.431Z to 2026-12-17T22:36:25.531Z |
+| 5 | Base `WETH>cbBTC` | 0.05% | -$0.060523006993166222 | -$0.119761853893166933 | -$0.594583798893166726 | -$1.190161362193166467 | -11.976185389316693382 | No — none of 4 sizes | 2026-12-17T22:36:25.565Z to 2026-12-17T22:36:25.685Z |
+| 6 | Base `USDC>WETH` | 0.01% | -$0.062582238686386877 | -$0.127584119885669104 | -$0.764953640501295584 | -$1.854886129630226071 | -12.758411988579668811 | No — none of 4 sizes | 2026-12-17T22:36:26.365Z to 2026-12-17T22:36:26.453Z |
+| 7 | Base `USDC>WETH` | 0.05% | -$0.065733136389881991 | -$0.131071919743706681 | -$0.667208639845553330 | -$1.370698387694577119 | -13.107191974383775351 | No — none of 4 sizes | 2026-12-17T22:36:26.608Z to 2026-12-17T22:36:27.008Z |
+| 8 | Base `cbBTC>USDC` | 0.30% | -$0.070389101233486985 | -$0.140230805233486985 | -$0.724911700737166985 | -$1.518119663935726985 | -14.023084116034802919 | No — none of 4 sizes | 2026-12-17T22:36:24.606Z to 2026-12-17T22:36:24.864Z |
+| 9 | Base `USDC>cbBTC` | 0.05% | -$0.110701996205006985 | -$0.220511266905006985 | -$1.105891977002126985 | -$2.231770540272526985 | -22.051126690522749686 | No — none of 4 sizes | 2026-12-17T22:36:24.545Z to 2026-12-17T22:36:24.601Z |
+| 10 | Base `cbBTC>WETH` | 0.30% | -$0.132373209006234474 | -$0.263623065836941658 | -$1.317755662531284263 | -$2.643294332606758688 | -26.362313337666118307 | No — none of 4 sizes | 2026-12-17T22:36:25.775Z to 2026-12-17T22:36:25.975Z |
+| 11 | Base `USDC>WETH` | 0.30% | -$0.145971322860025717 | -$0.291188762465447351 | -$1.453291458454340386 | -$2.906847773441633118 | -29.118876246573854044 | No — none of 4 sizes | 2026-12-17T22:36:27.116Z to 2026-12-17T22:36:27.301Z |
+| 12 | Base `WETH>USDC` | 0.30% | -$0.155450938548846222 | -$0.310264955648846933 | -$1.549148055348846726 | -$3.098680087148846467 | -31.026495564884693392 | No — none of 4 sizes | 2026-12-17T22:36:27.037Z to 2026-12-17T22:36:27.089Z |
+| 13 | Base `WETH>cbBTC` | 0.30% | -$0.169855264641806222 | -$0.338890072441806933 | -$1.692990874441806726 | -$3.394272990041806467 | -33.889007244180693393 | No — none of 4 sizes | 2026-12-17T22:36:26.029Z to 2026-12-17T22:36:26.138Z |
+| 14 | Base `USDC>cbBTC` | 0.30% | -$0.232343279470766985 | -$0.464249303370766985 | -$2.345538551806766985 | -$4.758891004399726985 | -46.424930337123123490 | No — none of 4 sizes | 2026-12-17T22:36:24.874Z to 2026-12-17T22:36:25.011Z |
+| 15 | Base `cbZEC>USDC` | 1.00% | -$0.248129454387886985 | -$0.507566136010126985 | -$3.015515183404526985 | -$7.229120868469326985 | -50.756616624076784690 | No — none of 4 sizes | 2026-12-17T22:36:27.533Z to 2026-12-17T22:36:27.560Z |
+| 16 | Base `cbZEC>cbBTC` | 1.00%+0.05% | -$0.358344265244686985 | -$0.726922387366926985 | -$4.114378235358446985 | -$9.444391343893646985 | -72.692243066242695585 | No — none of 4 sizes | 2026-12-17T22:36:28.451Z to 2026-12-17T22:36:28.527Z |
+| 17 | Base `cbZEC>cbBTC` | 1.00%+0.30% | -$0.479529963610446985 | -$0.969749254032686985 | -$5.346735451763086985 | -$11.952377242220846985 | -96.974931179095599586 | No — none of 4 sizes | 2026-12-17T22:36:28.901Z to 2026-12-17T22:36:28.999Z |
+| 18 | Base `cbBTC>cbZEC` | 0.05%+1.00% | -$0.706360416389486985 | -$1.423178138298766985 | -$7.591704084778446985 | -$16.386070744314446985 | -142.317850291425307522 | No — none of 4 sizes | 2026-12-17T22:36:28.135Z to 2026-12-17T22:36:28.253Z |
+| 19 | Base `USDC>cbZEC` | 1.00% | -$0.764097707569806985 | -$1.539120004279086985 | -$8.165070217627246985 | -$17.509471649936526985 | -153.912000428062610560 | No — none of 4 sizes | 2026-12-17T22:36:27.305Z to 2026-12-17T22:36:27.449Z |
+| 20 | Base `cbBTC>cbZEC` | 0.30%+1.00% | -$0.833413195055086985 | -$1.677173459964366985 | -$8.877305155016206985 | -$18.997444440924046985 | -167.717388965296316690 | No — none of 4 sizes | 2026-12-17T22:36:28.553Z to 2026-12-17T22:36:28.822Z |
+| 21 | Base `WETH>cbBTC` | 0.01% | -$0.890091673857166222 | -$2.134306598038606933 | -$18.442135961725486726 | -$54.178473925992686467 | -213.430659803860693486 | No — none of 4 sizes | 2026-12-17T22:36:25.154Z to 2026-12-17T22:36:25.430Z |
+| 22 | Base `cbBTC>WETH` | 0.01% | -$1.329064155383858265 | -$21.531401573419834327 | -$421.531299094219834327 | -$921.531170995219834327 | -2153.140708972326790060 | No — none of 4 sizes | 2026-12-17T22:36:25.039Z to 2026-12-17T22:36:25.131Z |
+| 23 | Base `USDC>cbBTC` | 0.01% | -$25.600954387759886985 | -$63.688524898248686985 | -$409.795427198834446985 | -$909.804149084560366985 | -6368.852489831237551049 | No — none of 4 sizes | 2026-12-17T22:36:24.059Z to 2026-12-17T22:36:24.321Z |
+| 24 | Base `cbZEC>cbBTC` | 1.00%+0.01% | -$25.663181915408366985 | -$63.805411070706926985 | -$409.796000698689326985 | -$909.804794276414766985 | -6380.541487095743669982 | No — none of 4 sizes | 2026-12-17T22:36:27.795Z to 2026-12-17T22:36:28.084Z |
+| 25 | Base `cbBTC>USDC` | 0.01% | -$46.474975223256046985 | -$96.478828906422286985 | -$496.487356570771726985 | -$996.490913407372366985 | -9647.885362411162777575 | No — none of 4 sizes | 2026-12-17T22:36:24.053Z to 2026-12-17T22:36:24.058Z |
+| 26 | Base `cbBTC>cbZEC` | 0.01%+1.00% | -$46.529799577382446985 | -$96.533653260548686985 | -$496.542180924898126985 | -$996.545737761498766985 | -9653.367799228392125275 | No — none of 4 sizes | 2026-12-17T22:36:27.653Z to 2026-12-17T22:36:27.794Z |
+
+Worked example for rank 1 at $100: `amountIn` 0.00219498 cbBTC (input $99.999974380200000000), quoted out 100.12849000 USDC ($100.118477151000000000), gas $0.000708887719680000, L1 $0.000001944848206985, net $0.117791938232113014. Pool fee 0.05% and price impact are inside the quoted output.
+
+### Best route at each size
+
+| Size | Route | Fee tier | Net profit after swap cost and gas (USD) | Net edge (bps) | Clears 30 bps | Read time (UTC) |
+| --- | --- | --- | --- | --- | --- | --- |
+| $50 | Base `cbBTC>USDC` | 0.05% | $0.058648542032113014 | 11.729711411551207096 | No | 2026-12-17T22:36:24.322Z |
+| $100 | Base `cbBTC>USDC` | 0.05% | $0.117791938232113014 | 11.779196841017973715 | No | 2026-12-17T22:36:24.330Z |
+| $500 | Base `cbBTC>USDC` | 0.05% | $0.583599611900593014 | 11.671995228353693801 | No | 2026-12-17T22:36:24.330Z |
+| $1000 | Base `cbBTC>USDC` | 0.05% | $1.146184857673873014 | 11.461851513242164133 | No | 2026-12-17T22:36:24.352Z |
+
+### What this run found
+
+- **No route clears 30 bps at any of the four sizes.** The highest net edge anywhere in the 104 quotes is **11.779196841017973715 bps** on `cbBTC>USDC` 0.05% at $100. Even with no 30 bps slippage reserve or revert reserve subtracted, it is far below the floor.
+- **Best route is stable across sizes:** `cbBTC>USDC` 0.05% is also best at $50 (+$0.058648542032113014, 11.729711411551207096 bps), $500 (+$0.583599611900593014, 11.671995228353693801 bps) and $1,000 (+$1.146184857673873014, 11.461851513242164133 bps). Its pool is the previously used `0xfbb6eed8e7aa03b138556eedaf5d271a5e1e43ef`.
+- **Thin 0.01% pools are much worse at size.** The 0.01% pools for cbBTC/USDC and cbBTC/WETH have low active liquidity, so $50–$1,000 quotes cross ticks and lose heavily (for example `cbBTC>USDC` 0.01% loses $96.478828906422286985 at $100, and `cbBTC>WETH` 0.01% loses $21.531401573419834327 at $100). `WETH>USDC` 0.01% is the only 0.01% pool that stays positive, at +$0.093071831075313066 at $100, still below 30 bps.
+- **USDC/cbZEC has only the 1.00% pool.** No 0.01%, 0.05% or 0.30% pool exists at this block. Both directions and the two-hop cbBTC/cbZEC routes through it are negative at every size; `cbBTC>cbZEC` 0.05%+1.00% loses $1.423178138298766985 at $100 (-142.317850291425307522 bps).
+- **Costs and limits:** gas price is low at 0.006 gwei; gas cost ranges from $0.000644975600640000 to $0.301279527118080000 per quote and L1 is $0.000001944848206985. The result is **n=1 per route and size at one block**, with prices read separately from Dexscreener at 22:36:22Z. No repeat over time, no vote, and no live change.
+
+## Why the weETH/WETH result and the Base scan differ — fresh check at block 26653308 (23:20 UTC)
+
+**Plain answer:** The two results do not contradict each other. They measured different chains, different pools and different kinds of route. The weETH/WETH path is on **Ethereum mainnet (chain id 1)** and its net includes the Aave liquidation bonus after the protocol fee. The 26 routes in m31 are **plain swaps on Base (chain id 8453)**, and that route set did not include weETH/WETH. At fresh Ethereum block **26653308**, the 0.01% weETH/WETH path clears the 30 bps floor at both $50 and $100: net **$0.266262737499993380** (53.252547499998676794 bps) at $50 and net **$0.707239490225514950** (70.723949022551495997 bps) at $100. No Base route in the m31 scan clears 30 bps at any size. These are read-only quotes. No key, signature, send or money move was used. No code or constant was changed.
+
+### Exact chain id, block and pool for each measurement
+
+| Measurement | Chain id | Chain | Block and UTC time | Pool address | Fee tier | Route type |
+| --- | --- | --- | --- | --- | --- | --- |
+| m16 first measure | 1 | Ethereum mainnet | 26652269, 2026-12-17T19:51:35Z | `0x202A6012894Ae5c288eA824cbc8A9bfb26A49b93` | 100 (0.01%) | Aave liquidation collateral swap weETH→WETH |
+| m25 second check | 1 | Ethereum mainnet | 26652269 and fresh 26652797 (2026-12-17T21:37:35Z) | `0x202A6012894Ae5c288eA824cbc8A9bfb26A49b93` | 100 (0.01%) | Aave liquidation collateral swap weETH→WETH |
+| m29 fresh profit table | 1 | Ethereum mainnet | 26652848, 2026-12-17T21:47:47Z | `0x202A6012894Ae5c288eA824cbc8A9bfb26A49b93` | 100 (0.01%) | Aave liquidation collateral swap weETH→WETH |
+| m31 Base route scan | 8453 | Base | 71782248, 2026-12-17T22:33:45Z | 10 Base pools listed below; best route pool `0xfbb6eed8e7aa03b138556eedaf5d271a5e1e43ef` | 100, 500, 3000; 10000 for USDC/cbZEC | Plain swaps, 26 directional routes; no weETH/WETH route |
+| m40 fresh check (this section) | 1 | Ethereum mainnet | 26653308, 2026-12-17T23:19:59Z | `0x202A6012894Ae5c288eA824cbc8A9bfb26A49b93` | 100 (0.01%) | Aave liquidation collateral swap weETH→WETH |
+
+m31 used these Base pools at block 71782248:
+
+| Base pair | Fee tiers and pool addresses |
+| --- | --- |
+| cbBTC/USDC | 100 `0xe9e25e35aa99a2a60155010802b81a25c45ba185`; 500 `0xfbb6eed8e7aa03b138556eedaf5d271a5e1e43ef`; 3000 `0xec558e484cc9f2210714e345298fdc53b253c27d` |
+| cbBTC/WETH | 100 `0x4c1e404a013bf1917faf2dbf5e5cef3e9bafb5aa`; 500 `0x7aea2e8a3843516afa07293a10ac8e49906dabd1`; 3000 `0x8c7080564b5a792a33ef2fd473fba6364d5495e5` |
+| WETH/USDC | 100 `0xb4cb800910b228ed3d0834cf79d697127bbb00e5`; 500 `0xd0b53d9277642d899df5c87a3966a349a798f224`; 3000 `0x6c561b446416e1a00e8e93e221854d6ea4171372` |
+| USDC/cbZEC | 10000 (1.00%) `0x824ed9d2f9ca65636eba5a89d3bc3c9fe7cc3f9a`; no 100, 500 or 3000 pool exists |
+
+### Why the results differ
+
+- **Chain and pool are different.** m16, m25, m29 and m40 all read Ethereum mainnet (chain id 1) and the same Uniswap V3 weETH/WETH 0.01% pool `0x202A6012894Ae5c288eA824cbc8A9bfb26A49b93`. m31 read Base (chain id 8453) and ten Base pools in the table above. None of the m31 pools is the Ethereum weETH/WETH pool. The two data sets share no pool and no chain.
+- **Route type is the largest cause.** The Ethereum path is a liquidation collateral swap. Its net includes the Aave e-mode 1 liquidation bonus: 10100 bps bonus and 1000 bps protocol fee give **90000/1009 bps = 89.1972249752 bps** of swap notional after the protocol fee. The 1 bp pool fee, price impact and gas are then subtracted. m31 measured plain swaps. A plain swap has no liquidation bonus, so its net is only the quoted output minus the input and gas. The best m31 route had about +11.78 bps, from the quote against the price read, and no route reached 30 bps.
+- **Fee tiers differ.** The Ethereum weETH/WETH path uses the 0.01% tier (fee 100 = 1 bp). m31 used 0.01%, 0.05% and 0.30% tiers for cbBTC/USDC, cbBTC/WETH and WETH/USDC, and only the 1.00% tier for USDC/cbZEC. The 1.00% cbZEC pool charges 100 bps, so cbZEC routes lose money at every size in m31. The best m31 route used the 0.05% tier (5 bps).
+- **Gas price and block state move the net, but do not explain the sign.** m16 read 0.204398410 gwei and gas cost $0.35581070420711352595604650. m25 read 0.138994703 gwei on its fresh block. m29 read 0.140247283 gwei and gas cost $0.24378393325455443485310000. m31 read 0.006 gwei on Base; at $100 its gas cost was $0.000708887719680000 plus L1 $0.000001944848206985. m40 read 0.102193986 gwei and gas cost $0.1747202633256618505008. Higher gas raises the break-even size: at block 26652269, $50 gave 17.034470489647771931 bps and failed, while the first clearing size was $61.13956327280502767475864780. Lower fresh gas moved that first clearing size to $41.61029538186762680493837805 at block 26652797. Gas cannot create an 89 bps liquidation bonus, and it cannot add the missing weETH/WETH route to m31.
+- **Block times and states differ.** m16 is at 2026-12-17T19:51:35Z, m25 at 2026-12-17T21:37:35Z (fresh block), m29 at 2026-12-17T21:47:47Z, m31 at 2026-12-17T22:33:45Z, and m40 at 2026-12-17T23:19:59Z. Each result is n=1 at one block. Pool price, liquidity and gas change between blocks.
+- **The route sets do not overlap.** m31 scanned 26 Base routes: 18 direct routes for cbBTC/USDC, cbBTC/WETH and WETH/USDC across the three fee tiers in both directions; 2 direct USDC/cbZEC routes on the 1.00% pool; and 6 two-hop cbBTC/cbZEC routes through the three cbBTC/USDC tiers in both directions. It did **not** scan weETH/WETH. So "no route cleared in m31" applies only to those 26 Base routes. It does not contradict the Ethereum weETH/WETH result.
+
+### Fresh weETH/WETH 0.01% re-measure at Ethereum block 26653308
+
+- Chain: **Ethereum mainnet, chain id 1** (`eth_chainId` = `0x1`, read 2026-12-17T23:20:02.251Z). RPC: `https://cloudflare-eth.com` primary, `https://ethereum-rpc.publicnode.com` confirmation. Source: https://etherscan.io/block/26653308.
+- Block: **26653308**, hash `0xf5b6c2ce8c55c9692c55c3a03403a9e4fe5e7090356ed4ca85fed537167f2ef3`, timestamp **2026-12-17T23:19:59Z**, base fee **122,948,552 wei**; read 2026-12-17T23:20:02.356Z. The second RPC returned the same block hash at 2026-12-17T23:20:02.458Z. Source: https://etherscan.io/block/26653308.
+- Pool: `0x202A6012894Ae5c288eA824cbc8A9bfb26A49b93`, fee **100 (1 bp)**, token0 WETH, token1 weETH, `sqrtPriceX96` **75207214385565957366693199771**, tick **-1042**, liquidity **519117980724812657131062**. Factory `getPool(WETH, weETH, 100)` returned the same address. Pool reads: 2026-12-17T23:20:02.671Z to 2026-12-17T23:20:03.272Z. Source: https://etherscan.io/address/0x202A6012894Ae5c288eA824cbc8A9bfb26A49b93.
+- Prices: AaveOracle `0x54586bE62E3c3580375aE3723C145253060Ca0C2`, `getAssetPrice(asset)` at block 26653308: weETH **$1,623.79993228** (read 2026-12-17T23:20:02.496Z) and WETH **$1,461.8664** (read 2026-12-17T23:20:02.572Z). Source: https://etherscan.io/address/0x54586bE62E3c3580375aE3723C145253060Ca0C2.
+- Gas: `eth_gasPrice` = **102,193,986 wei = 0.102193986 gwei**, read 2026-12-17T23:20:02.496Z. Gas units **1,169,527** are carried from the same earlier read used in m16/m25/m29. Gas cost = 1,169,527 × 102,193,986 wei × $1,461.8664 = **$0.1747202633256618505008** per liquidation.
+- Quotes: Uniswap V3 QuoterV2 `0x61fFE014bA17989E743c5F6cB21bF9697530B21e`, `quoteExactInput(bytes path, uint256 amountIn)` on the 43-byte weETH→WETH path and `quoteExactInputSingle` on the same pool, both at block 26653308. Source: https://etherscan.io/address/0x61fFE014bA17989E743c5F6cB21bF9697530B21e.
+- Method: same as m16/m25/m29. Size is the USD value of weETH sold at the same-block Aave oracle price. The weETH input is `floor(target USD × 1e26 / weETH price)` wei. Net uses e-mode 1 bonus 10100 bps and protocol fee 1000 bps, so bonus after protocol is **90000/1009 bps** of swap notional; pool fee is **1 bp**; flash fee is **0**; floor is **30 bps**. `net = size × (9/1009 − 1/10000) − size × priceImpactBps/10000 − gas`; net edge bps = `net / size × 10000`. Price impact = `(spotOut − quotedOut) / spotOut × 10000`, with `spotOut` after the 1 bp pool fee. Values below are truncated, not rounded, to 18 decimal places. **0 FAILED, 0 excluded.**
+- Second quote cross-check: exact local Uniswap V3 same-tick integer math from the same-block `slot0` and `liquidity` matched the QuoterV2 path quote to **0 wei** at both sizes. QuoterV2 `quoteExactInputSingle` matched the path quote to **0 wei** at both sizes. A second RPC (`https://ethereum-rpc.publicnode.com`) returned the same path quote to **0 wei** at both sizes. Quote reads: $50 path 2026-12-17T23:20:03.354Z, single 2026-12-17T23:20:03.431Z, second RPC path 2026-12-17T23:20:03.629Z; $100 path 2026-12-17T23:20:03.629Z, single 2026-12-17T23:20:03.711Z, second RPC path 2026-12-17T23:20:03.895Z.
+
+| Target size | Actual size (USD) | weETH in | WETH out | Bonus after protocol (USD) | Pool fee (USD) | Impact cost (USD) | Gas (USD) | Net profit after swap cost and gas (USD) | Net edge (bps) | Clears 30 bps | Quote read time, path / single (UTC) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| $50.00 | 49.999999999999999358 | 0.030791970738534461 | 0.034169150996897143 | 0.445986124876114959 | 0.004999999999999999 | 0.000003124050459728 | 0.174720263325661850 | **0.266262737499993380** | 53.252547499998676794 | **Yes** | 23:20:03.354Z / 23:20:03.431Z |
+| $100.00 | 99.999999999999998716 | 0.061583941477068922 | 0.068338297723948482 | 0.891972249752229919 | 0.009999999999999999 | 0.000012496201053117 | 0.174720263325661850 | **0.707239490225514950** | 70.723949022551495997 | **Yes** | 23:20:03.629Z / 23:20:03.711Z |
+
+Both sizes returned 0 wei difference among local same-tick math, QuoterV2 path quote, QuoterV2 single quote and the second-RPC path quote. The fresh read window is 2026-12-17T23:20:02.184Z to 2026-12-17T23:20:03.895Z UTC.
+
+### What clears now and what the $50 and $100 caps mean today
+
+- **Only the Ethereum weETH/WETH 0.01% path clears at this block.** At block 26653308 it clears 30 bps at $50 (net $0.266262737499993380, 53.252547499998676794 bps) and at $100 (net $0.707239490225514950, 70.723949022551495997 bps). This is conditional on the Aave e-mode 1 bonus and protocol fee terms and on an account that can be liquidated. m40 did not recheck health factor, sign a transaction or send anything.
+- **No Base route in m31 clears.** At Base block 71782248, the best route was `cbBTC>USDC` 0.05% at $100: net $0.117791938232113014, 11.779196841017973715 bps, fail. At $50 it was also the best: net $0.058648542032113014, 11.729711411551207096 bps, fail. The cbZEC routes lose money at every size; for example `cbBTC>cbZEC` 0.05%+1.00% at $100 lost $1.423178138298766985 (-142.317850291425307522 bps), and `USDC>cbZEC` 1.00% at $100 lost $1.539120004279086985 (-153.912000428062610560 bps). m40 did not re-read Base; that Base statement is for block 71782248.
+- **$50 cap today:** the current cap allows a trade up to $50. At fresh block 26653308 the $50 quote clears 30 bps with net $0.266262737499993380, so the $50 cap does not block this route at this block. At block 26652269 the $50 quote gave only 17.034470489647771931 bps and did not clear; the first clearing size there was $61.13956327280502767475864780. The break-even size moves with gas price and pool state, and the gate still needs a fresh quote inside the 15-minute vote window.
+- **$100 cap today:** the proposed $100 cap allows a trade up to $100. At fresh block 26653308 the $100 quote also clears, with net $0.707239490225514950. That is **$0.440976752725521570 more net USD** than $50 and **17.471401522552819202 bps higher net edge**. The extra net comes from spreading the fixed $0.1747202633256618505008 gas cost over twice the notional. A $100 cap would not lower the 30 bps floor and would not force a $100 trade; the gate still refuses any quote below 30 bps. The cap change still needs the council vote in `docs/PROPOSAL-MAX-TRADE-USD-2026-12-17.md`; no cap was changed here.
+- **Limits:** n=1 at one fresh block. The quote can move with gas, pool price and liquidity. A route that clears the floor still needs a fresh quote, a passed vote, and all send checks before any money moves. No send exists.
+
+**Clear answer:** The results differ because m16/m25/m29/m40 measured the Ethereum mainnet (chain id 1) weETH/WETH 0.01% liquidation path at pool `0x202A6012894Ae5c288eA824cbc8A9bfb26A49b93`, while m31 measured 26 plain-swap routes on Base (chain id 8453) and did not include weETH/WETH. At fresh Ethereum block 26653308, the weETH/WETH 0.01% path clears 30 bps at $50 (net $0.266262737499993380) and $100 (net $0.707239490225514950). No Base route in m31 clears 30 bps.
+
+## Reconciliation — cbBTC>cbZEC $45 on Base (00:35 UTC)
+
+**Plain answer: m31 was right and the route loses now. m60's "clears 30 bps" came from a cbZEC price mark of $672.65 from another pair while the route's own USDC/cbZEC pool priced cbZEC at $662.43 at the same block. Do not hold a new vote for cbBTC>cbZEC $45 on Base. No new proposal should be opened.**
+
+- Scope: read-only chain calls. No keys, no signatures, no sends, no Supabase write, no code or constant change. **0 FAILED.**
+- Fresh block: Base chain id 8453, block **71818899**, hash `0x7849e899f6d33b9b53c8356725047b53e77cd432bd741405f13076dfccbd9b83`, timestamp **2026-12-18T00:35:55Z**, base fee 5,000,000 wei. Read window: **2026-12-18T00:35:54.904Z to 00:35:58.582Z UTC**. Primary RPC `https://base-rpc.publicnode.com`. Second RPC `https://mainnet.base.org` matched the block hash at `2026-12-18T00:35:55.337Z`. Source: https://basescan.org/block/71818899.
+- Pools and fee tiers, confirmed by Factory `0x33128a8fC17869897dcE68Ed026d694621f6FDfD` `getPool` at block 71818899:
+  - `cbBTC/USDC` fee **500 (0.05%)**, pool `0xfbb6eed8e7aa03b138556eedaf5d271a5e1e43ef`, token0 USDC, token1 cbBTC, tick -61162, liquidity 1060022864924, `sqrtPriceX96` 3722604837814467112484371512.
+  - `USDC/cbZEC` fee **10000 (1.00%)**, pool `0x824ed9d2f9ca65636eba5a89d3bc3c9fe7cc3f9a`, token0 USDC, token1 cbZEC, tick -18909, liquidity 166777784361, `sqrtPriceX96` 30782964486604663298139682416. Only fee tier 10000 exists for USDC/cbZEC; tiers 100, 500 and 3000 return the zero address.
+  - Pool and factory reads: `2026-12-18T00:35:56.111Z` to `00:35:57.973Z`. Sources: https://basescan.org/address/0xfbb6eed8e7aa03b138556eedaf5d271a5e1e43ef ; https://basescan.org/address/0x824ed9d2f9ca65636eba5a89d3bc3c9fe7cc3f9a ; https://basescan.org/address/0x33128a8fC17869897dcE68Ed026d694621f6FDfD.
+- Prices (Dexscreener token endpoints, read `00:35:55.652Z` to `00:35:55.960Z`): cbBTC **$45,376.44** (pair `0x7AeA2E8A3843516afa07293a10Ac8E49906dabD1`), cbZEC **$663.42** (pair `0xE7030bE388b8E247aBe0C9fa876673e83fBcBD3C`), ETH **$1,449.71** (pair `0x6c561B446416E1A00E8E93E221854d6eA4171372`), USDC **$0.9999**. Other cbZEC pairs at the same read: `0x00278697f1264852eF465b6CAC9183639db22AA7` $662.81 and the route pool `0x824ed9d2f9ca65636eba5a89d3bc3c9fe7cc3f9a` $662.42.
+- Input: `0.0009917 cbBTC` = **$44.999815548** at the read price (target $45.00). Quote: Uniswap V3 QuoterV2 Base `0x3d4e44Eb1374240CE5F1B871ab261CD16335B76a`, path `cbBTC --500--> USDC --10000--> cbZEC`, output **0.06709306 cbZEC** (raw 6,709,306) = **$44.5108778652** at $663.42. Path quote read `2026-12-18T00:35:58.077Z`; second RPC path read `00:35:58.226Z` matched to 0 wei.
+- Cross-checks: QuoterV2 single-hop chain gave 44,897,868 USDC (`00:35:58.321Z`) then 0.06709306 cbZEC (`00:35:58.438Z`), matching the path quote to **0 wei**. Local constant-liquidity V3 integer math from the same-block `slot0` and `liquidity` gave the same 44,897,868 USDC and 6,709,306 cbZEC, **0 wei difference**. QuoterV2 single-hop reports 1 initialized tick crossed on each hop; the local same-tick formula still matched the quote to 0 wei.
+- Gas: `eth_gasPrice` **6,002,390 wei = 0.00600239 gwei**, read `00:35:55.432Z`; QuoterV2 gas estimate **181,957**; gas cost = 181,957 × 6,002,390 wei × $1,449.71 = **$0.0015833397406891033**.
+- Base L1 fee: GasPriceOracle `0x420000000000000000000000000000000000000F` `getL1Fee` on the 160-byte `0x01` placeholder = **979,167,375 wei = $0.00000141950873521125**, read `00:35:55.539Z`. Source: https://basescan.org/address/0x420000000000000000000000000000000000000F.
+- Gross spread is the same-block pool-spot value before pool fee and price impact, minus actual input USD. `spot_zero_fee_out_usd` = $44.987916561007384867; `spot_after_fee_out_usd` = $44.515768376699612363; `quoteOutUsd` = $44.5108778652. The components below add to the net.
+
+| Component | USD | bps of actual input ($44.999815548) |
+| --- | --- | --- |
+| Gross spread (before pool fee and price impact) | -$0.011898986992615132738 | -2.6442301702 |
+| Pool fee (0.05% + 1.00%, 1.0495%) | -$0.472148184307772504182 | -104.9222488044 |
+| Price impact | -$0.004890511499612363080 | -1.0867847879 (1.0986020635 bps of spot output) |
+| Gas | -$0.001583339740689103300 | -0.3518547179 |
+| L1 fee | -$0.000001419508735211250 | -0.0003154477 |
+| **Net after swap cost, gas and L1 (m31 method)** | **-$0.49052244204942431455** | **-109.0054339281** |
+| 30 bps slippage reserve (full rule set) | -$0.1335326335956 | — |
+| Revert reserve = gas + L1 (full rule set) | -$0.00158475924942431455 | — |
+| **Full rule-set net profit against $45.00 notional** | **-$0.62582428689444862910** | **-139.0720637543** (fails 30 bps) |
+
+### Why m31 said the route loses
+
+m31 used the same Base chain, the same fee tier pair (0.05% + 1.00%) and the same two pools. It tested $50, $100, $500 and $1,000, not $45. A replay at m31 block **71782248** (`0x3e891fa5531da1a3efc061b1ecf39d809011adafde366ee9b43ba8f7bb7e7fba`, timestamp `2026-12-17T22:33:45Z`) with m31's documented prices (cbBTC $45,558.49, cbZEC $673.90, ETH $1,473.92, USDC $0.9999) reproduces the m31 row:
+
+- $50: quote 0.0731492 cbZEC; gross spread -$0.17573259447137668896 (-35.1465278987 bps); pool fee -$0.52290555198112240165; price impact -$0.00610316364750090939 (1.2379303540 bps); gas -$0.00161716144128; L1 -$0.0000019448482069856; net **-$0.7063604163894869856** (**-141.2721194715 bps**). This matches m31's recorded `-$0.706360416389486985` to all printed digits.
+- $45: quote 0.06583469 cbZEC; gross spread -$0.15815917490196503909 (-35.1465278987 bps); pool fee -$0.47061452032714087691; price impact -$0.00517162637089408399 (1.1655375466 bps); net **-$0.63556590867031338432** (**-141.2370477680 bps**).
+
+So size did not cause the difference: at m31's block the route lost about 141 bps at both $50 and $45. The cause was the negative gross spread before the 1.0495% pool fee, not the fee tier or the pool.
+
+### Why m60 said the route clears
+
+m60 used block **71813382** (`0x000abe27004ff618235b2bdb3eab581df2f68987211aceb3719d2962eabeec51`, timestamp `2026-12-18T00:17:32Z`). Its raw quote `0.06754222 cbZEC` for `0.00099750 cbBTC` is real: a replay at that block matches path, single-hop and local math to 0 wei. m60 valued that output at cbZEC **$672.65** from Dexscreener pair `0x00278697f1264852eF465b6CAC9183639db22AA7` (read `2026-12-18T00:17:32.020Z`), giving `$45.432274283` and the +65.06 bps pass.
+
+But at the same block 71813382, the route's own USDC/cbZEC pool `0x824ed9d2f9ca65636eba5a89d3bc3c9fe7cc3f9a` implied **$662.427395437466284160** per cbZEC. At that price, the same `0.06754222 cbZEC` output is worth **$44.741816876664344007**, below the $45 input. The $672.65 mark was about 1.54% above the price of the pool the route actually uses. At the fresh block 71818899, the top Dexscreener cbZEC pair is $663.42 and the other pairs are $662.81 and $662.42, close to the pool's $662.4273954375. The m60 edge came from that price mark, not from the quote.
+
+**What is right now:** m31's result is right now. At fresh Base block 71818899, cbBTC>cbZEC $45 loses **$0.49052244204942431455** (**-109.0054339281 bps**) after swap cost, gas and L1, and **$0.62582428689444862910** (**-139.0720637543 bps**) under the full 30 bps rule set. It does not clear 30 bps. Do not open a new proposal or hold a new vote for cbBTC>cbZEC $45 on Base. The stale passed proposals 4 and 5 stay stale.
+
+## Fresh full rule-set check — weETH/WETH 0.01% (01:02 UTC)
+
+**Plain answer: the route does not clear at the live $50 cap now. Do not open a new council proposal. At fresh Ethereum block 26653821, the $50 size fails the 30 bps edge floor under the full rule set (17.572695367493849572 bps) and fails the gas cap (0.059759437 gwei is above MAX_GAS_GWEI 0.05). The $100 size clears the 30 bps edge floor under the full rule set (37.898906428856848416 bps), but it is above the live $50 cap and also fails the gas cap. No size passes the full rule set at this block.**
+
+- Scope: read-only chain calls on Ethereum mainnet (chain id 1). No keys, no signatures, no sends, no Supabase write, no code or constant change. **0 FAILED.**
+- Block: **26653821**, hash `0x88d9018e6b1441a2b1a3e40fdb289891ec7f16166d3e8c5bc2c796db2354a8b1`, timestamp **2026-12-18T01:02:47Z**, base fee 62,166,103 wei. Read window: **2026-12-18T01:02:53.324Z to 01:02:55.982Z UTC**. Primary RPC `https://cloudflare-eth.com`. Second RPC `https://ethereum-rpc.publicnode.com` matched the block hash at `2026-12-18T01:02:53.674Z`. Source: https://etherscan.io/block/26653821.
+- Pool: Uniswap V3 weETH/WETH 0.01% `0x202A6012894Ae5c288eA824cbc8A9bfb26A49b93`, fee **100 (1 bp)**, token0 WETH, token1 weETH, `sqrtPriceX96` **75207482019318200321865190892**, tick **-1042**, tick spacing 1, liquidity **519117980724812657131062**; Factory `getPool(WETH, weETH, 100)` matched the same address. Pool reads: `01:02:54.086Z` to `01:02:55.231Z`. Balances: 1,548.204278347461832596 WETH and 451.748304833711730278 weETH = **$2,981,093.23116710961567030869075284** pool value at the same-block oracle prices, above `MIN_POOL_LIQUIDITY_USD` 100000. Source: https://etherscan.io/address/0x202A6012894Ae5c288eA824cbc8A9bfb26A49b93.
+- Prices: AaveOracle `0x54586bE62E3c3580375aE3723C145253060Ca0C2`, `getAssetPrice(asset)` at block 26653821: weETH **$1,615.28031278** (read `01:02:53.716Z`) and WETH **$1,454.1964** (read `01:02:53.992Z`). Source: https://etherscan.io/address/0x54586bE62E3c3580375aE3723C145253060Ca0C2.
+- Quotes: Uniswap V3 QuoterV2 `0x61fFE014bA17989E743c5F6cB21bF9697530B21e`, `quoteExactInput(bytes path, uint256 amountIn)` on the 43-byte weETH→WETH path and `quoteExactInputSingle` on the same pool, both at block 26653821. Quote reads: $50 path `01:02:55.312Z`, single `01:02:55.400Z`, second RPC path `01:02:55.692Z`; $100 path `01:02:55.692Z`, single `01:02:55.775Z`, second RPC path `01:02:55.982Z`. Source: https://etherscan.io/address/0x61fFE014bA17989E743c5F6cB21bF9697530B21e.
+- Cross-checks: exact local Uniswap V3 same-tick integer math from the same-block `slot0` and `liquidity` matched the QuoterV2 path quote to **0 wei at both sizes**. `quoteExactInputSingle` matched the path quote to **0 wei at both sizes**. The second RPC path quote matched to **0 wei at both sizes**.
+- Gas: `eth_gasPrice` = **59,759,437 wei = 0.059759437 gwei**, read `01:02:53.716Z`. Gas units **1,169,527** are carried from the earlier read used in m16/m25/m29/m40. Gas cost = 1,169,527 × 59,759,437 wei × $1,454.1964 = **$0.1016341864109637311236** per liquidation. L1 fee is **$0** on Ethereum mainnet.
+- Method: size is the USD value of weETH sold at the same-block Aave oracle price. The weETH input is `floor(target USD × 1e26 / weETH price)` wei. Gross is the Aave e-mode 1 liquidation bonus after protocol fee: bonus 10100 bps and protocol fee 1000 bps give **90000/1009 bps = 89.197224975222993062 bps** of swap notional. Pool fee is **1 bp**; price impact is `(spotOut − quotedOut) / spotOut` at the same block, with `spotOut` after the pool fee; flash fee is **0**. `net after swap cost and gas = gross − pool fee − impact cost − gas`. The 30 bps slippage reserve uses `quote_out_usd × 30 / 10000`, where `quote_out_usd` is WETH out × same-block WETH oracle price. Revert reserve = gas + L1. `full rule-set net = net after swap cost and gas − 30 bps slippage reserve − revert reserve`; full net bps = full rule-set net / actual size × 10000. Values below are truncated, not rounded, to 18 decimal places for USD and bps.
+
+| Target size | Actual size (USD) | weETH in | WETH out | Gross: bonus after protocol (USD / bps) | Pool fee (USD / bps) | Price impact (USD / bps) | Gas (USD / bps) | L1 fee (USD) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| $50.00 | 49.99999999999999975990699716 | 0.030954379623402222 | 0.034349127967394068 | 0.445986124876114963 / 89.197224975222993062 | 0.005 / 1 | 0.000003140516746940308 / 0.000628103349388061 | 0.101634186410963731 / 20.326837282192746322 | 0 |
+| $100.00 | 99.99999999999999951981399432 | 0.061908759246804444 | 0.068698251619827948 | 0.891972249752229926 / 89.197224975222993062 | 0.01 / 1 | 0.000012562066190069997 / 0.001256206619006999 | 0.101634186410963731 / 10.163418641096373161 | 0 |
+
+| Target size | Net after swap cost and gas (USD) | Net after swap cost and gas (bps) | 30 bps slippage reserve (USD) | Revert reserve = gas + L1 (USD) | Full rule-set net (USD) | Full rule-set net (bps) | Clears 30 bps | Gas cap 0.05 gwei | Within live $50 cap |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| $50.00 | 0.339348797948404291 | 67.869759589680858678 | 0.149851134699971313 | 0.101634186410963731 | **0.087863476837469247** | **17.572695367493849572** | **No** | **No** (0.059759437 gwei is above 0.05) | **Yes** |
+| $100.00 | 0.780325501275076125 | 78.032550127507612901 | 0.299702250575543911 | 0.101634186410963731 | **0.378989064288568482** | **37.898906428856848416** | **Yes** (edge only) | **No** (0.059759437 gwei is above 0.05) | **No** (above $50) |
+
+### What this means for a vote
+
+- **$50 at the live cap fails the full rule set.** The 30 bps slippage reserve is $0.149851134699971313 and the revert reserve is $0.101634186410963731. Those two reserves lower the $50 result from 67.869759589680858678 bps after swap cost and gas to **17.572695367493849572 bps**, below 30 bps. The fresh gas price is also above `MAX_GAS_GWEI` 0.05. No trade can pass under the live cap at this block.
+- **$100 is not usable now.** It clears the 30 bps edge floor under the full rule set at 37.898906428856848416 bps, but the live cap is $50 and the gas price is above 0.05 gwei. It would still fail the gas cap after a cap change unless gas falls below 0.05 gwei.
+- **Why m40 cleared and this run does not.** m40 at block 26653308 used net after swap cost and gas only. It did not subtract the 30 bps slippage reserve or the revert reserve (gas + L1). At that block m40 read gas price 0.102193986 gwei and net $0.266262737499993380 at $50 after swap cost and gas. The full rule set adds the slippage reserve and a second gas amount as revert reserve, and the fresh gas price is also above the 0.05 gwei cap. The route is not ready for a new council trade proposal from this block.
+- **Limits:** n=1 at one fresh block. Gas price, pool price, liquidity and the liquidation account state can move. This check did not recheck any account health factor, sign a transaction or send anything. No vote, proposal row, code or constant was changed.

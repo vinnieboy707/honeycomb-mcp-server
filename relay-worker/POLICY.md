@@ -94,6 +94,17 @@ holds a key is never in this folder. (III.3.1, X.10.1)
 | R11 | `test/regression.test.mjs`, checks `rule:*` | a rule in this file has no row in `relay_policy_rules`, or a row has no rule here |
 | R12 | `test/trading.test.mjs` and `test/regression.test.mjs`, checks `trading:*` | a cap drifts, trading or signing text enters the Worker, or the plan names a signer that does not exist |
 
+## Voting and executive decisions
+
+Voting is open to every bot, cell and council seat. Executive decisions can be
+overridden by Chenzo only. No bot, cell, relay or automatic process may override,
+veto or reverse an executive decision of Chenzo or the main VP. Chenzo's override
+is logged as his and only his.
+
+This does not change the 13-seat vote rule, the 75% threshold, the veto rules, or
+the pending P-0001 vote record. `test/executive-override-doc.test.mjs` guards this
+rule in `docs/COUNCIL.md` and this file.
+
 ## The disclosure format
 
 When a frozen fact is wrong and must change, the check prints four lines:

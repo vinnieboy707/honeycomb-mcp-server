@@ -164,6 +164,48 @@ Messages have no TTL and accumulate. Cloudflare sets KV and request quotas outsi
 repository; check the Cloudflare plan before high-volume use. The project loop writes to
 KV only when a copy fails: one write per failure, none per message.
 
+## Trading boundary
+
+This Worker records. It never moves money. The arbitrage plan, the three parts it
+needs, and the caps a signer must obey live in [TRADING.md](TRADING.md), frozen in the
+`trading` row of `contract.json` and checked by `node test/trading.test.mjs`. No
+always-on quoter service and no signer exist. A read-only preflight script,
+`scripts/quoter-preflight.mjs`, quotes the reviewed Base and Arbitrum routes (and keeps
+the legacy Base `cbBTC>cbZEC` default) at `cbBTC`/`WETH`/`USDC` pairs and checks four
+frozen caps; it has no key and no send path. Run `node scripts/quoter-preflight.mjs 50
+--all` for the full table. `test/quoter-preflight.test.mjs` checks its pass, refuse,
+skipped and failed paths in the deploy gate. `src/intent-gate.js` is the pure rule gate
+for a passed proposal: it enforces `MIN_EDGE_BPS` 30, `MAX_TRADE_USD` 50, the 15-minute
+`VOTE_WINDOW_MS` (900000 ms), the main VP release, and Base chain and checksum checks.
+It has no avenue for a send; `test/intent-gate.test.mjs` checks its pass and refuse
+paths in the deploy gate. `../scripts/intent-preflight.mjs` reads the newest
+`chain_trade_intents` row and its proposal from Supabase with `SUPABASE_URL` and
+`SUPABASE_SERVICE_KEY`, GET only, fetches a fresh quote through
+`scripts/quoter-preflight.mjs`, loads a main VP release from `MAIN_VP_RELEASE_FILE` or
+`MAIN_VP_RELEASE_JSON` through `../scripts/main-vp-release.mjs`, and runs the pure gate.
+It prints PASS with all inputs, one REFUSE line with exit 1, or FAILED on a read
+failure; `test/intent-preflight.test.mjs` and `test/main-vp-release.test.mjs` check its
+fixtures, loader refusals and red proofs in the deploy gate. The current release shape
+has no signature or hash field. See `../docs/TRADE-INTENT-EXECUTOR.md`. No key is stored,
+and no transaction has been built, signed, or sent. POLICY R12 holds the line.
+
+## Supabase (Chronos)
+
+The Worker holds no Supabase key and does not call Supabase. The edge function
+`relay-agent` and the SQL files in `supabase/` are separate artifacts. `relay-agent`
+accepts only an approved-device Ed25519 signed call (`x-device-pub`, `x-chronos-ts`,
+`x-chronos-sig` over `${ts}.${body}`, 60-second window, device status `approved` in
+`public.devices`); it no longer reads `RELAY_TOKEN`. The read-only
+`../scripts/intent-preflight.mjs` reads the newest intent and proposal with GET only
+through `SUPABASE_URL` and `SUPABASE_SERVICE_KEY` and never writes. See
+`supabase/README.md` for the edge function.
+
+With `RELAY_AGENT_URL` set, the Worker also sends one copy of each owner note, reply,
+stored alert and heartbeat to `relay-agent` (see "Project loop"). That copy still carries
+the relay token, not a device signature, so the device-signed function refuses it
+(401) and the Worker counts it under `loopfail:<day>`, which `/stats` shows. The copy
+cannot land until the Worker signs as an approved device; nothing is written meanwhile.
+
 ## Deploy (run from the repo root, one line each)
 
 Run the gate first. A red check means no deploy (see [POLICY.md](POLICY.md)). One

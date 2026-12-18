@@ -453,8 +453,11 @@ class CellLog:
             return int(backend.write(row))
         except LogRefused:
             raise
-        except Exception:
-            raise LogRefused("write_failed")
+        except Exception as exc:
+            raise LogRefused(
+                "write_failed",
+                "{}: {}".format(type(exc).__name__, str(exc)[:200]),
+            )
 
     # -- the two jobs -------------------------------------------------------
     def log(self, message: str, *, level: str = "info", kind: str = "log",

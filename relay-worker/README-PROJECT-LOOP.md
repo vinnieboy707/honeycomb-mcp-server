@@ -33,23 +33,31 @@ costs no KV write. A failed one adds one to `loopfail:<day>`, which `/stats` sho
 `loop.failures`. The counter is a signal, not a ledger: two failures at the same moment
 can count as one.
 
+**Open since main moved `relay-agent` to device signatures.** The function now accepts
+only a call signed by an approved device (`x-device-pub`, `x-chronos-ts`,
+`x-chronos-sig`) and no longer reads `RELAY_TOKEN`. The Worker's copy still carries the
+relay token, so today every copy is refused with 401 and counted as `http 401` under
+`loopfail:<day>`. Nothing is written. The copy lands only once the Worker signs as an
+approved device, which is a key decision for the owner, not built here.
+
 ## Switch it on (run on vdizzle, inside `relay-worker/`)
 
-1. Deploy the function. `--no-verify-jwt` is needed: the relay token is not a Supabase JWT.
-2. Make sure the function has the token. Supabase gives it `SUPABASE_URL` and
-   `SUPABASE_SERVICE_ROLE_KEY` itself; a name that starts with `SUPABASE_` cannot be set.
-3. Prove the function and the door from your own shell. Run the proof command twice: the
-   second answer says `"duplicate":true`.
+1. Deploy the function. `--no-verify-jwt` is needed: a device-signed call is not a Supabase JWT.
+2. The function needs no secret of its own. Supabase gives it `SUPABASE_URL` and
+   `SUPABASE_SERVICE_ROLE_KEY`; a name that starts with `SUPABASE_` cannot be set.
+3. Prove the function from your own shell with an approved device key:
+   `sh scripts/write-test.sh` signs one call the way the door expects. A signed
+   `project_events` call sent twice answers `"duplicate":true` the second time.
 4. Give the Worker the address, then deploy it after the gate is clear with the command
    in Deploy in [README.md](README.md).
 5. Prove the Worker side: send one note with the token in the header, then read `/stats`.
-   `loop.on` must be `true` and `loop.failures` empty. To switch the loop off, run the
+   `loop.on` must be `true` and `loop.failures` empty. Until the Worker signs as an
+   approved device this step shows `http 401` failures (see above). To switch the loop off, run the
    delete command below.
 
 ```
 npx supabase functions deploy relay-agent --project-ref cgahfflzotplqsanetbb --no-verify-jwt
-npx supabase secrets set RELAY_TOKEN=<the same value as the Worker secret> --project-ref cgahfflzotplqsanetbb
-curl -sS -X POST https://cgahfflzotplqsanetbb.supabase.co/functions/v1/relay-agent --oauth2-bearer "$RELAY_TOKEN" -H "content-type: application/json" --data '{"table":"project_events","rows":[{"kind":"status","subject":"loop proof","idempotency_key":"loop-proof-1"}]}'
+sh scripts/write-test.sh
 npx wrangler secret put RELAY_AGENT_URL
 npx wrangler secret delete RELAY_AGENT_URL
 ```

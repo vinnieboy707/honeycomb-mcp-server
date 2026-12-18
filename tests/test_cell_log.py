@@ -316,3 +316,18 @@ class TestMaintenance(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class _FailingBackend:
+    def write(self, row):
+        raise RuntimeError("database is locked")
+
+
+class TestLoudWriteFailure(unittest.TestCase):
+    def test_a_backend_failure_keeps_its_reason_in_the_refusal(self):
+        log = CellLog("CELL BASE-HUNT", backend=_FailingBackend())
+        with self.assertRaises(LogRefused) as caught:
+            log.log("write one row")
+        self.assertEqual(caught.exception.code, "write_failed")
+        self.assertIn("RuntimeError", caught.exception.detail)
+        self.assertIn("database is locked", caught.exception.detail)
