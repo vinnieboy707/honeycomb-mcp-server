@@ -1,6 +1,6 @@
 ---
 name: rules-and-claims
-description: Hold the rule layer of the relay: the frozen contract, the claim rule, the failure format and the money boundary. Use when you change a frozen route, constant, cron, cap or forbidden text, when the contract check fails, before you write "works", "live", "fixed" or any number, or when the words trade, signer, key, wallet or cap appear. Use when a rule needs its enforcement path.
+description: 'Hold the rule layer of the relay: the frozen contract, the claim rule, the failure format and the money boundary. Use when you change a frozen route, constant, cron, cap or forbidden text, when the contract check fails, before you write "works", "live", "fixed" or any number, or when the words trade, signer, key, wallet or cap appear. Use when a rule needs its enforcement path.'
 ---
 
 # Rules and claims
