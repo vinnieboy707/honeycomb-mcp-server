@@ -27,11 +27,15 @@ keeper addresses, the AI model ids, the heartbeat key, the day key and the two t
 windows are frozen. `test/regression.test.mjs` reads both Worker source files. (I.2,
 IV.4.1)
 
-R3. No key, no signing, no send. The Worker holds no private key, no Supabase key,
-and it never signs or sends a transaction. (III.3.1, IX.9.1)
+R3. No wallet key, no transaction signing, no send. The Worker holds no wallet or
+transaction key and no Supabase key, and it never signs or sends a transaction. Its one
+key is the Ed25519 device key `RELAY_DEVICE_KEY` of the approved device `relay-worker`,
+a Worker secret that only signs project loop copies to `relay-agent`; the owner revokes it
+in the portal. (III.3.1, IX.9.1)
 
-R4. One secret, one place. `RELAY_TOKEN` is a Worker secret and a Supabase function
-secret. It is never in a file, a log, a screenshot or this document. (II.2.3)
+R4. One secret, one place. `RELAY_TOKEN` and `RELAY_DEVICE_KEY` are Worker secrets.
+`relay-agent` reads neither: it checks device signatures. A secret is never in a file of
+this repo, a log, KV, a screenshot or this document. (II.2.3)
 
 R5. Every write is named. The edge function writes a short allowlist of columns only.
 The loop door writes through `loop_event_write` only, with project `relay`, mode `live`
@@ -75,7 +79,8 @@ R12. Recording is not moving money. The relay reads, records and alerts. It hold
 key, never signs and never sends. The plan for a trader, and the caps it must obey,
 live in `TRADING.md` and in the `trading` row of `contract.json`. The signer is not
 built. A read-only preflight script exists with no key and no send path. A part that
-holds a key is never in this folder. (III.3.1, X.10.1)
+holds a wallet or transaction key is never in this folder; the loop device key of R3
+signs no transaction. (III.3.1, X.10.1)
 
 ## Where each rule is enforced
 
@@ -84,7 +89,7 @@ holds a key is never in this folder. (III.3.1, X.10.1)
 | R1 | `test/regression.test.mjs`, `test/components.test.mjs`, `test/docs.test.mjs` | a route or a route line in the docs is gone |
 | R2 | `test/regression.test.mjs`, checks `const:*` over both source files | a frozen string changed |
 | R3 | `test/regression.test.mjs` and `test/trading.test.mjs`, checks `forbid:*` over both source files | unsafe text entered the Worker |
-| R4 | review, plus the token scrub in `src/core.js` and `src/index.js` | a token could reach a log or an error body |
+| R4 | review, plus the token scrub in `src/core.js` and `src/index.js`; `test/relay-loop.test.mjs` checks no KV value holds the token or the device key | a token or the device key could reach a log, KV or an error body |
 | R5 | `supabase/functions/relay-agent/index.ts` allowlist, and its loop door with project `relay`, mode `live` and the relay kinds forced; `test/relay-agent.test.mjs`, `test/regression.test.mjs` checks `loop:*` | a column outside the list is sent, or a loop row could name another project, mode or kind |
 | R6 | this file and the commit rule | a frozen fact changes with no reason |
 | R7 | `scripts/gate.sh`, the syntax pass and twelve checks, run before the deploy | a check is red |

@@ -85,7 +85,9 @@ Rules for a write:
 A stored note from chenzo, a reply, a stored alert and a heartbeat each send one copy to
 relay-agent. The copy runs under `ctx.waitUntil` after the answer is built, so it never
 holds up or changes the answer. It is off unless `RELAY_AGENT_URL` is an https address
-and the relay token is set. A good copy writes nothing to KV; a failed one writes the one
+and `RELAY_DEVICE_KEY` and `RELAY_DEVICE_PUB` are set. Each copy is signed as the
+Worker's approved device (`signLoopBody` in `src/core-base.js`); the key is imported once
+per isolate, never exported, never logged and never written to KV. A good copy writes nothing to KV; a failed one writes the one
 `loopfail:` key. Never `await` the copy inside a route, and never put its reason, a
 header or a body into the answer.
 

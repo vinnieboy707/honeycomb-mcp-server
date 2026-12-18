@@ -105,6 +105,6 @@ that device's Ed25519 key and writes one `agent_events` row.
 
 The project loop door is built: `{table:"project_events", rows}` goes row by row
 through `loop_event_write` as project `relay`, mode `live`, behind the same device
-signature. The relay Worker's copies (see ../README.md, "Project loop") still carry
-`RELAY_TOKEN` and are refused until the Worker signs as an approved device. The other
-three writes above are planned, not built.
+signature. The relay Worker signs its copies as its own device `relay-worker` (see
+../README-PROJECT-LOOP.md); they land once the owner approves that device and sets its
+secrets. The other three writes above are planned, not built.

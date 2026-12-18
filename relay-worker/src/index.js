@@ -108,7 +108,7 @@ function errorText(error) {
 function redactSecrets(env, value) {
   let text = String(value == null ? "" : value);
   if (!env) return text;
-  for (const name of ["KEEPER_HMAC_SECRET", "KEEPER_TOKEN", "RELAY_TOKEN", "NTFY_TOPIC"]) {
+  for (const name of ["KEEPER_HMAC_SECRET", "KEEPER_TOKEN", "RELAY_TOKEN", "RELAY_DEVICE_KEY", "NTFY_TOPIC"]) {
     const secret = typeof env[name] === "string" ? env[name] : "";
     if (secret.length > 0) text = text.split(secret).join("[hidden]");
   }

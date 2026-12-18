@@ -131,7 +131,7 @@ Core routes log one JSON line per request through the guard in `src/core.js`:
 not replace the answer. Keeper routes are handled before the core guard, so they log
 `keeper_webhook` JSON lines for delivery, retry, store failure, and replay/pause events;
 they do not log one line for every request. Keeper logs redact `KEEPER_HMAC_SECRET`,
-`KEEPER_TOKEN`, `RELAY_TOKEN`, and `NTFY_TOPIC` as `[hidden]`. Resend error detail
+`KEEPER_TOKEN`, `RELAY_TOKEN`, `RELAY_DEVICE_KEY`, and `NTFY_TOPIC` as `[hidden]`. Resend error detail
 hides `RESEND_API_KEY`; AI and embed errors hide `RELAY_TOKEN`. A damaged stored record
 is logged with a `console.log` line, not silently dropped; routes add `partial:true`,
 `skipped`, and `warnings` to the answer. A failed list or core guard writes
@@ -142,7 +142,8 @@ damaged`, `keeper check failed`, and `request log line failed`.
 ## Supabase (Chronos)
 
 The Worker holds no Supabase key. It calls `relay-agent` for one thing only, the project
-loop below, and only when `RELAY_AGENT_URL` is set. The edge function `relay-agent` and
+loop below, and only when `RELAY_AGENT_URL`, `RELAY_DEVICE_KEY` and `RELAY_DEVICE_PUB`
+are set. It signs those calls as its own approved device; it holds no wallet key. The edge function `relay-agent` and
 the SQL files in `supabase/` are separate artifacts. They were not called or applied in
 this docs pass. The read-only `../scripts/intent-preflight.mjs` reads the newest intent
 and proposal with GET only through `SUPABASE_URL` and `SUPABASE_SERVICE_KEY` and never

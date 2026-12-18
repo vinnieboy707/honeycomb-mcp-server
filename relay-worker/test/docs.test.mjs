@@ -130,7 +130,7 @@ for (const source of [coreSource, indexSource]) {
   }
 }
 const envList = [...envNames].sort();
-check("config:env-count", envList.length === 10, "found " + envList.length + " env names: " + envList.join(", "));
+check("config:env-count", envList.length === 12, "found " + envList.length + " env names: " + envList.join(", "));
 const missingEnv = envList.filter((name) => !readme.includes(name));
 check("config:env-readme", missingEnv.length === 0, "missing env names in README: " + missingEnv.join(", "));
 

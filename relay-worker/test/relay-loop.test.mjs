@@ -16,11 +16,16 @@
  * accepts since main moved it to device signatures. The fake server also answers the
  * function's device lookup (GET /rest/v1/devices), as public.devices would.
  *
- * Part B runs the real Worker (src/index.js) with RELAY_AGENT_URL set. Its call to that
- * address is handed to the same real function. The Worker still sends the relay token,
- * not a device signature, so the function refuses it with 401 and writes nothing. Part B
- * checks the rows the Worker builds, that the refusal is counted, and that no copy
- * reaches the door. That gap stays open until the Worker signs as an approved device.
+ * Part B makes the Worker's own device with the real enroll script
+ * (scripts/worker-device.mjs), against a fake of the release function's enroll and
+ * status ops (chronos-console server/functions/release/index.ts), then "approves" it in
+ * the fake public.devices. It runs the real Worker (src/index.js) with RELAY_AGENT_URL,
+ * RELAY_DEVICE_KEY and RELAY_DEVICE_PUB set from that script's own output. The Worker's
+ * call to that address is handed to the real function above, so the real Worker code
+ * signs and the real relay-agent verifies. Part B checks that the copies land in the
+ * door, that a pending, unknown or revoked device, a wrong key, a stale stamp and a
+ * changed body are all refused, that each refusal is counted, and that a copy never
+ * holds up or changes the answer.
  *
  * The real counterpart of the fake door is proved live by one call from the owner's own
  * shell, written in README.md under "Project loop". No test here reaches Supabase.
@@ -28,6 +33,10 @@
 
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import { execFile } from 'node:child_process';
+import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import module from 'node:module';
 
 const TOKEN = 'test-token-not-real';
@@ -66,6 +75,49 @@ if (typeof module.stripTypeScriptTypes !== 'function') {
 
 /* ------------------------------------------------ the fake database door */
 
+// public.devices, by public key. Part A's device is approved from the start.
+const devices = new Map([[DEVICE_PUB, { id: 'dev-test', status: 'approved', code: 'T-1', name: 'test' }]]);
+
+// Stand-in for the release function's enroll and status ops, the way
+// chronos-console server/functions/release/index.ts answers them.
+const verifyB64 = async (pub, msg, sig) => {
+  try {
+    const k = await crypto.subtle.importKey('spki', Buffer.from(pub, 'base64'), { name: 'Ed25519' }, false, ['verify']);
+    return await crypto.subtle.verify('Ed25519', k, Buffer.from(sig, 'base64'), enc.encode(msg));
+  } catch {
+    return false;
+  }
+};
+async function pairCode(pub) {
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', Buffer.from(pub, 'base64')));
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let s = '';
+  for (let i = 0; i < 8; i++) s += A[h[i] % 32];
+  return s.slice(0, 4) + '-' + s.slice(4);
+}
+const fresh = (t) => /^\d{13}$/.test(t) && Math.abs(Date.now() - Number(t)) <= 60_000;
+async function releaseAnswer(raw, headers) {
+  let b;
+  try {
+    b = JSON.parse(raw);
+  } catch {
+    return [400, { error: 'bad json' }];
+  }
+  if (b && b.op === 'enroll') {
+    if (!/^[A-Za-z0-9+/=]{40,120}$/.test(b.pubkey || '') || !fresh(String(b.ts || ''))) return [400, { error: 'bad enrollment' }];
+    if (!(await verifyB64(b.pubkey, `enroll.${b.ts}.${b.pubkey}.${b.name}`, String(b.sig || '')))) return [401, { error: 'bad signature' }];
+    if (!devices.has(b.pubkey)) devices.set(b.pubkey, { id: 'dev-' + (devices.size + 1), status: 'pending', code: await pairCode(b.pubkey), name: b.name });
+    const d = devices.get(b.pubkey);
+    return [200, { ok: true, id: d.id, status: d.status, code: d.code }];
+  }
+  const pub = headers['x-device-pub'] || '';
+  const t = headers['x-chronos-ts'] || '';
+  if (!fresh(t) || !(await verifyB64(pub, `${t}.${raw}`, headers['x-chronos-sig'] || ''))) return [401, { error: 'bad signature' }];
+  const d = devices.get(pub);
+  if (!d) return [403, { error: 'unknown device: enroll first' }];
+  return [200, { ok: true, status: d.status, code: d.code }];
+}
+
 // Stand-in for POST <SUPABASE_URL>/rest/v1/rpc/loop_event_write on the Chronos project.
 const door = { calls: [], rows: [], nextId: 1, down: false, drop: false, refuse: '' };
 function doorAnswer(args) {
@@ -97,8 +149,16 @@ const server = createServer((req, res) => {
     if (req.method === 'GET' && req.url.startsWith('/rest/v1/devices')) {
       deviceLookups.push(req.url);
       const pub = decodeURIComponent((/pubkey=eq\.([^&]+)/.exec(req.url) || [])[1] || '');
+      const dev = devices.get(pub);
       res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify(pub === DEVICE_PUB ? [{ id: 'dev-test', status: 'approved', code: 'T-1' }] : []));
+      res.end(JSON.stringify(dev ? [{ id: dev.id, status: dev.status, code: dev.code }] : []));
+      return;
+    }
+    if (req.method === 'POST' && req.url === '/functions/v1/release') {
+      releaseAnswer(raw, req.headers).then(([status, body]) => {
+        res.writeHead(status, { 'content-type': 'application/json' });
+        res.end(JSON.stringify(body));
+      });
       return;
     }
     door.calls.push({ path: req.url, method: req.method, apikey: req.headers.apikey, authorization: req.headers.authorization, body: raw });
@@ -278,8 +338,29 @@ class FakeKV {
   }
 }
 
+// B0. The Worker's device, made by the real enroll script against the fake release function.
+const script = new URL('../scripts/worker-device.mjs', import.meta.url).pathname;
+const keyDir = await mkdtemp(join(tmpdir(), 'relay-worker-device-'));
+const keyFile = join(keyDir, 'chronos', 'relay-worker.key');
+const runScript = (args) =>
+  new Promise((resolve) => {
+    execFile(process.execPath, [script, ...args], { env: { ...process.env, RELAY_WORKER_DEVICE_KEY: keyFile, CHRONOS_RELEASE_BASE: DB_URL + '/functions/v1/release' } }, (error, stdout, stderr) =>
+      resolve({ code: error ? error.code : 0, stdout, stderr })
+    );
+  });
+const enrolled = await runScript(['enroll']);
+const WORKER_PUB = (await runScript(['pub'])).stdout.trim();
+const WORKER_KEY = (await runScript(['secret'])).stdout.trim();
+check('the enroll script makes the key, enrolls it and prints the code and the next steps', enrolled.code === 0 && /Status: pending/.test(enrolled.stdout) && /wrangler secret put RELAY_DEVICE_KEY/.test(enrolled.stdout) && devices.get(WORKER_PUB)?.status === 'pending' && devices.get(WORKER_PUB)?.name === 'relay-worker', enrolled.stdout + enrolled.stderr);
+check('the key file is mode 600', ((await stat(keyFile)).mode & 0o777) === 0o600);
+check('the enroll output never holds the private key', WORKER_KEY.length > 40 && !enrolled.stdout.includes(WORKER_KEY) && !enrolled.stdout.includes('BEGIN'));
+check('the printed pairing code is the one the service gave', enrolled.stdout.includes(devices.get(WORKER_PUB)?.code || 'none'));
+const pendingStatus = await runScript(['status']);
+check('status before approval says pending and exits 4', pendingStatus.code === 4 && /status pending/.test(pendingStatus.stdout), pendingStatus.stdout + pendingStatus.stderr);
+
 const source = await readFile(new URL('../src/index.js', import.meta.url), 'utf8');
 const worker = (await import('data:text/javascript;base64,' + Buffer.from(source, 'utf8').toString('base64'))).default;
+const { signLoopBody } = await import(new URL('../src/core-base.js', import.meta.url));
 
 // The Worker's call to RELAY_AGENT_URL is handed to the real function above. Every
 // other address goes out through the real fetch (the function's call to the fake door).
@@ -306,9 +387,9 @@ globalThis.fetch = async (input, init = {}) => {
 };
 const lastCall = () => agentCalls[agentCalls.length - 1];
 const lastSent = () => JSON.parse(lastCall().init.body).rows[0];
-const doorRowsAtB = door.rows.length;
+const lastDoorRow = () => door.rows[door.rows.length - 1];
 const day = new Date().toISOString().slice(0, 10);
-const failCount = (store) => (JSON.parse(store.map.get('loopfail:' + day) || 'null') || { count: 0 }).count;
+const failRec = (store) => JSON.parse(store.map.get('loopfail:' + day) || 'null');
 
 const origin = 'https://relay.example.workers.dev';
 function makeCtx() {
@@ -324,24 +405,41 @@ async function call(env, ctx, path, body, extra = {}) {
   const res = await worker.fetch(req, env, ctx);
   return { status: res.status, body: await res.json() };
 }
+const loopEnv = (kv, over = {}) => ({ RELAY: kv, RELAY_TOKEN: TOKEN, RELAY_AGENT_URL: AGENT_URL, RELAY_DEVICE_KEY: WORKER_KEY, RELAY_DEVICE_PUB: WORKER_PUB, ...over });
 
-// B1. off unless both values are set
-const kvOff = new FakeKV();
-const offEnv = { RELAY: kvOff, RELAY_TOKEN: TOKEN };
+// B1. off unless the address and both device values are set
+for (const [label, over] of [
+  ['no RELAY_AGENT_URL', { RELAY_AGENT_URL: undefined }],
+  ['no RELAY_DEVICE_KEY', { RELAY_DEVICE_KEY: undefined }],
+  ['no RELAY_DEVICE_PUB', { RELAY_DEVICE_PUB: undefined }],
+  ['a RELAY_DEVICE_PUB that is not base64', { RELAY_DEVICE_PUB: 'not a key!' }],
+  ['an http:// RELAY_AGENT_URL', { RELAY_AGENT_URL: 'http://relay-agent.test/functions/v1/relay-agent' }],
+]) {
+  const kvOff = new FakeKV();
+  const c = makeCtx();
+  const off = await call(loopEnv(kvOff, over), c, '/note', { from: 'chenzo', text: 'loop off' });
+  check('with ' + label + ' the note answers loop "off", nothing is sent, one KV write', off.status === 200 && off.body.loop === 'off' && agentCalls.length === 0 && c.work.length === 0 && kvOff.puts === 1, JSON.stringify(off.body));
+}
+const offEnv = { RELAY: new FakeKV(), RELAY_TOKEN: TOKEN };
+check('with no RELAY_TOKEN the Worker still answers /health', (await (await worker.fetch(new Request(origin + '/health'), loopEnv(new FakeKV(), { RELAY_TOKEN: '' }), makeCtx())).json()).ok === true);
+
+// B2. a pending device: the copy is signed, verified, then refused by status
+const kvP = new FakeKV();
 let ctx = makeCtx();
-const off = await call(offEnv, ctx, '/note', { from: 'chenzo', text: 'loop off' });
-check('with no RELAY_AGENT_URL the note answers loop "off" and nothing is sent', off.status === 200 && off.body.loop === 'off' && agentCalls.length === 0 && ctx.work.length === 0, JSON.stringify(off.body));
-check('with the loop off a note costs one KV write, as before', kvOff.puts === 1, String(kvOff.puts));
-const httpEnv = { RELAY: new FakeKV(), RELAY_TOKEN: TOKEN, RELAY_AGENT_URL: 'http://relay-agent.test/functions/v1/relay-agent' };
-const plain = await call(httpEnv, makeCtx(), '/note', { from: 'chenzo', text: 'plain http' });
-check('an http:// RELAY_AGENT_URL counts as off, so the token never leaves in clear text', plain.body.loop === 'off' && agentCalls.length === 0, JSON.stringify(plain.body));
-const noTokEnv = { RELAY: new FakeKV(), RELAY_TOKEN: '', RELAY_AGENT_URL: AGENT_URL };
-const noTokLoop = worker.fetch(new Request(origin + '/health'), noTokEnv, makeCtx());
-check('with no RELAY_TOKEN the Worker still answers /health', (await (await noTokLoop).json()).ok === true);
+const doorBefore = door.rows.length;
+const pending = await call(loopEnv(kvP), ctx, '/note', { from: 'chenzo', text: 'before approval' });
+await ctx.settle();
+check('while the device is pending the copy is refused with 403 and writes no hub row', pending.body.loop === 'queued' && lastCall().status === 403 && door.rows.length === doorBefore, String(lastCall().status));
+check('the pending refusal is counted as "http 403"', failRec(kvP)?.last_why === 'http 403' && kvP.puts === 2, JSON.stringify(failRec(kvP)));
 
-// B2. a note from chenzo becomes owner_note, with the project and the key
+// The owner approves the device in the portal.
+devices.get(WORKER_PUB).status = 'approved';
+const approvedStatus = await runScript(['status']);
+check('status after approval says approved and exits 0', approvedStatus.code === 0 && /status approved/.test(approvedStatus.stdout), approvedStatus.stdout + approvedStatus.stderr);
+
+// B3. a note from chenzo lands in the hub door as owner_note
 const kv = new FakeKV();
-const env = { RELAY: kv, RELAY_TOKEN: TOKEN, RELAY_AGENT_URL: AGENT_URL };
+const env = loopEnv(kv);
 ctx = makeCtx();
 const rowsBefore = door.rows.length;
 const note = await call(env, ctx, '/note', { from: 'chenzo', text: 'check the keeper', project: 'keeper', key: 'phone-a-0001' });
@@ -350,26 +448,28 @@ const stored = JSON.parse(kv.map.get('msg:' + note.body.id));
 check('the project is stored on the message', stored.project === 'keeper', JSON.stringify(stored));
 await ctx.settle();
 const nr = lastSent();
+const sentHeaders = lastCall().init.headers;
 check('the Worker sent one project_events owner_note row, severity info', JSON.parse(lastCall().init.body).table === 'project_events' && nr.kind === 'owner_note' && nr.severity === 'info', JSON.stringify(nr));
-check('the caller key is the idempotency key', nr.idempotency_key === 'phone-a-0001', nr.idempotency_key);
-check('the payload names the message, the device and the project it is about', nr.payload.message_id === note.body.id && nr.payload.device === 'phone-a' && nr.payload.about_project === 'keeper' && nr.payload.text === 'check the keeper', JSON.stringify(nr.payload));
-check('the Worker still sends the relay token, not a device signature', lastCall().init.headers.authorization === 'Bearer ' + TOKEN && !('x-chronos-sig' in lastCall().init.headers));
-check('the device-signed function refuses that copy with 401 and writes no hub row', lastCall().status === 401 && door.rows.length === rowsBefore, String(lastCall().status));
-check('the refused copy is counted as "http 401": one KV write beyond the message', kv.puts === 2 && JSON.parse(kv.map.get('loopfail:' + day)).last_why === 'http 401', String(kv.puts));
+check('the copy carries the device headers and no relay token', sentHeaders['x-device-pub'] === WORKER_PUB && /^\d{13}$/.test(sentHeaders['x-chronos-ts']) && sentHeaders['x-chronos-sig'].length > 40 && !('authorization' in sentHeaders), JSON.stringify(Object.keys(sentHeaders)));
+check('the real relay-agent accepted the signed copy (200)', lastCall().status === 200, String(lastCall().status));
+check('the copy landed: one hub row, project relay, mode live, kind owner_note', door.rows.length === rowsBefore + 1 && lastDoorRow().project === 'relay' && lastDoorRow().mode === 'live' && lastDoorRow().kind === 'owner_note', JSON.stringify(lastDoorRow()));
+check('the caller key is the idempotency key', nr.idempotency_key === 'phone-a-0001' && lastDoorRow().idempotency_key === 'phone-a-0001', nr.idempotency_key);
+check('the payload names the message, the device and the project it is about', lastDoorRow().payload.message_id === note.body.id && lastDoorRow().payload.device === 'phone-a' && lastDoorRow().payload.about_project === 'keeper' && lastDoorRow().payload.text === 'check the keeper', JSON.stringify(lastDoorRow().payload));
+check('a landed copy costs no KV write beyond the message', kv.puts === 1 && failRec(kv) === null, String(kv.puts));
 
 ctx = makeCtx();
 const resend = await call(env, ctx, '/note', { from: 'chenzo', text: 'same key again', key: 'phone-a-0001' });
 await ctx.settle();
-check('a second note with the same key sends the same idempotency key (a retry is safe at the door)', resend.status === 200 && lastSent().idempotency_key === 'phone-a-0001', lastSent().idempotency_key);
+check('a second note with the same key is one hub row (duplicate at the door)', resend.status === 200 && lastSent().idempotency_key === 'phone-a-0001' && door.rows.length === rowsBefore + 1, String(door.rows.length - rowsBefore));
 
 ctx = makeCtx();
 const plainNote = await call(env, ctx, '/note', { from: 'chenzo', text: 'x'.repeat(300) });
 await ctx.settle();
-check('with no key the idempotency key is note:<message id>', lastSent().idempotency_key === 'note:' + plainNote.body.id, lastSent().idempotency_key);
-check('with no project the note says relay', plainNote.body.project === 'relay' && lastSent().payload.about_project === 'relay');
-check('the subject is the text cut to 200 characters', lastSent().subject.length === 200, String(lastSent().subject.length));
+check('with no key the idempotency key is note:<message id>', lastDoorRow().idempotency_key === 'note:' + plainNote.body.id, lastDoorRow().idempotency_key);
+check('with no project the note says relay', plainNote.body.project === 'relay' && lastDoorRow().payload.about_project === 'relay');
+check('the subject is the text cut to 200 characters', lastDoorRow().subject.length === 200, String(lastDoorRow().subject.length));
 
-// B3. what is refused, and what is not copied
+// B4. what is refused before KV, and what is not copied
 const puts0 = kv.puts;
 const badProject = await call(env, makeCtx(), '/note', { from: 'chenzo', text: 'hi', project: 'Bad Project!' });
 const badKey = await call(env, makeCtx(), '/note', { from: 'chenzo', text: 'hi', key: 'k'.repeat(129) });
@@ -383,20 +483,20 @@ const fromBuffy = await call(env, ctx, '/note', { from: 'buffy', text: 'a note f
 await ctx.settle();
 check('a /note from buffy is stored but not copied (it is not an owner note)', fromBuffy.status === 200 && fromBuffy.body.loop === 'skipped' && agentCalls.length === calls0, JSON.stringify(fromBuffy.body));
 
-// B4. reply, alert, heartbeat
+// B5. reply, alert, heartbeat all land
 ctx = makeCtx();
 const reply = await call(env, ctx, '/reply', { text: 'answer from buffy' });
 await ctx.settle();
-check('/reply becomes owner_reply with key reply:<id>', reply.body.loop === 'queued' && lastSent().kind === 'owner_reply' && lastSent().idempotency_key === 'reply:' + reply.body.id && lastSent().payload.from === 'buffy', JSON.stringify(lastSent()));
+check('/reply lands as owner_reply with key reply:<id>', reply.body.loop === 'queued' && lastCall().status === 200 && lastDoorRow().kind === 'owner_reply' && lastDoorRow().idempotency_key === 'reply:' + reply.body.id && lastDoorRow().payload.from === 'buffy', JSON.stringify(lastDoorRow()));
 
 const sev = {};
 for (const level of ['alert', 'warn', 'info']) {
   ctx = makeCtx();
   const a = await call(env, ctx, '/alert', { text: 'level ' + level, level, key: 'lvl-' + level });
   await ctx.settle();
-  sev[level] = lastSent().kind === 'alert' && lastSent().idempotency_key === 'alert:' + a.body.id ? lastSent().severity : 'missing';
+  sev[level] = lastDoorRow().kind === 'alert' && lastDoorRow().idempotency_key === 'alert:' + a.body.id ? lastDoorRow().severity : 'missing';
 }
-check('/alert maps level to severity: alert=error, warn=warn, info=info', sev.alert === 'error' && sev.warn === 'warn' && sev.info === 'info', JSON.stringify(sev));
+check('/alert lands with level mapped to severity: alert=error, warn=warn, info=info', sev.alert === 'error' && sev.warn === 'warn' && sev.info === 'info', JSON.stringify(sev));
 const sent0 = agentCalls.length;
 ctx = makeCtx();
 const dup = await call(env, ctx, '/alert', { text: 'level alert again', key: 'lvl-alert' });
@@ -406,28 +506,65 @@ check('a deduped alert sends no copy', dup.body.deduped === true && agentCalls.l
 ctx = makeCtx();
 const beat = await call(env, ctx, '/heartbeat', { note: 'keeper alive' });
 await ctx.settle();
-check('/heartbeat becomes a heartbeat row with key beat:<device>:<ts>', beat.body.loop === 'queued' && lastSent().kind === 'heartbeat' && lastSent().subject === 'keeper alive' && lastSent().idempotency_key === 'beat:phone-a:' + beat.body.ts, JSON.stringify(lastSent()));
-check('no Worker copy has reached the hub door', door.rows.length === doorRowsAtB, String(door.rows.length - doorRowsAtB));
+check('/heartbeat lands as a heartbeat row with key beat:<device>:<ts>', beat.body.loop === 'queued' && lastDoorRow().kind === 'heartbeat' && lastDoorRow().subject === 'keeper alive' && lastDoorRow().idempotency_key === 'beat:phone-a:' + beat.body.ts, JSON.stringify(lastDoorRow()));
+check('every copy of an approved device landed and none was counted as a failure', failRec(kv) === null, JSON.stringify(failRec(kv)));
 
-// B5. a failure never touches the answer, and is counted once in KV (a fresh store)
+// B6. unsigned, wrongly signed, stale, changed and unknown calls are still refused
+const rowsAtB6 = door.rows.length;
+const probeRaw = JSON.stringify({ table: 'project_events', rows: [ev({ idempotency_key: 'probe-1' })] });
+const goodHeaders = await signLoopBody(env, probeRaw);
+const send = async (headers, raw = probeRaw) => (await agent(new Request(AGENT_URL, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: raw }))).status;
+check('an unsigned call is 401', (await send({})) === 401);
+check('the Worker device signature over a changed body is 401', (await send(goodHeaders, probeRaw.replace('probe-1', 'probe-2'))) === 401);
+const otherPair = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']);
+const otherSig = b64(await crypto.subtle.sign('Ed25519', otherPair.privateKey, enc.encode(`${goodHeaders['x-chronos-ts']}.${probeRaw}`)));
+check('the Worker public key with a signature from another key is 401', (await send({ ...goodHeaders, 'x-chronos-sig': otherSig })) === 401);
+check('a signature stamped 2 minutes ago is 401', (await send(await signLoopBody(env, probeRaw, Date.now() - 120_000))) === 401);
+check('none of those refused calls wrote a hub row', door.rows.length === rowsAtB6, String(door.rows.length - rowsAtB6));
+
+// A Worker whose key does not match RELAY_DEVICE_PUB fails before any call.
+const otherKey = b64(await crypto.subtle.exportKey('pkcs8', otherPair.privateKey));
+const otherPub = b64(await crypto.subtle.exportKey('spki', otherPair.publicKey));
+const kvM = new FakeKV();
+const callsM = agentCalls.length;
+ctx = makeCtx();
+await call(loopEnv(kvM, { RELAY_DEVICE_KEY: otherKey }), ctx, '/note', { from: 'chenzo', text: 'mismatched key' });
+await ctx.settle();
+check('a key that does not match RELAY_DEVICE_PUB sends nothing and counts "device key mismatch"', agentCalls.length === callsM && failRec(kvM)?.last_why === 'device key mismatch', JSON.stringify(failRec(kvM)));
+const kvU = new FakeKV();
+ctx = makeCtx();
+await call(loopEnv(kvU, { RELAY_DEVICE_KEY: 'bm90IGEga2V5' }), ctx, '/note', { from: 'chenzo', text: 'unreadable key' });
+await ctx.settle();
+check('an unreadable key sends nothing and counts "device key unreadable"', agentCalls.length === callsM && failRec(kvU)?.last_why === 'device key unreadable', JSON.stringify(failRec(kvU)));
+const kvX = new FakeKV();
+ctx = makeCtx();
+await call(loopEnv(kvX, { RELAY_DEVICE_KEY: otherKey, RELAY_DEVICE_PUB: otherPub }), ctx, '/note', { from: 'chenzo', text: 'never enrolled' });
+await ctx.settle();
+check('a self-consistent key that was never enrolled is refused 403 unknown device and counted', lastCall().status === 403 && failRec(kvX)?.last_why === 'http 403' && door.rows.length === rowsAtB6, JSON.stringify(failRec(kvX)));
+check('the PEM file form of the key signs as well as the one-line form', await (async () => {
+  const pem = '-----BEGIN ' + 'PRIV' + 'ATE KEY-----\n' + WORKER_KEY.match(/.{1,64}/g).join('\n') + '\n-----END ' + 'PRIV' + 'ATE KEY-----\n';
+  return (await send(await signLoopBody(loopEnv(kv, { RELAY_DEVICE_KEY: pem }), probeRaw), probeRaw)) === 200;
+})());
+
+// B7. a failure never touches the answer, and is counted once in KV (a fresh store)
 const kv5 = new FakeKV();
-const env5 = { RELAY: kv5, RELAY_TOKEN: TOKEN, RELAY_AGENT_URL: AGENT_URL };
+const env5 = loopEnv(kv5);
 agentMode = 'http500';
 ctx = makeCtx();
-const putsA = kv5.puts;
 const f1 = await call(env5, ctx, '/note', { from: 'chenzo', text: 'function down' });
 check('with the function answering 500 the note still answers 200', f1.status === 200 && f1.body.ok === true && f1.body.loop === 'queued', JSON.stringify(f1.body));
 await ctx.settle();
-const fail1 = JSON.parse(kv5.map.get('loopfail:' + day) || 'null');
-check('the failure is counted under loopfail:<day> with its reason', fail1 && fail1.count === 1 && fail1.last_why === 'http 500', JSON.stringify(fail1));
-check('a failed copy costs exactly one KV write beyond the message', kv5.puts === putsA + 2, String(kv5.puts - putsA));
+check('the failure is counted under loopfail:<day> with its reason', failRec(kv5)?.count === 1 && failRec(kv5)?.last_why === 'http 500', JSON.stringify(failRec(kv5)));
+check('a failed copy costs exactly one KV write beyond the message', kv5.puts === 2, String(kv5.puts));
 
 agentMode = 'real';
+devices.get(WORKER_PUB).status = 'revoked';
 ctx = makeCtx();
-await call(env5, ctx, '/reply', { text: 'refused for want of a device signature' });
+const revokedRows = door.rows.length;
+await call(env5, ctx, '/reply', { text: 'after the owner revoked the device' });
 await ctx.settle();
-const fail2 = JSON.parse(kv5.map.get('loopfail:' + day) || 'null');
-check('a copy the function refuses for want of a device signature counts as "http 401"', fail2 && fail2.count === 2 && fail2.last_why === 'http 401', JSON.stringify(fail2));
+check('a revoked device is refused 403, writes no hub row, and is counted', lastCall().status === 403 && door.rows.length === revokedRows && failRec(kv5)?.count === 2 && failRec(kv5)?.last_why === 'http 403', JSON.stringify(failRec(kv5)));
+devices.get(WORKER_PUB).status = 'approved';
 
 agentMode = 'hang';
 ctx = makeCtx();
@@ -439,29 +576,28 @@ ctx.settle().then(() => (settled = true));
 check('a hanging function does not hold up the answer', hung.status === 200 && answeredIn < 1000 && settled === false, answeredIn + ' ms, settled ' + settled);
 await ctx.settle();
 agentMode = 'real';
-const fail3 = JSON.parse(kv5.map.get('loopfail:' + day) || 'null');
-check('the hang ends in the timeout and is counted as "timeout"', fail3 && fail3.count === 3 && fail3.last_why === 'timeout', JSON.stringify(fail3));
+check('the hang ends in the timeout and is counted as "timeout"', failRec(kv5)?.count === 3 && failRec(kv5)?.last_why === 'timeout', JSON.stringify(failRec(kv5)));
 
 const stats = await call(env5, makeCtx(), '/stats');
 check('/stats shows the loop on and the day\'s failure count', stats.status === 200 && stats.body.loop.on === true && stats.body.loop.failures[0].count === 3 && stats.body.loop.failures[0].day === day, JSON.stringify(stats.body.loop));
 const statsOff = await call(offEnv, makeCtx(), '/stats');
-check('/stats shows the loop off when RELAY_AGENT_URL is not set', statsOff.body.loop.on === false && statsOff.body.loop.failures.length === 0, JSON.stringify(statsOff.body.loop));
+check('/stats shows the loop off when the loop secrets are not set', statsOff.body.loop.on === false && statsOff.body.loop.failures.length === 0, JSON.stringify(statsOff.body.loop));
 
-const allValues = [...kv.map.values(), ...kv5.map.values()].join('\n');
-check('no KV value holds the token or the service key', !allValues.includes(TOKEN) && !allValues.includes(SERVICE_KEY));
+const allValues = [...kv.map.values(), ...kv5.map.values(), ...kvM.map.values(), ...kvU.map.values()].join('\n');
+check('no KV value holds the token, the service key or the device key', !allValues.includes(TOKEN) && !allValues.includes(SERVICE_KEY) && !allValues.includes(WORKER_KEY) && !allValues.includes(WORKER_KEY.slice(20, 60)));
 
-// B6. a call with no ctx (an older runtime) still answers and still sends
-const noCtxSent = agentCalls.length;
+// B8. a call with no ctx (an older runtime) still answers and the copy still lands
+const noCtxRows = door.rows.length;
 const noCtx = await worker.fetch(
   new Request(origin + '/note', { method: 'POST', headers: { authorization: 'Bearer ' + TOKEN, 'content-type': 'application/json' }, body: JSON.stringify({ from: 'chenzo', text: 'no ctx' }) }),
   env
 );
 const noCtxBody = await noCtx.json();
-await new Promise((resolve) => setTimeout(resolve, 200));
-check('with no ctx the note answers and the copy is still sent (and refused, 401)', noCtx.status === 200 && noCtxBody.loop === 'queued' && agentCalls.length === noCtxSent + 1 && lastCall().status === 401, JSON.stringify(noCtxBody));
-check('across Part B no Worker copy wrote a hub row', door.rows.length === doorRowsAtB, String(door.rows.length - doorRowsAtB));
+await new Promise((resolve) => setTimeout(resolve, 300));
+check('with no ctx the note answers and the copy still lands', noCtx.status === 200 && noCtxBody.loop === 'queued' && lastCall().status === 200 && door.rows.length === noCtxRows + 1, JSON.stringify(noCtxBody));
 
 globalThis.fetch = realFetch;
+await rm(keyDir, { recursive: true, force: true });
 server.close();
 console.log('');
 console.log(failures === 0 ? 'All checks passed.' : failures + ' check(s) failed.');

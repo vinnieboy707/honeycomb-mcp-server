@@ -4,8 +4,10 @@
 // a 5 minute keeper watchdog, a daily read-only keeper check with a small ledger, and
 // an hourly swap candle for the two Base pools the hunter uses, and an optional
 // daily report mail through Resend, so the clock runs with no machine on.
-// It never reaches vdizzle, never signs anything, never reads a private key and
-// never sends a transaction.
+// It never reaches vdizzle, never signs or sends a transaction and holds no wallet
+// key. Its one key is the project loop's Ed25519 device key (RELAY_DEVICE_KEY, a
+// Worker secret), used only to sign its own copies to relay-agent as an approved
+// device; see "project loop" below.
 
 const PREFIX = "msg:";
 const MAX_TEXT = 4000;
@@ -35,9 +37,13 @@ export const DAY_KEY_PREFIX = "day:";
 
 // The project loop (chronos-console server/migrations/2026-12-14-project-loop.sql).
 // After a message is stored, one copy goes to the relay-agent function, which writes it
-// through loop_event_write as project "relay". It runs only when RELAY_AGENT_URL and
-// RELAY_TOKEN are both set, it never holds up or fails the request, and it spends one
-// KV write only when it fails, on the day's failure counter that /stats shows.
+// through loop_event_write as project "relay". relay-agent accepts only a call signed by
+// an approved device, so the Worker signs each copy as its own device: Ed25519 over
+// `${ts}.${body}` with the headers x-device-pub, x-chronos-ts and x-chronos-sig, the
+// same scheme as supabase/functions/relay-agent/index.ts. It runs only when
+// RELAY_AGENT_URL (https), RELAY_DEVICE_KEY and RELAY_DEVICE_PUB are all set, it never
+// holds up or fails the request, and it spends one KV write only when it fails, on the
+// day's failure counter that /stats shows. The key is never written to KV or a log.
 export const PROJECT_DEFAULT = "relay";
 export const PROJECT_PATTERN = /^[a-z][a-z0-9_]{1,31}$/;
 const LOOP_TABLE = "project_events";
@@ -235,12 +241,12 @@ export async function allNotes(env) {
 
 /* -------------------------------------------------------- project loop */
 
-// The function address, or "" when the loop is off. Off unless both values are set,
-// and only an https address counts, so the token never leaves in clear text.
+// The function address, or "" when the loop is off. Off unless the address and both
+// device values are set, and only an https address counts. The key itself is checked
+// when the first copy is signed; a bad key is a counted failure, not a crash.
 export function loopTarget(env) {
-  const token = env && typeof env.RELAY_TOKEN === "string" ? env.RELAY_TOKEN : "";
   const raw = env && typeof env.RELAY_AGENT_URL === "string" ? env.RELAY_AGENT_URL.trim() : "";
-  if (token.length === 0 || raw.length === 0) return "";
+  if (raw.length === 0 || !deviceConfigured(env)) return "";
   try {
     const u = new URL(raw);
     return u.protocol === "https:" ? u.toString() : "";
@@ -248,6 +254,67 @@ export function loopTarget(env) {
     console.log("project loop URL invalid, loop is off");
     return "";
   }
+}
+
+// The Worker's own device. RELAY_DEVICE_PUB is the base64 SPKI public key that the
+// portal approved (public.devices.pubkey). RELAY_DEVICE_KEY is its private half, PKCS8,
+// as the PEM file scripts/worker-device.mjs writes or as one base64 line.
+const DEVICE_PUB_PATTERN = /^[A-Za-z0-9+/=]{40,120}$/;
+const LOOP_ENC = new TextEncoder();
+let loopSigner = null; // { src, pub, key }: the imported key, cached per isolate, never exported
+
+function deviceConfigured(env) {
+  const key = env && typeof env.RELAY_DEVICE_KEY === "string" ? env.RELAY_DEVICE_KEY.trim() : "";
+  const pub = env && typeof env.RELAY_DEVICE_PUB === "string" ? env.RELAY_DEVICE_PUB.trim() : "";
+  return key.length > 0 && DEVICE_PUB_PATTERN.test(pub);
+}
+
+function base64Bytes(text) {
+  return Uint8Array.from(atob(text), function (c) { return c.charCodeAt(0); });
+}
+
+function base64Text(buf) {
+  const bytes = new Uint8Array(buf);
+  let s = "";
+  for (let i = 0; i < bytes.length; i = i + 1) s += String.fromCharCode(bytes[i]);
+  return btoa(s);
+}
+
+// A failure whose message is one short word, safe for the counter and the log.
+function loopFailure(why) {
+  const e = new Error(why);
+  e.loopWhy = why;
+  return e;
+}
+
+// Import the key once per isolate, and prove once that it matches RELAY_DEVICE_PUB:
+// a mismatched pair would only ever earn 401s, so it fails here with its own reason.
+async function deviceSigner(env) {
+  const src = env.RELAY_DEVICE_KEY.trim();
+  const pub = env.RELAY_DEVICE_PUB.trim();
+  if (loopSigner && loopSigner.src === src && loopSigner.pub === pub) return loopSigner;
+  let key;
+  let check;
+  try {
+    const body = src.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "");
+    key = await crypto.subtle.importKey("pkcs8", base64Bytes(body), { name: "Ed25519" }, false, ["sign"]);
+    check = await crypto.subtle.importKey("spki", base64Bytes(pub), { name: "Ed25519" }, false, ["verify"]);
+  } catch (e) {
+    throw loopFailure("device key unreadable");
+  }
+  const probe = LOOP_ENC.encode("relay-worker device check");
+  const sig = await crypto.subtle.sign("Ed25519", key, probe);
+  if (!(await crypto.subtle.verify("Ed25519", check, sig, probe))) throw loopFailure("device key mismatch");
+  loopSigner = { src: src, pub: pub, key: key };
+  return loopSigner;
+}
+
+// The three headers relay-agent checks, over the exact body text that is sent.
+export async function signLoopBody(env, raw, now) {
+  const signer = await deviceSigner(env);
+  const ts = String(typeof now === "number" ? now : Date.now());
+  const sig = await crypto.subtle.sign("Ed25519", signer.key, LOOP_ENC.encode(ts + "." + raw));
+  return { "x-device-pub": signer.pub, "x-chronos-ts": ts, "x-chronos-sig": base64Text(sig) };
 }
 
 // One loop event from one stored message. The payload keeps the message id, the
@@ -289,17 +356,19 @@ async function countLoopFailure(env, why) {
   }
 }
 
-// POST one row to relay-agent with a short timeout. Answers "sent" or the reason it
-// failed. The reason is a short word, never a header, a token or a body.
+// Sign and POST one row to relay-agent with a short timeout. Answers "sent" or the
+// reason it failed. The reason is a short word, never a header, a key or a body.
 async function sendLoop(env, target, row) {
   const ctrl = new AbortController();
   const timer = setTimeout(function () { ctrl.abort(); }, LOOP_TIMEOUT_MS);
   let why = "";
   try {
+    const raw = JSON.stringify({ table: LOOP_TABLE, rows: [row] });
+    const signed = await signLoopBody(env, raw);
     const res = await fetch(target, {
       method: "POST",
-      headers: { authorization: "Bearer " + env.RELAY_TOKEN, "content-type": "application/json" },
-      body: JSON.stringify({ table: LOOP_TABLE, rows: [row] }),
+      headers: Object.assign({ "content-type": "application/json" }, signed),
+      body: raw,
       signal: ctrl.signal,
     });
     if (!res.ok) {
@@ -313,7 +382,7 @@ async function sendLoop(env, target, row) {
       }
     }
   } catch (error) {
-    why = error && error.name === "AbortError" ? "timeout" : "error";
+    why = error && error.loopWhy ? error.loopWhy : error && error.name === "AbortError" ? "timeout" : "error";
     console.log("project loop send failed: " + why);
   } finally {
     clearTimeout(timer);

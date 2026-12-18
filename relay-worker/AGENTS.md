@@ -77,3 +77,8 @@ in this table.
   status `approved` in `public.devices`). Keep that split and fail closed.
 - The function never reads a private key, never signs and never touches an
   execution or trading table. A change that breaks that sentence is refused.
+- The Worker reaches `relay-agent` only for project loop copies, signed as its own
+  approved device `relay-worker` (`signLoopBody` in `src/core-base.js`, secrets
+  `RELAY_DEVICE_KEY` and `RELAY_DEVICE_PUB`). That key signs loop copies only, is never
+  logged or written to KV, and is never a wallet key. Do not weaken the function's check
+  to let an unsigned copy in.

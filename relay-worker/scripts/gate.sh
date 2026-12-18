@@ -13,7 +13,7 @@ cd "$here"
 
 n=1
 printf 'gate %s: syntax\n' "$n"
-for f in src/index.js src/core.js src/core-base.js src/core-keeper.js src/core-candles.js src/core-page.js src/intent-gate.js test/fake-kv.test.mjs test/keeper.test.mjs test/relay-agent.test.mjs test/relay-loop.test.mjs test/regression.test.mjs test/components.test.mjs test/trading.test.mjs test/docs.test.mjs test/rollback-doc.test.mjs test/executive-override-doc.test.mjs test/quoter-preflight.test.mjs test/intent-gate.test.mjs ../scripts/main-vp-release.mjs ../scripts/intent-preflight.mjs test/intent-preflight.test.mjs test/main-vp-release.test.mjs scripts/report.mjs skills/check.mjs
+for f in src/index.js src/core.js src/core-base.js src/core-keeper.js src/core-candles.js src/core-page.js src/intent-gate.js test/fake-kv.test.mjs test/keeper.test.mjs test/relay-agent.test.mjs test/relay-loop.test.mjs test/regression.test.mjs test/components.test.mjs test/trading.test.mjs test/docs.test.mjs test/rollback-doc.test.mjs test/executive-override-doc.test.mjs test/quoter-preflight.test.mjs test/intent-gate.test.mjs ../scripts/main-vp-release.mjs ../scripts/intent-preflight.mjs test/intent-preflight.test.mjs test/main-vp-release.test.mjs scripts/report.mjs scripts/worker-device.mjs skills/check.mjs
 do
   node --check "$f"
   printf '  ok %s\n' "$f"

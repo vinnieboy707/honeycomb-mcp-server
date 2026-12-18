@@ -115,8 +115,10 @@ the answer; it never appears in a log or response.
 
 | Name | Kind | If missing or invalid | Used by |
 | --- | --- | --- | --- |
-| `RELAY_TOKEN` | Secret | Core token checks answer 401; AI and Resend error reasons hide it. | Core routes, error scrubbing, and the project loop copy. |
+| `RELAY_TOKEN` | Secret | Core token checks answer 401; AI and Resend error reasons hide it. | Core routes and error scrubbing. The project loop copy does not send it. |
 | `RELAY_AGENT_URL` | Optional secret | The project loop is off and nothing is copied. Must be an `https://` address. | Project loop copy. |
+| `RELAY_DEVICE_KEY` | Optional secret | The project loop is off. The private half of the Worker's own Ed25519 device `relay-worker`, PKCS8 as one base64 line or the PEM file `scripts/worker-device.mjs` writes. An unreadable key, or one that does not match `RELAY_DEVICE_PUB`, sends nothing and counts `device key unreadable` or `device key mismatch` under `loopfail:<day>`. Never in a file, a log or KV. | Project loop copy: signs each copy as an approved device. |
+| `RELAY_DEVICE_PUB` | Optional secret | The project loop is off unless it is base64 (40 to 120 characters). The device's public key, base64 SPKI, as approved in the portal (`public.devices.pubkey`); sent as `x-device-pub`. | Project loop copy. |
 | `KEEPER_TOKEN` | Secret | Keeper routes answer 401. | `GET`, `POST` `/keeper`, history, replay, pause. |
 | `KEEPER_HMAC_SECRET` | Optional secret | `POST /keeper` accepts requests without a signature. When set, `X-Keeper-Signature: sha256=<hex>` over the raw body is required. | `POST /keeper`. |
 | `NTFY_TOPIC` | Optional secret | Phone push returns `pushed: "off"`. Must match `^[A-Za-z0-9_-]{4,64}$`. | Core alerts and `POST /keeper`. |
@@ -200,11 +202,13 @@ accepts only an approved-device Ed25519 signed call (`x-device-pub`, `x-chronos-
 through `SUPABASE_URL` and `SUPABASE_SERVICE_KEY` and never writes. See
 `supabase/README.md` for the edge function.
 
-With `RELAY_AGENT_URL` set, the Worker also sends one copy of each owner note, reply,
-stored alert and heartbeat to `relay-agent` (see "Project loop"). That copy still carries
-the relay token, not a device signature, so the device-signed function refuses it
-(401) and the Worker counts it under `loopfail:<day>`, which `/stats` shows. The copy
-cannot land until the Worker signs as an approved device; nothing is written meanwhile.
+With `RELAY_AGENT_URL`, `RELAY_DEVICE_KEY` and `RELAY_DEVICE_PUB` set, the Worker also
+sends one copy of each owner note, reply, stored alert and heartbeat to `relay-agent`
+(see "Project loop"). It signs each copy as its own approved device `relay-worker`
+(Ed25519 over `${ts}.${body}`, the same three headers), with no relay token. The device
+is made once by `node scripts/worker-device.mjs enroll` and approved by the owner in the
+portal. A refused copy (pending, unknown or revoked device, a bad key) is counted under
+`loopfail:<day>`, which `/stats` shows, and writes nothing.
 
 ## Deploy (run from the repo root, one line each)
 

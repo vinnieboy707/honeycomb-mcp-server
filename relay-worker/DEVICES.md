@@ -19,6 +19,7 @@ allowed, because a wrong guess in a report is a lie.
 | `phone-b` | phone 2, Termux | `~/hb-relay` in Termux | KV mailbox, git |
 | `laptop` | the laptop | `~/hb-relay` | KV mailbox, git, wrangler |
 | `cloud` | this workspace | `/workspace/chats/<chat id>` | git, Supabase, Drive, Docs |
+| `relay-worker` | the Cloudflare Worker | none; it signs project loop copies only | Supabase through `relay-agent` |
 
 One device, one workspace. Two devices never edit the same file at the same time. git
 is the bus between them: pull before you work, push after.
@@ -49,6 +50,29 @@ may send the same note twice adds `"key":"phone-a-<n>"`, and the hub keeps one r
 The keeper routes do not store `X-Relay-Device`. `src/core.js` logs the device field on
 each core request log line; keeper routes write `keeper_webhook` log lines without a
 device field.
+
+## The Worker's own device (`relay-worker`)
+
+`relay-agent` takes only calls signed by an approved device in `public.devices`. The Worker
+is one such device, named `relay-worker`, so its project loop copies land. It is not a
+person's device and it names no workspace: `X-Relay-Device` still says which phone or
+laptop sent the message, in `payload.device` of the loop row.
+
+- The key is Ed25519, made once on the laptop by `node scripts/worker-device.mjs enroll`,
+  kept in `~/.chronos/relay-worker.key` (mode 600) and stored in Cloudflare as the Worker
+  secret `RELAY_DEVICE_KEY`. Its public key is `RELAY_DEVICE_PUB`. The script never
+  prints the key; `secret` only writes it into a pipe to `npx wrangler secret put`.
+- Enrollment works like `chronos device enroll`: the release function stores the public
+  key with a pairing code and status `pending`. The owner approves it in the portal,
+  Devices, after checking the code. Until then every copy is refused 403 and counted.
+- To stop it, revoke `relay-worker` in the portal: every copy is then refused 403. To
+  replace the key, revoke the old device, move the old key file aside, enroll again and
+  put the two secrets again.
+- The key signs loop copies only. It is not a wallet key and cannot sign a transaction.
+  An approved device can also use the release function's signed reads (status, latest,
+  download), as any approved device can.
+
+The steps, one line each, are in [README-PROJECT-LOOP.md](README-PROJECT-LOOP.md).
 
 ## Termux setup (each phone, once)
 
@@ -106,4 +130,5 @@ out of sync, and out of sync is a defect, not a state.
 - The live Worker is older than `main`. See `../docs/RELAY-LIVE-VS-MAIN.md` for the
   routes that are built but not live. `X-Relay-Device` is in `src/core.js` on `main`.
 - `relay_devices` (see `supabase/sql/devices.sql`) was not applied in this pass. The
-  Worker does not call Supabase.
+  Worker does not call Supabase directly; its only call is the signed loop copy to
+  `relay-agent`.
