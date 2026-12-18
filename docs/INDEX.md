@@ -29,6 +29,7 @@ This file lists the documents under `docs/` and the relay docs that live in
 - [POLICY-LIMITS-WEETH-WETH-2026-12-18.md](POLICY-LIMITS-WEETH-WETH-2026-12-18.md) — weETH/WETH 0.01% policy-limit measurement: $50, $75 and $100 sizes and gas price caps for 30 bps net.
 - [ROUTE-HUNT-2026-12-18.md](ROUTE-HUNT-2026-12-18.md) — fresh mainnet and Base route hunt at $50 under the full rule set: no route clears.
 - [ATTEMPTS-2026-12-18.md](ATTEMPTS-2026-12-18.md) — flash-loan profit attempt loop batches 1–4: 22 attempts (Arbitrum, mainnet, Base), 22 failed, 0 made money; audits with required commit SHAs, code changes and batch-4 cap-bound finding.
+- [FLOOR-GAS-PLUS-CENT-2026-12-18.md](FLOOR-GAS-PLUS-CENT-2026-12-18.md) — m124 mainnet re-measurement under profit floor = gas + $0.01 at fresh block 26655502: 2 of 16 candidates clear at $50, 14 blocked (gas + $0.01, $50 cap, allowlist), cap-raise deltas and tradeoffs.
 
 ## Skills
 
