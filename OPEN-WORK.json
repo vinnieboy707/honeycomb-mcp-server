@@ -2,6 +2,24 @@
   "version": 1,
   "items": [
     {
+      "id": "final-pass-kit-canary-lands-inside-multi-line-py",
+      "title": "Final pass: kit canary lands inside multi-line Python docstrings",
+      "state": "done",
+      "opened": "2026-12-19T01:28:31Z",
+      "next": "Kit bug, not this repo: 17 of 21 tests/test_*.py are reported 'cannot fail' because the canary goes on line 3, inside the module docstring (tests/test_cell_log.py, test_checkpoints.py, test_council.py and 14 more). Placed after the docstring, all 21 go red (checked 2026-12-19). Fix canary() in /home/claude/kit/.agents/handoff.mjs to skip the whole docstring, ship it as kit 1.1.1 to every repo; do not edit .agents/handoff.mjs here by hand",
+      "route": "not started",
+      "owner": "claude",
+      "progress": [
+        {
+          "at": "2026-12-19T03:05:52Z",
+          "note": "claude: chore: kit 1.1.1 reruns the canaries after the docstring"
+        }
+      ],
+      "estimateMin": 30,
+      "closed": "2026-12-19T03:05:52Z",
+      "proof": "kit 1.1.1 tests rerun 2026-12-19 03:05Z: all 35 canaries went red (21 of 21 tests/test_*.py, 14 of 14 relay-worker tests); python-unittest caught 28 of 60 mutants (47%), relay-worker 21 of 37 (57%)"
+    },
+    {
       "id": "gate-ruff-clear-the-1018-ruff-findings",
       "title": "Gate ruff: clear the 1018 ruff findings",
       "state": "open",
@@ -29,17 +47,6 @@
       "state": "open",
       "opened": "2026-12-19T01:28:31Z",
       "next": "scripts/run_chaos_suite.py counts exit 2 as SKIP, so a missing scenario script (python exits 2: can't open file) still passes: with scripts/chaos/rate_limit_flood.py removed the suite printed '0 scenario(s) failed' and exited 0. Make a missing or unrunnable scenario FAIL (check each script exists before running; keep SKIP only for a scenario that says it skipped), then rerun 'final-pass <v> --agent freebuff --dry --only tools'",
-      "route": "not started",
-      "owner": "claude",
-      "progress": [],
-      "estimateMin": 30
-    },
-    {
-      "id": "final-pass-kit-canary-lands-inside-multi-line-py",
-      "title": "Final pass: kit canary lands inside multi-line Python docstrings",
-      "state": "open",
-      "opened": "2026-12-19T01:28:31Z",
-      "next": "Kit bug, not this repo: 17 of 21 tests/test_*.py are reported 'cannot fail' because the canary goes on line 3, inside the module docstring (tests/test_cell_log.py, test_checkpoints.py, test_council.py and 14 more). Placed after the docstring, all 21 go red (checked 2026-12-19). Fix canary() in /home/claude/kit/.agents/handoff.mjs to skip the whole docstring, ship it as kit 1.1.1 to every repo; do not edit .agents/handoff.mjs here by hand",
       "route": "not started",
       "owner": "claude",
       "progress": [],
