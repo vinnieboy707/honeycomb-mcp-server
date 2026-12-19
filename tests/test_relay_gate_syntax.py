@@ -36,7 +36,7 @@ class RelayGateSyntaxStep(unittest.TestCase):
 
     def run_gate(self) -> subprocess.CompletedProcess:
         return subprocess.run(["sh", "scripts/gate.sh"], cwd=self.relay,
-                              capture_output=True, text=True, timeout=600)
+                              capture_output=True, text=True, timeout=600, check=False)
 
     def plant(self, rel: str, text: str) -> None:
         with open(os.path.join(self.relay, rel), "a", encoding="utf-8") as handle:
@@ -64,7 +64,7 @@ class RelayGateSyntaxStep(unittest.TestCase):
         for name in names:
             with open(os.path.join(src, name), "rb") as handle:
                 proc = subprocess.run(["node", "--input-type=module", "--check"],
-                                      stdin=handle, capture_output=True, text=True)
+                                      stdin=handle, capture_output=True, text=True, check=False)
             self.assertEqual(proc.returncode, 0, name + ": " + proc.stderr)
 
 

@@ -319,7 +319,7 @@ if [ "$CHECK" -eq 1 ]; then
   say "               an existing file is left unchanged; values are never printed"
   say "  7. lingering only with systemd: enable-linger so it starts at boot"
   say "               (if that needs root it prints the one sudo command and carries on)"
-  say "  8. start     python3 honeycomb_mcp_server.py --hybrid $PORT --host 0.0.0.0"
+  say "  8. start     python3 honeycomb_mcp_server.py --hybrid $PORT   (binds 127.0.0.1 unless HONEYCOMB_HOST is set)"
   say "  9. health    GET http://127.0.0.1:$PORT/health every 0.5s for 20s"
   say "               (checks $((PORT + 1)) too, the documented failover port)"
   say "               on failure it prints the last 40 log lines itself"
@@ -433,7 +433,7 @@ Environment=PYTHONIOENCODING=utf-8
 Environment=HONEYCOMB_VAULT=$TARGET/vault_store.db
 Environment=HONEYCOMB_RATE_LIMIT=120
 Environment=HONEYCOMB_RATE_WINDOW=60
-ExecStart=$PY $TARGET/honeycomb_mcp_server.py --hybrid $PORT --host 0.0.0.0
+ExecStart=$PY $TARGET/honeycomb_mcp_server.py --hybrid $PORT
 Restart=always
 RestartSec=3
 TimeoutStopSec=15
@@ -524,11 +524,11 @@ else
   # outside it, so the installer keeps no child that holds stdout open.
   if command -v setsid >/dev/null 2>&1; then
     ( cd "$TARGET" && HONEYCOMB_VAULT="$TARGET/vault_store.db" \
-        exec setsid nohup "$PY" "$TARGET/honeycomb_mcp_server.py" --hybrid "$PORT" --host 0.0.0.0 \
+        exec setsid nohup "$PY" "$TARGET/honeycomb_mcp_server.py" --hybrid "$PORT" \
         >>"$LOGFILE" 2>&1 ) &
   else
     ( cd "$TARGET" && HONEYCOMB_VAULT="$TARGET/vault_store.db" \
-        exec nohup "$PY" "$TARGET/honeycomb_mcp_server.py" --hybrid "$PORT" --host 0.0.0.0 \
+        exec nohup "$PY" "$TARGET/honeycomb_mcp_server.py" --hybrid "$PORT" \
         >>"$LOGFILE" 2>&1 ) &
   fi
   echo $! >"$PIDFILE"

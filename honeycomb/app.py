@@ -24,7 +24,7 @@ class HoneycombApp:
         self,
         root: Optional[str] = None,
         vault_path: Optional[str] = None,
-        host: str = "0.0.0.0",
+        host: str = "127.0.0.1",
         port: int = 8080,
         rate_limit: int = 120,
         rate_window: float = 60.0,

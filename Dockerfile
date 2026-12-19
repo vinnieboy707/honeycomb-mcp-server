@@ -48,4 +48,7 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
   CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=4).status == 200 else 1)"
 
 ENTRYPOINT ["python", "honeycomb_mcp_server.py"]
+# Inside a container only 0.0.0.0 is reachable through a port mapping, so this
+# bind needs HONEYCOMB_HTTP_TOKEN (16+ characters) in the container environment;
+# without it the server refuses to start (README, Security posture; R-SEC-1).
 CMD ["--hybrid", "8080", "--host", "0.0.0.0"]

@@ -53,7 +53,7 @@ def main(suite=None) -> int:
         started = time.perf_counter()
         script_path = os.path.join(ROOT, script[0])
         if not os.path.isfile(script_path):
-            print("scenario script missing: {}".format(script_path))
+            print(f"scenario script missing: {script_path}")
             results.append((name, verdict_for(2, "", False), 0.0))
             continue
         proc = subprocess.run([sys.executable] + script, cwd=ROOT,

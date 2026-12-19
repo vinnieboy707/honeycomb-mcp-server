@@ -64,6 +64,28 @@
       "proof": "mutant red 2026-12-19T04:46:10Z (4 FAIL, gate exit 2); old test survived it 04:46:11Z; real gate green 04:46:15Z"
     },
     {
+      "id": "ready-token-auth-on-mcp-chat-sse-beyond-loopback",
+      "title": "Ready: token auth on /mcp /chat /sse beyond loopback",
+      "state": "done",
+      "opened": "2026-12-19T04:33:50Z",
+      "next": "none; Chenzo decides LAN exposure via HONEYCOMB_HOST + HONEYCOMB_HTTP_TOKEN, and the Docker token",
+      "route": "READINESS.md R-SEC-1",
+      "owner": "claude",
+      "progress": [
+        {
+          "at": "2026-12-19T04:49:09Z",
+          "note": "claude: chore: claim"
+        },
+        {
+          "at": "2026-12-19T04:59:45Z",
+          "note": "claude: HTTP safe by default: 127.0.0.1 bind, non-loopback refused without token, bearer token on /mcp /chat /messages /sse, CORS allow-list"
+        }
+      ],
+      "estimateMin": 120,
+      "closed": "2026-12-19T04:59:45Z",
+      "proof": "red 2026-12-19T04:55:04Z (5 fail, 16 error), green 04:56:06Z; CLI probe 04:58:34Z: no token exit 2, 401 without / 200 with token"
+    },
+    {
       "id": "ready-relay-gate-syntax-pass-must-catch-esm-erro",
       "title": "Ready: relay gate syntax pass must catch ESM errors",
       "state": "done",
@@ -139,29 +161,6 @@
       "owner": "claude",
       "progress": [],
       "estimateMin": 120
-    },
-    {
-      "id": "ready-token-auth-on-mcp-chat-sse-beyond-loopback",
-      "title": "Ready: token auth on /mcp /chat /sse beyond loopback",
-      "state": "open",
-      "opened": "2026-12-19T04:33:50Z",
-      "next": "write failing tests: loopback default, refuse open non-loopback bind, bearer token on /mcp /chat /messages /sse, CORS allowlist",
-      "route": "READINESS.md R-SEC-1",
-      "owner": "claude",
-      "progress": [
-        {
-          "at": "2026-12-19T04:49:09Z",
-          "note": "claude: chore: claim"
-        }
-      ],
-      "estimateMin": 120,
-      "claim": {
-        "agent": "claude",
-        "device": "claude-cloud",
-        "branch": "claude/ready-fixes-1",
-        "at": "2026-12-19T04:49:09Z",
-        "expires": "2026-12-19T08:49:09Z"
-      }
     },
     {
       "id": "ready-confine-scan-audit-and-update-to-allowed-r",
