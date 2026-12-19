@@ -107,3 +107,27 @@ Passing today on this branch: `python-syntax`, `python-tests-strict`, `queue-rul
   final" table is empty and the dry run is green, and commits the record with a handoff note.
 - **The goal text above stays a draft** until Chenzo approves it. Neither agent rewrites Goal, Objective, Vision or
   the Definition of the finished product; a proposed change goes in a handoff note for Chenzo.
+
+## Final pass on final today
+
+`node .agents/handoff.mjs final-pass final --agent claude --dry --list` on this branch at `c84293c` (2026-12-19,
+32 minutes, run with no outside network; minKill 0.9, 5 mutants per file, up to 40 files):
+
+```
+✓ tool handoff check     broke as it should (exit 1)
+✓ tool queue-rules       broke as it should (exit 1)
+✓ tool governance-rules  broke as it should (exit 1)
+✓ tool agent-rules       broke as it should (exit 1)
+✓ tool canon-claims      broke as it should (exit 1)
+✓ tool database-snapshot broke as it should (exit 2)
+✓ tool rule-tests map    broke as it should (exit 1)
+✓ tool relay-gate        broke as it should (exit 13)
+✗ tool chaos-suite       cannot break: exit 0 with broken input (0 scenario(s) failed)
+✗ tests python-unittest  17 test file(s) cannot fail; caught 76 of 161 mutants (47%, needs 90%)
+✗ tests relay-worker     caught 39 of 65 mutants (60%, needs 90%)
+✗ files do what they say 1 file without a purpose line; 20 files no test names; 119 doc references point at nothing
+```
+
+All five planted bugs were caught. The 17 test files that "cannot fail" are a kit fault (the canary lands inside a
+multi-line module docstring); placed after the docstring, all 21 go red. Each failing line is a `final-pass-…` item
+in `OPEN-WORK.json` on `main`.
