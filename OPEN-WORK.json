@@ -20,6 +20,94 @@
       "proof": "kit 1.1.1 tests rerun 2026-12-19 03:05Z: all 35 canaries went red (21 of 21 tests/test_*.py, 14 of 14 relay-worker tests); python-unittest caught 28 of 60 mutants (47%), relay-worker 21 of 37 (57%)"
     },
     {
+      "id": "final-pass-chaos-suite-tool-cannot-break",
+      "title": "Final pass: chaos-suite tool cannot break",
+      "state": "done",
+      "opened": "2026-12-19T01:28:31Z",
+      "next": "write a failing test that a missing chaos scenario script fails the suite",
+      "route": "not started",
+      "owner": "claude",
+      "progress": [
+        {
+          "at": "2026-12-19T04:43:35Z",
+          "note": "claude: chore: claim"
+        },
+        {
+          "at": "2026-12-19T04:45:29Z",
+          "note": "claude: run_chaos_suite fails a missing or crashing scenario; SKIP only on exit 2 with RESULT: SKIP"
+        }
+      ],
+      "estimateMin": 30,
+      "closed": "2026-12-19T04:45:29Z",
+      "proof": "red 2026-12-19T04:43:52Z (2 failures), green 04:44:02Z; deleted-scenario copy exits 1 at 04:44:08Z"
+    },
+    {
+      "id": "ready-relay-test-that-a-token-prefix-is-refused",
+      "title": "Ready: relay test that a token prefix is refused",
+      "state": "done",
+      "opened": "2026-12-19T04:33:50Z",
+      "next": "add relay checks that a token prefix and a longer token are 401; prove the length-check mutant dies",
+      "route": "READINESS.md R-SEC-3",
+      "owner": "claude",
+      "progress": [
+        {
+          "at": "2026-12-19T04:46:02Z",
+          "note": "claude: chore: claim"
+        },
+        {
+          "at": "2026-12-19T04:46:55Z",
+          "note": "claude: relay tests refuse a token prefix and a longer token; length-check mutant of same() now dies"
+        }
+      ],
+      "estimateMin": 20,
+      "closed": "2026-12-19T04:46:55Z",
+      "proof": "mutant red 2026-12-19T04:46:10Z (4 FAIL, gate exit 2); old test survived it 04:46:11Z; real gate green 04:46:15Z"
+    },
+    {
+      "id": "ready-token-auth-on-mcp-chat-sse-beyond-loopback",
+      "title": "Ready: token auth on /mcp /chat /sse beyond loopback",
+      "state": "done",
+      "opened": "2026-12-19T04:33:50Z",
+      "next": "none; Chenzo decides LAN exposure via HONEYCOMB_HOST + HONEYCOMB_HTTP_TOKEN, and the Docker token",
+      "route": "READINESS.md R-SEC-1",
+      "owner": "claude",
+      "progress": [
+        {
+          "at": "2026-12-19T04:49:09Z",
+          "note": "claude: chore: claim"
+        },
+        {
+          "at": "2026-12-19T04:59:45Z",
+          "note": "claude: HTTP safe by default: 127.0.0.1 bind, non-loopback refused without token, bearer token on /mcp /chat /messages /sse, CORS allow-list"
+        }
+      ],
+      "estimateMin": 120,
+      "closed": "2026-12-19T04:59:45Z",
+      "proof": "red 2026-12-19T04:55:04Z (5 fail, 16 error), green 04:56:06Z; CLI probe 04:58:34Z: no token exit 2, 401 without / 200 with token"
+    },
+    {
+      "id": "ready-relay-gate-syntax-pass-must-catch-esm-erro",
+      "title": "Ready: relay gate syntax pass must catch ESM errors",
+      "state": "done",
+      "opened": "2026-12-19T04:33:52Z",
+      "next": "test that a planted ESM syntax error fails gate step 1, then check src .js as modules",
+      "route": "READINESS.md R-MAIN-1",
+      "owner": "claude",
+      "progress": [
+        {
+          "at": "2026-12-19T04:47:09Z",
+          "note": "claude: chore: claim"
+        },
+        {
+          "at": "2026-12-19T04:48:17Z",
+          "note": "claude: relay gate step 1 checks src .js as ES modules and exits 1 on a syntax error"
+        }
+      ],
+      "estimateMin": 20,
+      "closed": "2026-12-19T04:48:17Z",
+      "proof": "red 2026-12-19T04:47:43Z (planted errors passed step 1), green 04:47:55Z; planted copy fails at step 1 exit 1 at 04:48:06Z"
+    },
+    {
       "id": "gate-ruff-clear-the-1018-ruff-findings",
       "title": "Gate ruff: clear the 1018 ruff findings",
       "state": "open",
@@ -40,17 +128,6 @@
       "owner": "claude",
       "progress": [],
       "estimateMin": 60
-    },
-    {
-      "id": "final-pass-chaos-suite-tool-cannot-break",
-      "title": "Final pass: chaos-suite tool cannot break",
-      "state": "open",
-      "opened": "2026-12-19T01:28:31Z",
-      "next": "scripts/run_chaos_suite.py counts exit 2 as SKIP, so a missing scenario script (python exits 2: can't open file) still passes: with scripts/chaos/rate_limit_flood.py removed the suite printed '0 scenario(s) failed' and exited 0. Make a missing or unrunnable scenario FAIL (check each script exists before running; keep SKIP only for a scenario that says it skipped), then rerun 'final-pass <v> --agent freebuff --dry --only tools'",
-      "route": "not started",
-      "owner": "claude",
-      "progress": [],
-      "estimateMin": 30
     },
     {
       "id": "final-pass-mutants-survive-in-python-and-relay-c",
@@ -86,17 +163,6 @@
       "estimateMin": 120
     },
     {
-      "id": "ready-token-auth-on-mcp-chat-sse-beyond-loopback",
-      "title": "Ready: token auth on /mcp /chat /sse beyond loopback",
-      "state": "open",
-      "opened": "2026-12-19T04:33:50Z",
-      "next": "verify: new test in tests/test_honeycomb.py: POST /mcp with no token on a 0.0.0.0 bind answers 401, with the token 200; `python3 -m unittest discover -s tests` exits 0 · first step: Require a bearer token on POST /mcp, /chat, /messages and GET /sse whenever the bind is not loopback, and narrow CORS from `*` to the /ui origin",
-      "route": "READINESS.md R-SEC-1",
-      "owner": "claude",
-      "progress": [],
-      "estimateMin": 120
-    },
-    {
       "id": "ready-confine-scan-audit-and-update-to-allowed-r",
       "title": "Ready: confine scan, audit and update to allowed roots",
       "state": "open",
@@ -106,17 +172,6 @@
       "owner": "claude",
       "progress": [],
       "estimateMin": 60
-    },
-    {
-      "id": "ready-relay-test-that-a-token-prefix-is-refused",
-      "title": "Ready: relay test that a token prefix is refused",
-      "state": "open",
-      "opened": "2026-12-19T04:33:50Z",
-      "next": "verify: rerun the mutant (drop `x.length !== y.length ||` in same()) on a copy: `sh relay-worker/scripts/gate.sh` must exit non-zero · first step: Add relay tests that a prefix of RELAY_TOKEN and a longer token are both refused (401)",
-      "route": "READINESS.md R-SEC-3",
-      "owner": "claude",
-      "progress": [],
-      "estimateMin": 20
     },
     {
       "id": "ready-build-the-fake-pem-in-test-cell-log-at-run",
@@ -249,17 +304,6 @@
       "owner": "claude",
       "progress": [],
       "estimateMin": 60
-    },
-    {
-      "id": "ready-relay-gate-syntax-pass-must-catch-esm-erro",
-      "title": "Ready: relay gate syntax pass must catch ESM errors",
-      "state": "open",
-      "opened": "2026-12-19T04:33:52Z",
-      "next": "verify: write `export function evaluateIntent( {` into a copy's src/intent-gate.js: the gate must fail at step 1, not step 13 · first step: In relay-worker/scripts/gate.sh step 1, check ES module .js files with `node --input-type=module --check < file`",
-      "route": "READINESS.md R-MAIN-1",
-      "owner": "claude",
-      "progress": [],
-      "estimateMin": 20
     },
     {
       "id": "ready-chenzo-deploy-the-current-relay-tree",

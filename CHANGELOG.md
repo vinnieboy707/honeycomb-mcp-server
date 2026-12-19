@@ -7,6 +7,10 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 ## [Unreleased]
 
 ### Fixed
+- R-SEC-1 (security): the HTTP server binds 127.0.0.1 by default, refuses a non-loopback bind without `HONEYCOMB_HTTP_TOKEN` (16+ characters), requires `Authorization: Bearer <token>` on POST /mcp, /chat, /messages, GET /sse and DELETE /mcp whenever a token is set, and sends CORS headers only for origins listed in `HONEYCOMB_CORS_ORIGINS` (no more `*`). install.sh and the systemd unit follow `HONEYCOMB_HOST`; the Docker image needs the token to start. An unknown SSE session now closes the connection so its unread body is never parsed as a request.
+- R-MAIN-1: relay gate step 1 parses `relay-worker/src/*.js` as ES modules (`node --input-type=module --check`), so a syntax error there stops the gate at step 1 instead of passing it.
+- R-SEC-3: relay tests now refuse a prefix of RELAY_TOKEN and a longer token (bearer and `?token=`), so removing the length check in `same()` turns the relay gate red.
+- R-REL-5: `scripts/run_chaos_suite.py` now FAILs a missing or crashing scenario; SKIP only when the scenario exits 2 and prints `RESULT: SKIP` (a deleted scenario used to pass the suite).
 - Kit 1.0.4: the pre-push hook checks only the commits a push brings, so merging main into a branch no longer blocks the push.
 
 ### Added

@@ -409,7 +409,8 @@ class TestHTTPEndToEnd(unittest.TestCase):
                 fh.write("x")
         status, headers, payload = self.post("/chat", {"prompt": "scan " + tmp.name})
         self.assertEqual(status, 200)
-        self.assertEqual(headers.get("Access-Control-Allow-Origin", ""), "*")
+        # R-SEC-1: no wildcard CORS; with no allow-list no CORS header is sent.
+        self.assertNotIn("Access-Control-Allow-Origin", headers)
         self.assertEqual(payload["intent"], "scan")
         self.assertEqual(payload["result"]["files"], 3)
         self.assertEqual(payload["telemetry"]["execution"], "real")
@@ -426,7 +427,8 @@ class TestHTTPEndToEnd(unittest.TestCase):
             "params": {"protocolVersion": "2024-11-05", "capabilities": {},
                        "clientInfo": {"name": "test", "version": "1"}}})
         self.assertEqual(status, 200)
-        self.assertEqual(headers.get("Access-Control-Allow-Origin", ""), "*")
+        # R-SEC-1: no wildcard CORS; with no allow-list no CORS header is sent.
+        self.assertNotIn("Access-Control-Allow-Origin", headers)
         self.assertEqual(payload["result"]["serverInfo"]["name"], "honeycomb-cloud-mcp")
 
         status, _, payload = self.post("/mcp", {

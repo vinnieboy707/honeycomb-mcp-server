@@ -375,7 +375,8 @@ systemd/honeycomb.service  install.sh  Dockerfile  docker-compose.yml
 nginx.conf  deploy_production.sh  canon/  tests/
 ```
 
-**Environment:** `HONEYCOMB_VAULT`, `HONEYCOMB_HOST`, `HONEYCOMB_RATE_LIMIT`,
+**Environment:** `HONEYCOMB_VAULT`, `HONEYCOMB_HOST` (default 127.0.0.1), `HONEYCOMB_HTTP_TOKEN`
+(bearer token; required for a non-loopback bind), `HONEYCOMB_CORS_ORIGINS` (exact origins), `HONEYCOMB_RATE_LIMIT`,
 `HONEYCOMB_RATE_WINDOW`, `HONEYCOMB_PORT` (installer), `HONEYCOMB_URL` (terminal),
 `HONEYCOMB_ENV_FILE` (env file path), `DRPC_STATISTICS_TOKEN`, `DRPC_KEYS_TOKEN`,
 `DRPC_NODECORE_TOKEN`, `DRPC_NODECORE_OWNER_ID` (dRPC clients).
@@ -387,8 +388,18 @@ nginx.conf  deploy_production.sh  canon/  tests/
 - Runs as **user `jeffrey`** under `systemctl --user`; no root, no capabilities.
 - dRPC tokens live in `~/.config/honeycomb/honeycomb.env` at mode 0600, not in the unit file and
   not in the vault. The unit file is world-readable, so it holds no secret.
-- Binds `0.0.0.0` by default **so your phone can reach it** — there is no auth layer. Keep it on
-  the LAN, or run `--host 127.0.0.1` and put nginx in front. Do not port-forward it to the internet.
+- Binds **`127.0.0.1`** by default (R-SEC-1). It refuses to listen anywhere else unless
+  `HONEYCOMB_HTTP_TOKEN` is set (16 characters or more); with a token set, `POST /mcp`,
+  `POST /chat`, `POST /messages`, `GET /sse` and `DELETE /mcp` need
+  `Authorization: Bearer <token>` (constant-time compare). `/health`, `/ui` and `/manifest` stay open;
+  the `/ui` page asks for the token once per tab after a 401.
+- No wildcard CORS: cross-origin pages get no CORS header unless their exact origin is listed in
+  `HONEYCOMB_CORS_ORIGINS` (comma separated; `*` is ignored). `/ui` is same-origin and needs none.
+- **To reach it from the phone on the LAN again** (your choice), put these three lines in
+  `~/.config/honeycomb/honeycomb.env` (mode 600) and restart the service:
+  `HONEYCOMB_HOST=0.0.0.0`, `HONEYCOMB_HTTP_TOKEN=<output of: python3 -c "import secrets; print(secrets.token_urlsafe(32))">`,
+  and only if a page on another origin must call it, `HONEYCOMB_CORS_ORIGINS=http://<that origin>`.
+  Do not port-forward it to the internet.
 - The container runs `read_only` with `cap_drop: ALL` and `no-new-privileges`.
 - `scan` and `audit` read whatever path you point them at; they do not delete or modify code.
 - AI-shaped output is labelled `UNVERIFIED EXECUTABLE CONTENT` in every `/chat` telemetry block,

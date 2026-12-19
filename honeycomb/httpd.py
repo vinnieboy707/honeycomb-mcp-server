@@ -3,11 +3,23 @@
 Runbook §3: "Port 8080 in use -> fail over to 8081 automatically, log the
 switch." `bind_http_server` does exactly that and returns which port it landed on
 plus the port it wanted, so the caller can log the switch.
+
+Safe by default (readiness R-SEC-1):
+  * the bind is 127.0.0.1 unless the caller (or HONEYCOMB_HOST) names another;
+  * a bind that is not loopback is refused unless HONEYCOMB_HTTP_TOKEN is set
+    (at least MIN_TOKEN_LENGTH characters);
+  * when a token is set, POST /mcp, POST /chat, POST /messages, GET /sse and
+    DELETE /mcp need `Authorization: Bearer <token>` (constant-time compare);
+    /health, /ui and /manifest stay open;
+  * CORS answers only the origins listed in HONEYCOMB_CORS_ORIGINS (comma
+    separated); `*` is ignored, and with no list no CORS header is sent.
 """
 
 from __future__ import annotations
 
 import errno
+import hmac
+import ipaddress
 import json
 import os
 import queue
@@ -16,7 +28,7 @@ import threading
 import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any, Callable, Dict, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, Mapping, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
 
 from . import AGENT_SIGIL, SERVER_NAME, VERSION
@@ -25,6 +37,70 @@ from .ui import render_ui
 
 MAX_BODY_BYTES = 2 * 1024 * 1024
 SSE_HEARTBEAT_SECONDS = 15
+DEFAULT_HOST = "127.0.0.1"
+TOKEN_VAR = "HONEYCOMB_HTTP_TOKEN"
+CORS_VAR = "HONEYCOMB_CORS_ORIGINS"
+MIN_TOKEN_LENGTH = 16
+# Routes that run tools or carry tool results; they need the token when one is set.
+PROTECTED = {("POST", "/mcp"), ("POST", "/chat"), ("POST", "/messages"),
+             ("GET", "/sse"), ("DELETE", "/mcp")}
+
+
+class InsecureBindError(ValueError):
+    """Raised when asked to listen beyond loopback without a usable token."""
+
+
+def is_loopback(host: str) -> bool:
+    """True only for a loopback bind: localhost, 127.0.0.0/8 or ::1."""
+    name = (host or "").strip().strip("[]")
+    if name.lower() == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(name).is_loopback
+    except ValueError:
+        return False
+
+
+def http_settings(environ: Optional[Mapping[str, str]] = None) -> Dict[str, Any]:
+    """Read the token and the CORS origin list from the environment.
+
+    Returns {"token": str, "cors_origins": tuple}. Blank entries and `*` are
+    dropped from the origin list, so a wildcard can never be configured.
+    """
+    env = os.environ if environ is None else environ
+    token = (env.get(TOKEN_VAR) or "").strip()
+    origins = tuple(o.strip() for o in (env.get(CORS_VAR) or "").split(",")
+                    if o.strip() and o.strip() != "*")
+    return {"token": token, "cors_origins": origins}
+
+
+def bearer_ok(header: Optional[str], token: str) -> bool:
+    """True when `header` is exactly `Bearer <token>` (constant-time compare).
+
+    An empty token never matches, and a prefix or a longer value is refused.
+    """
+    if not token:
+        return False
+    value = (header or "").strip()
+    if value[:7].lower() != "bearer ":
+        return False
+    given = value[7:].strip().encode("utf-8")
+    return hmac.compare_digest(given, token.encode("utf-8"))
+
+
+def check_bind_allowed(host: str, token: str) -> None:
+    """Raise InsecureBindError for a non-loopback bind without a long enough token."""
+    if is_loopback(host):
+        return
+    if not token:
+        raise InsecureBindError(
+            "refusing to listen on {!r} without a token: set {} (at least {} "
+            "characters) to serve beyond this machine, or bind 127.0.0.1".format(
+                host, TOKEN_VAR, MIN_TOKEN_LENGTH))
+    if len(token) < MIN_TOKEN_LENGTH:
+        raise InsecureBindError(
+            "refusing to listen on {!r}: {} is shorter than {} characters".format(
+                host, TOKEN_VAR, MIN_TOKEN_LENGTH))
 
 
 class HoneycombHTTPServer(ThreadingHTTPServer):
@@ -37,8 +113,12 @@ class HoneycombHTTPServer(ThreadingHTTPServer):
         handler: type,
         app: Any = None,
         log: Optional[Callable[[str], None]] = None,
+        token: str = "",
+        cors_origins: Iterable[str] = (),
     ) -> None:
         self.app = app
+        self.token = token
+        self.cors_origins = frozenset(cors_origins)
         self.log = log or (lambda msg: sys.stderr.write(msg + "\n"))
         self.stop_event = threading.Event()
         self.sse_sessions: Dict[str, "queue.Queue[Any]"] = {}
@@ -51,10 +131,16 @@ class HoneycombHandler(BaseHTTPRequestHandler):
 
     # -- helpers -------------------------------------------------------------
     def _cors(self) -> None:
-        # Mind state §1.2: Access-Control-Allow-Origin: * on /chat and /mcp.
-        # Applied to the whole surface so a phone browser on the LAN can reach
-        # /health and /sse from any origin too.
-        self.send_header("Access-Control-Allow-Origin", "*")
+        """Send CORS headers only for an Origin on the server's allow-list.
+
+        No list (the default) means no CORS header at all, so a page from
+        another origin cannot read any answer. /ui is same-origin and needs none.
+        """
+        origin = self.headers.get("Origin") or ""
+        if not origin or origin not in getattr(self.server, "cors_origins", ()):
+            return
+        self.send_header("Access-Control-Allow-Origin", origin)
+        self.send_header("Vary", "Origin")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS, DELETE")
         self.send_header(
             "Access-Control-Allow-Headers",
@@ -116,6 +202,19 @@ class HoneycombHandler(BaseHTTPRequestHandler):
 
     def _app(self) -> Any:
         return getattr(self.server, "app", None)
+
+    def _authorized(self, method: str, path: str) -> bool:
+        """Answer 401 and return False when a protected route lacks the token."""
+        token = getattr(self.server, "token", "")
+        if not token or (method, path) not in PROTECTED:
+            return True
+        if bearer_ok(self.headers.get("Authorization"), token):
+            return True
+        self.close_connection = True
+        self._send_json(401, {"ok": False, "error": "missing or wrong bearer token",
+                              "hint": "send Authorization: Bearer <{}>".format(TOKEN_VAR)},
+                        {"WWW-Authenticate": 'Bearer realm="honeycomb"'})
+        return False
 
     def log_message(self, fmt: str, *args: Any) -> None:
         message = "%s %s" % (self.address_string(), fmt % args)
@@ -192,7 +291,8 @@ class HoneycombHandler(BaseHTTPRequestHandler):
             self._send_json(200, manifest)
             return
         if path == "/sse":
-            self._handle_sse()
+            if self._authorized("GET", path):
+                self._handle_sse()
             return
         if path == "/mcp":
             self._send_json(405, {
@@ -208,6 +308,8 @@ class HoneycombHandler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = parsed.path.rstrip("/")
         app = self._app()
+        if not self._authorized("POST", path):
+            return
         if app is None:
             self._send_json(503, {"error": "server has no application bound"})
             return
@@ -226,6 +328,8 @@ class HoneycombHandler(BaseHTTPRequestHandler):
     def do_DELETE(self) -> None:  # noqa: N802
         parsed = urlparse(self.path)
         if parsed.path.rstrip("/") == "/mcp":
+            if not self._authorized("DELETE", "/mcp"):
+                return
             session_id = self.headers.get("Mcp-Session-Id")
             if session_id:
                 self.server.sse_sessions.pop(session_id, None)
@@ -341,13 +445,13 @@ class HoneycombHandler(BaseHTTPRequestHandler):
                 self._sse_write("event: message\ndata: {}\n\n".format(
                     json.dumps(item, default=str)))
         except (BrokenPipeError, ConnectionResetError, OSError):
-            pass
+            pass  # the client closed the stream; that is how an SSE session ends
         finally:
             self.server.sse_sessions.pop(session_id, None)
             try:
                 self.wfile.flush()
             except Exception:
-                pass
+                pass  # the socket is already gone; there is nothing left to flush to
 
     def _sse_write(self, chunk: str) -> None:
         self.wfile.write(chunk.encode("utf-8"))
@@ -358,6 +462,8 @@ class HoneycombHandler(BaseHTTPRequestHandler):
         session_id = (query.get("sessionId") or [None])[0]
         channel = self.server.sse_sessions.get(session_id or "")
         if channel is None:
+            # The body was not read: close, so it is never parsed as a request.
+            self.close_connection = True
             self._send_json(404, {"error": "unknown SSE session",
                                   "sessionId": session_id})
             return
@@ -373,22 +479,33 @@ class HoneycombHandler(BaseHTTPRequestHandler):
 
 def bind_http_server(
     app: Any,
-    host: str = "0.0.0.0",
+    host: str = DEFAULT_HOST,
     port: int = 8080,
     max_attempts: int = 20,
     log: Optional[Callable[[str], None]] = None,
+    token: Optional[str] = None,
+    cors_origins: Optional[Iterable[str]] = None,
 ) -> Tuple[HoneycombHTTPServer, int, Optional[int]]:
-    """Bind `port`, stepping to port+1, port+2... when it is taken.
+    """Bind `port` on `host` (127.0.0.1 by default), stepping to port+1... when taken.
 
+    `token` and `cors_origins` default to HONEYCOMB_HTTP_TOKEN and
+    HONEYCOMB_CORS_ORIGINS. A non-loopback host without a token of at least
+    MIN_TOKEN_LENGTH characters raises InsecureBindError before any socket opens.
     Returns (server, bound_port, requested_port_when_failover_happened).
     """
     logger = log or (lambda msg: sys.stderr.write(msg + "\n"))
+    settings = http_settings()
+    token = settings["token"] if token is None else token.strip()
+    origins = settings["cors_origins"] if cors_origins is None else tuple(
+        o for o in cors_origins if o and o != "*")
+    check_bind_allowed(host, token)
     requested = int(port)
     candidate = requested
     last_error: Optional[BaseException] = None
     for _ in range(max(1, max_attempts)):
         try:
-            server = HoneycombHTTPServer((host, candidate), HoneycombHandler, app=app, log=logger)
+            server = HoneycombHTTPServer((host, candidate), HoneycombHandler, app=app,
+                                         log=logger, token=token, cors_origins=origins)
             failover_from = requested if candidate != requested else None
             if failover_from is not None:
                 logger("PORT FAILOVER: {} in use -> bound {}".format(requested, candidate))

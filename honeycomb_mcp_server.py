@@ -53,7 +53,8 @@ from honeycomb.envfile import (  # noqa: E402
     load_env_file,
 )
 from honeycomb.heartbeat import startup_heartbeat  # noqa: E402
-from honeycomb.httpd import bind_http_server  # noqa: E402
+from honeycomb.httpd import DEFAULT_HOST as DEFAULT_HTTP_HOST  # noqa: E402
+from honeycomb.httpd import InsecureBindError, bind_http_server, http_settings  # noqa: E402
 
 RULE = "=" * 74
 
@@ -64,11 +65,12 @@ def harden_streams() -> None:
         try:
             stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
         except (AttributeError, ValueError, OSError):
-            pass
+            pass  # a stream that cannot be reconfigured keeps its own encoding
     os.environ.setdefault("PYTHONIOENCODING", "utf-8")
 
 
 def lan_addresses() -> list:
+    """This machine's non-loopback IPv4 addresses, for the LAN line of the banner."""
     addresses = set()
     probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
@@ -76,7 +78,7 @@ def lan_addresses() -> list:
         probe.connect(("192.0.2.1", 9))  # TEST-NET-1: no packet is sent
         addresses.add(probe.getsockname()[0])
     except OSError:
-        pass
+        pass  # no route out: the LAN list just stays shorter
     finally:
         probe.close()
     try:
@@ -85,12 +87,13 @@ def lan_addresses() -> list:
             if not ip.startswith("127."):
                 addresses.add(ip)
     except OSError:
-        pass
+        pass  # hostname does not resolve: the LAN list just stays shorter
     return sorted(addresses)
 
 
 def print_banner(app: HoneycombApp, bound_port: int, requested_port: int,
                  failover_from, stdio_active: bool, host: str) -> None:
+    """Print the startup banner: routes, bind, auth and CORS state (never a token value)."""
     vault = app.vault.stats()
     present = drpc_presence()
     out = sys.stderr
@@ -104,6 +107,11 @@ def print_banner(app: HoneycombApp, bound_port: int, requested_port: int,
     out.write(" SSE       GET  http://127.0.0.1:{}/sse\n".format(bound_port))
     out.write(" CHAT      POST http://127.0.0.1:{}/chat   {{\"prompt\": \"scan my directories\"}}\n".format(bound_port))
     out.write(" HEALTH    GET  http://127.0.0.1:{}/health\n".format(bound_port))
+    settings = http_settings()
+    out.write(" AUTH      {}\n".format(
+        "bearer token required on /mcp /chat /messages /sse"
+        if settings["token"] else "none (loopback bind only)"))
+    out.write(" CORS      {}\n".format(", ".join(settings["cors_origins"]) or "no cross-origin access"))
     if host in ("0.0.0.0", "::", ""):
         for ip in lan_addresses():
             out.write(" LAN       http://{}:{}/ui\n".format(ip, bound_port))
@@ -158,6 +166,7 @@ def serve_stdio(app: HoneycombApp) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """The command-line parser for honeycomb_mcp_server.py."""
     parser = argparse.ArgumentParser(
         prog="honeycomb_mcp_server.py",
         description="Honeycomb Cloud MCP Cluster Server v{} — {}".format(VERSION, ARCHITECT),
@@ -174,8 +183,10 @@ def build_parser() -> argparse.ArgumentParser:
                         help="serve stdio + HTTP/SSE + /ui on PORT (default 8080)")
     parser.add_argument("--stdio", action="store_true",
                         help="serve MCP on stdin/stdout (combine with --hybrid for both)")
-    parser.add_argument("--host", default=os.environ.get("HONEYCOMB_HOST", "0.0.0.0"),
-                        help="bind address (default 0.0.0.0 so a phone on the LAN can reach /ui)")
+    parser.add_argument("--host", default=None,
+                        help="bind address (default $HONEYCOMB_HOST, else 127.0.0.1). A bind "
+                             "beyond loopback (e.g. 0.0.0.0 for a phone on the LAN) also needs "
+                             "HONEYCOMB_HTTP_TOKEN; clients then send Authorization: Bearer <token>")
     parser.add_argument("--port", type=int, default=None,
                         help="alias for the --hybrid port")
     parser.add_argument("--vault", default=None,
@@ -199,7 +210,14 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def resolve_host(args: argparse.Namespace) -> str:
+    """The bind address: --host, else $HONEYCOMB_HOST (env file included), else 127.0.0.1."""
+    return (args.host or os.environ.get("HONEYCOMB_HOST", "").strip()
+            or DEFAULT_HTTP_HOST)
+
+
 def main(argv=None) -> int:
+    """Run the server: stdio, HTTP or both. Returns 2 when the bind is refused or fails."""
     harden_streams()
     args = build_parser().parse_args(argv)
 
@@ -239,6 +257,8 @@ def main(argv=None) -> int:
         }, indent=2))
         return 0 if all(present.values()) else 1
 
+    args.host = resolve_host(args)
+
     app = HoneycombApp(
         root=ROOT,
         vault_path=args.vault,
@@ -275,6 +295,10 @@ def main(argv=None) -> int:
     try:
         server, bound_port, failover_from = bind_http_server(
             app, host=args.host, port=requested_port, log=app.log)
+    except InsecureBindError as exc:
+        sys.stderr.write("FATAL: {}\n".format(exc))
+        app.close()
+        return 2
     except OSError as exc:
         sys.stderr.write("FATAL: cannot bind {}:{} — {}\n".format(
             args.host, requested_port, exc))
@@ -299,14 +323,14 @@ def main(argv=None) -> int:
             try:
                 channel.put(None)
             except Exception:
-                pass
+                pass  # a closed SSE channel needs no stop signal
         threading.Thread(target=server.shutdown, daemon=True).start()
 
     for sig in (signal.SIGTERM, signal.SIGINT):
         try:
             signal.signal(sig, _stop)
         except (ValueError, OSError):
-            pass
+            pass  # not the main thread or no such signal here: Ctrl-C still stops it
 
     try:
         server.serve_forever(poll_interval=0.25)
@@ -317,7 +341,7 @@ def main(argv=None) -> int:
         try:
             server.server_close()
         except Exception:
-            pass
+            pass  # the socket is already closed; shutdown continues
         app.close()
         sys.stderr.write("honeycomb stopped cleanly\n")
     return 0

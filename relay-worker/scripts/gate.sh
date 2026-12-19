@@ -4,6 +4,9 @@
 #   sh scripts/gate.sh
 #
 # Step 1 is the syntax pass. Steps 2 to 15 are the fourteen checks.
+# Step 1 parses every .js file as an ES module (node --input-type=module --check
+# < file), because plain `node --check file.js` exits 0 on a broken ES module
+# under Node 22's module detection. .mjs files are modules by name already.
 # Exit 0 means everything passed. Any other number names the step that failed.
 
 set -eu
@@ -15,7 +18,10 @@ n=1
 printf 'gate %s: syntax\n' "$n"
 for f in src/index.js src/core.js src/core-base.js src/core-keeper.js src/core-candles.js src/core-page.js src/intent-gate.js test/fake-kv.test.mjs test/keeper.test.mjs test/relay-agent.test.mjs test/relay-loop.test.mjs test/regression.test.mjs test/components.test.mjs test/trading.test.mjs test/docs.test.mjs test/rollback-doc.test.mjs test/executive-override-doc.test.mjs test/quoter-preflight.test.mjs test/intent-gate.test.mjs ../scripts/main-vp-release.mjs ../scripts/intent-preflight.mjs test/intent-preflight.test.mjs test/main-vp-release.test.mjs scripts/report.mjs scripts/worker-device.mjs skills/check.mjs
 do
-  node --check "$f"
+  case "$f" in
+    *.js) node --input-type=module --check < "$f" || { printf '\ngate failed at step 1: syntax error in %s\n' "$f"; exit 1; } ;;
+    *)    node --check "$f" || { printf '\ngate failed at step 1: syntax error in %s\n' "$f"; exit 1; } ;;
+  esac
   printf '  ok %s\n' "$f"
 done
 sh -n scripts/termux-setup.sh

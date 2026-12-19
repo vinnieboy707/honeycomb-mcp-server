@@ -168,6 +168,16 @@ TEMPLATE = r"""<!doctype html>
     scroll();
   }
 
+  // R-SEC-1: when the server has HONEYCOMB_HTTP_TOKEN set, /chat needs
+  // "Authorization: Bearer <token>". The token is asked once and kept for this
+  // tab only (sessionStorage), never in the page or the URL.
+  function authHeaders(){
+    var h = {"Content-Type": "application/json"};
+    var t = window.sessionStorage.getItem("honeycombToken");
+    if (t) h["Authorization"] = "Bearer " + t;
+    return h;
+  }
+
   function run(prompt){
     if (!prompt.trim() || busy) return;
     printPrompt(prompt.trim());
@@ -177,10 +187,17 @@ TEMPLATE = r"""<!doctype html>
     var started = performance.now();
     fetch("/chat", {
       method: "POST",
-      headers: {"Content-Type": "application/json"},
+      headers: authHeaders(),
       body: JSON.stringify({prompt: prompt.trim()})
     }).then(function(res){
       return res.json().then(function(data){
+        if (res.status === 401) {
+          var t = window.prompt("This server needs its access token (HONEYCOMB_HTTP_TOKEN):");
+          if (t) window.sessionStorage.setItem("honeycombToken", t.trim());
+          printLine(t ? "401: token saved for this tab, send the prompt again"
+                      : "401: this server needs its access token", "err");
+          return;
+        }
         if (res.status === 429) {
           printResult({ok:false, intent:"rate-limited", command:"POST /chat",
             summary:"429 rate limited — retry in " + (data.retry_after_seconds || 1) + "s",
