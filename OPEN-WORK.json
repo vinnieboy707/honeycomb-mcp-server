@@ -20,6 +20,28 @@
       "proof": "kit 1.1.1 tests rerun 2026-12-19 03:05Z: all 35 canaries went red (21 of 21 tests/test_*.py, 14 of 14 relay-worker tests); python-unittest caught 28 of 60 mutants (47%), relay-worker 21 of 37 (57%)"
     },
     {
+      "id": "final-pass-chaos-suite-tool-cannot-break",
+      "title": "Final pass: chaos-suite tool cannot break",
+      "state": "done",
+      "opened": "2026-12-19T01:28:31Z",
+      "next": "write a failing test that a missing chaos scenario script fails the suite",
+      "route": "not started",
+      "owner": "claude",
+      "progress": [
+        {
+          "at": "2026-12-19T04:43:35Z",
+          "note": "claude: chore: claim"
+        },
+        {
+          "at": "2026-12-19T04:45:29Z",
+          "note": "claude: run_chaos_suite fails a missing or crashing scenario; SKIP only on exit 2 with RESULT: SKIP"
+        }
+      ],
+      "estimateMin": 30,
+      "closed": "2026-12-19T04:45:29Z",
+      "proof": "red 2026-12-19T04:43:52Z (2 failures), green 04:44:02Z; deleted-scenario copy exits 1 at 04:44:08Z"
+    },
+    {
       "id": "gate-ruff-clear-the-1018-ruff-findings",
       "title": "Gate ruff: clear the 1018 ruff findings",
       "state": "open",
@@ -40,29 +62,6 @@
       "owner": "claude",
       "progress": [],
       "estimateMin": 60
-    },
-    {
-      "id": "final-pass-chaos-suite-tool-cannot-break",
-      "title": "Final pass: chaos-suite tool cannot break",
-      "state": "open",
-      "opened": "2026-12-19T01:28:31Z",
-      "next": "write a failing test that a missing chaos scenario script fails the suite",
-      "route": "not started",
-      "owner": "claude",
-      "progress": [
-        {
-          "at": "2026-12-19T04:43:35Z",
-          "note": "claude: chore: claim"
-        }
-      ],
-      "estimateMin": 30,
-      "claim": {
-        "agent": "claude",
-        "device": "claude-cloud",
-        "branch": "claude/ready-fixes-1",
-        "at": "2026-12-19T04:43:35Z",
-        "expires": "2026-12-19T08:43:35Z"
-      }
     },
     {
       "id": "final-pass-mutants-survive-in-python-and-relay-c",

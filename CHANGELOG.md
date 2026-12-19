@@ -7,6 +7,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 ## [Unreleased]
 
 ### Fixed
+- R-REL-5: `scripts/run_chaos_suite.py` now FAILs a missing or crashing scenario; SKIP only when the scenario exits 2 and prints `RESULT: SKIP` (a deleted scenario used to pass the suite).
 - Kit 1.0.4: the pre-push hook checks only the commits a push brings, so merging main into a branch no longer blocks the push.
 
 ### Added
