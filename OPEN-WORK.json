@@ -277,11 +277,23 @@
       "title": "Ready: relay gate syntax pass must catch ESM errors",
       "state": "open",
       "opened": "2026-12-19T04:33:52Z",
-      "next": "verify: write `export function evaluateIntent( {` into a copy's src/intent-gate.js: the gate must fail at step 1, not step 13 · first step: In relay-worker/scripts/gate.sh step 1, check ES module .js files with `node --input-type=module --check < file`",
+      "next": "test that a planted ESM syntax error fails gate step 1, then check src .js as modules",
       "route": "READINESS.md R-MAIN-1",
       "owner": "claude",
-      "progress": [],
-      "estimateMin": 20
+      "progress": [
+        {
+          "at": "2026-12-19T04:47:09Z",
+          "note": "claude: chore: claim"
+        }
+      ],
+      "estimateMin": 20,
+      "claim": {
+        "agent": "claude",
+        "device": "claude-cloud",
+        "branch": "claude/ready-fixes-1",
+        "at": "2026-12-19T04:47:09Z",
+        "expires": "2026-12-19T08:47:09Z"
+      }
     },
     {
       "id": "ready-chenzo-deploy-the-current-relay-tree",
