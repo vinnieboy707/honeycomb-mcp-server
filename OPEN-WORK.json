@@ -46,11 +46,23 @@
       "title": "Final pass: chaos-suite tool cannot break",
       "state": "open",
       "opened": "2026-12-19T01:28:31Z",
-      "next": "scripts/run_chaos_suite.py counts exit 2 as SKIP, so a missing scenario script (python exits 2: can't open file) still passes: with scripts/chaos/rate_limit_flood.py removed the suite printed '0 scenario(s) failed' and exited 0. Make a missing or unrunnable scenario FAIL (check each script exists before running; keep SKIP only for a scenario that says it skipped), then rerun 'final-pass <v> --agent freebuff --dry --only tools'",
+      "next": "write a failing test that a missing chaos scenario script fails the suite",
       "route": "not started",
       "owner": "claude",
-      "progress": [],
-      "estimateMin": 30
+      "progress": [
+        {
+          "at": "2026-12-19T04:43:35Z",
+          "note": "claude: chore: claim"
+        }
+      ],
+      "estimateMin": 30,
+      "claim": {
+        "agent": "claude",
+        "device": "claude-cloud",
+        "branch": "claude/ready-fixes-1",
+        "at": "2026-12-19T04:43:35Z",
+        "expires": "2026-12-19T08:43:35Z"
+      }
     },
     {
       "id": "final-pass-mutants-survive-in-python-and-relay-c",
