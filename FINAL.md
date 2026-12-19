@@ -71,6 +71,9 @@ runs every rule instead of the default set.
 
 ## Gap to final
 
+The full task list to 100 of 100, with owners, verify lines and check times, is `READINESS.md` (generated
+2026-12-19T04:34:00Z on `4cdebc7`, score 43 of 100, 46 tasks).
+
 What fails today on this branch (2026-12-18, Python 3.13.18, Node 22.24.0, ruff 0.16.9, mypy 2.3.1, pyright 1.1.414):
 
 | Gate or check | Result today |
@@ -88,3 +91,46 @@ What fails today on this branch (2026-12-18, Python 3.13.18, Node 22.24.0, ruff 
 Passing today on this branch: `python-syntax`, `python-tests-strict`, `queue-rules`, `governance-rules`,
 `agent-rules`, `canon-claims`, `checkpoints`, `database-snapshot`, `secret-scan`, `relay-gate`, `chaos-suite`,
 `handoff-selftest`, `handoff-ledger`.
+
+## Building final together (Claude and Freebuff)
+
+- **Each gap is a ledger item.** Every row of "Gap to final" and every failing line of the final pass is a
+  `final-…` item in `OPEN-WORK.json` (final-pass findings are `final-pass-…` items), claimed on `main` with
+  `node .agents/handoff.mjs claim <id> --agent <you>` like any other item. One agent holds an item at a time.
+- **Fixes land on `main`.** Freebuff pushes its fixes straight to `main` (the push must parse and hold no conflict
+  marker); Claude works on a `claude/<item>` branch and opens a pull request into `main`. Neither works on `final`
+  directly except to bring `main` in.
+- **Whoever closes a gap brings it into `final`.** Merge `main` into `final` on a branch, update the gap's row in
+  "Gap to final" with the command run and its result, write a handoff note for the commit
+  (`node .agents/handoff.mjs note …`), and open the pull request with base `final`.
+- **Freebuff checks where final stands** with `node .agents/handoff.mjs final-pass final --agent freebuff --dry` and
+  writes what it sees as the `next` of its note. The final pass here is stricter than on `main`: every mutant kill
+  rate must reach 90%, with five mutants per file over up to forty files.
+- **Claude records the pass** (`node .agents/handoff.mjs final-pass final --agent claude`) only when the "Gap to
+  final" table is empty and the dry run is green, and commits the record with a handoff note.
+- **The goal text above stays a draft** until Chenzo approves it. Neither agent rewrites Goal, Objective, Vision or
+  the Definition of the finished product; a proposed change goes in a handoff note for Chenzo.
+
+## Final pass on final today
+
+`node .agents/handoff.mjs final-pass final --agent claude --dry --list` on this branch at `c84293c` (2026-12-19,
+32 minutes, run with no outside network; minKill 0.9, 5 mutants per file, up to 40 files):
+
+```
+✓ tool handoff check     broke as it should (exit 1)
+✓ tool queue-rules       broke as it should (exit 1)
+✓ tool governance-rules  broke as it should (exit 1)
+✓ tool agent-rules       broke as it should (exit 1)
+✓ tool canon-claims      broke as it should (exit 1)
+✓ tool database-snapshot broke as it should (exit 2)
+✓ tool rule-tests map    broke as it should (exit 1)
+✓ tool relay-gate        broke as it should (exit 13)
+✗ tool chaos-suite       cannot break: exit 0 with broken input (0 scenario(s) failed)
+✗ tests python-unittest  17 test file(s) cannot fail; caught 76 of 161 mutants (47%, needs 90%)
+✗ tests relay-worker     caught 39 of 65 mutants (60%, needs 90%)
+✗ files do what they say 1 file without a purpose line; 20 files no test names; 119 doc references point at nothing
+```
+
+All five planted bugs were caught. The 17 test files that "cannot fail" are a kit fault (the canary lands inside a
+multi-line module docstring); placed after the docstring, all 21 go red. Each failing line is a `final-pass-…` item
+in `OPEN-WORK.json` on `main`.
