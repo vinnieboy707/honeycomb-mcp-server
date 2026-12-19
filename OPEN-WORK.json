@@ -22,6 +22,61 @@
       "owner": "claude",
       "progress": [],
       "estimateMin": 60
+    },
+    {
+      "id": "final-pass-chaos-suite-tool-cannot-break",
+      "title": "Final pass: chaos-suite tool cannot break",
+      "state": "open",
+      "opened": "2026-12-19T01:28:31Z",
+      "next": "scripts/run_chaos_suite.py counts exit 2 as SKIP, so a missing scenario script (python exits 2: can't open file) still passes: with scripts/chaos/rate_limit_flood.py removed the suite printed '0 scenario(s) failed' and exited 0. Make a missing or unrunnable scenario FAIL (check each script exists before running; keep SKIP only for a scenario that says it skipped), then rerun 'final-pass <v> --agent freebuff --dry --only tools'",
+      "route": "not started",
+      "owner": "claude",
+      "progress": [],
+      "estimateMin": 30
+    },
+    {
+      "id": "final-pass-kit-canary-lands-inside-multi-line-py",
+      "title": "Final pass: kit canary lands inside multi-line Python docstrings",
+      "state": "open",
+      "opened": "2026-12-19T01:28:31Z",
+      "next": "Kit bug, not this repo: 17 of 21 tests/test_*.py are reported 'cannot fail' because the canary goes on line 3, inside the module docstring (tests/test_cell_log.py, test_checkpoints.py, test_council.py and 14 more). Placed after the docstring, all 21 go red (checked 2026-12-19). Fix canary() in /home/claude/kit/.agents/handoff.mjs to skip the whole docstring, ship it as kit 1.1.1 to every repo; do not edit .agents/handoff.mjs here by hand",
+      "route": "not started",
+      "owner": "claude",
+      "progress": [],
+      "estimateMin": 30
+    },
+    {
+      "id": "final-pass-mutants-survive-in-python-and-relay-c",
+      "title": "Final pass: mutants survive in Python and relay code",
+      "state": "open",
+      "opened": "2026-12-19T01:28:31Z",
+      "next": "python-unittest caught 29 of 57 mutants (51%, needs 80%): survivors in scripts/check_governance.py 3, scripts/_harness.py 3, honeycomb/updater.py 3, honeycomb/ui.py 3, honeycomb/vp.py 2, honeycomb/vault.py 2, honeycomb/scanner.py 2, honeycomb/router.py 2, scripts/supabase_audit.py 2, cells.py, drpc.py, httpd.py, ratelimit.py, check_checkpoints.py, accuracy.py 1 each (4 are docstring lines the kit should skip). relay-worker caught 29 of 39 (74%): src/core-page.js 3, src/core.js 2, scripts/report.mjs 2, worker-device.mjs, scripts/intent-preflight.mjs, scripts/main-vp-release.mjs 1 each. Run 'final-pass <v> --agent freebuff --dry --list --only tests' and add a test per surviving mutant",
+      "route": "not started",
+      "owner": "claude",
+      "progress": [],
+      "estimateMin": 240
+    },
+    {
+      "id": "final-pass-20-code-files-no-test-names-1-without",
+      "title": "Final pass: 20 code files no test names, 1 without a purpose line",
+      "state": "open",
+      "opened": "2026-12-19T01:28:31Z",
+      "next": "No test names: honeycomb/__init__.py, honeycomb/memory.py (exercised through app.mcp and mock paths but never named), honeycomb/updater.py, pickle_rick_terminal.py, scripts/_harness.py, scripts/chaos/{port_collision,rate_limit_flood,sqlite_lock_storm}.py, scripts/check-rule-tests.mjs, scripts/check_agent_rules.py, scripts/check_governance.py, scripts/check_queue.py, scripts/run_chaos_suite.py, scripts/troubleshooting/{check_environment,free_port,repair_vault,verify_manifest_packages}.py, supabase/sql/{council_vote,council_vote_hash_fix,secrets_seed}.sql. No purpose line: scripts/chaos/rate_limit_flood.py (its docstring title has 3 words; the kit needs 4). Add a test that names each file, or a finalPass.untested reason Chenzo accepts",
+      "route": "not started",
+      "owner": "claude",
+      "progress": [],
+      "estimateMin": 180
+    },
+    {
+      "id": "final-pass-125-doc-references-point-at-nothing",
+      "title": "Final pass: 125 doc references point at nothing",
+      "state": "open",
+      "opened": "2026-12-19T01:28:31Z",
+      "next": "125 paths or npm scripts named in 19 docs do not exist here: docs/ATTEMPTS-2026-12-18.md 51, docs/M125-MAINNET-BATCH-2026-12-18.md 22, docs/CONNECTIONS-2026-12-18.md 14, docs/COUNCIL.md 7 (npm run verify/replay/typecheck/check:secrets: no package.json here), CONTRIBUTING.md 4 + RELEASING.md 3 + AGENTS.md 1 + .agents/AGENTS-BLOCK.md 1 (FINAL.md, HANDOFF.md, provenance.json: exist only on final or are generated), README.md 3, and 11 more docs with 1 to 3. Most name files in sibling repos (buffy-workspace, aave-keeper-base): write those as repo/path or a link. Run 'final-pass <v> --agent freebuff --dry --list --only files'",
+      "route": "not started",
+      "owner": "claude",
+      "progress": [],
+      "estimateMin": 120
     }
   ]
 }

@@ -19,5 +19,153 @@
     { "name": "handoff-ledger", "run": "node .agents/handoff.mjs check" }
   ],
   "envFiles": [".env"],
-  "protocolStart": "cdd55265b0f9a0161a46a9e431218932fda9adbc"
+  "protocolStart": "cdd55265b0f9a0161a46a9e431218932fda9adbc",
+  "finalPass": {
+    "tools": [
+      {
+        "name": "queue-rules",
+        "run": "python3 scripts/check_queue.py",
+        "break": {
+          "write": {
+            "docs/QUEUE.md": "# Queue\n\n## The queue\n\n| ID | Ask | Cell | State | Next | Evidence |\n| --- | --- | --- | --- | --- | --- |\n| Q-001 | a done row with no evidence and no next row | `CELL VP` | `done` | — | |\n"
+          }
+        }
+      },
+      {
+        "name": "governance-rules",
+        "run": "python3 scripts/check_governance.py",
+        "break": {
+          "write": {
+            "docs/VOCABULARY.md": "# Vocabulary\n\nNo words are defined here.\n"
+          }
+        }
+      },
+      {
+        "name": "agent-rules",
+        "run": "python3 scripts/check_agent_rules.py",
+        "break": {
+          "remove": [
+            "AGENTS.md"
+          ]
+        }
+      },
+      {
+        "name": "canon-claims",
+        "run": "python3 scripts/check_canon.py",
+        "break": {
+          "write": {
+            "canon/route-costs/claims.md": "# Claims\n\n| Claim | Value | Source | Date |\n| --- | --- | --- | --- |\n| max trade size | 50 USD | | |\n"
+          }
+        }
+      },
+      {
+        "name": "database-snapshot",
+        "run": "python3 scripts/supabase_audit.py --snapshot config/supabase_audit.json",
+        "break": {
+          "write": {
+            "config/supabase_audit.json": "{ not json"
+          }
+        }
+      },
+      {
+        "name": "rule-tests map",
+        "run": "node scripts/check-rule-tests.mjs",
+        "break": {
+          "write": {
+            "docs/skills/rule-tests.json": "{ not json"
+          }
+        }
+      },
+      {
+        "name": "relay-gate",
+        "run": "sh relay-worker/scripts/gate.sh",
+        "break": {
+          "write": {
+            "relay-worker/src/intent-gate.js": "export function evaluateIntent( {\n"
+          }
+        }
+      },
+      {
+        "name": "chaos-suite",
+        "run": "python3 scripts/run_chaos_suite.py",
+        "break": {
+          "remove": [
+            "scripts/chaos/rate_limit_flood.py"
+          ]
+        }
+      }
+    ],
+    "tests": [
+      {
+        "name": "python-unittest",
+        "run": "python3 -X dev -W error -m unittest discover -s tests",
+        "perFile": "python3 -X dev -W error -m unittest discover -s tests -p \"$(basename {file})\"",
+        "files": [
+          "tests/test_*.py"
+        ],
+        "targets": [
+          "honeycomb/*.py",
+          "scripts/*.py",
+          "honeycomb_mcp_server.py"
+        ],
+        "plant": [
+          {
+            "file": "honeycomb/council.py",
+            "find": "return count // 2 + 1",
+            "replace": "return count // 2"
+          },
+          {
+            "file": "honeycomb/council.py",
+            "find": "return (3 * count + 3) // 4",
+            "replace": "return (3 * count) // 4"
+          },
+          {
+            "file": "honeycomb/secrets.py",
+            "find": "if secret_name.startswith(_SIGNING_PREFIXES) and role != \"executor\":",
+            "replace": "if secret_name.startswith(_SIGNING_PREFIXES) and role not in (\"executor\", \"hunter\"):"
+          }
+        ]
+      },
+      {
+        "name": "relay-worker",
+        "run": "sh relay-worker/scripts/gate.sh",
+        "perFile": "cd relay-worker && node ../{file}",
+        "files": [
+          "relay-worker/test/*.test.mjs"
+        ],
+        "targets": [
+          "relay-worker/src/*.js",
+          "relay-worker/scripts/quoter-preflight.mjs",
+          "relay-worker/scripts/report.mjs",
+          "relay-worker/scripts/worker-device.mjs",
+          "relay-worker/skills/check.mjs",
+          "scripts/intent-preflight.mjs",
+          "scripts/main-vp-release.mjs"
+        ],
+        "plant": [
+          {
+            "file": "relay-worker/src/intent-gate.js",
+            "find": "if (notionalUsd > MAX_TRADE_USD) {",
+            "replace": "if (notionalUsd > MAX_TRADE_USD * 10) {"
+          },
+          {
+            "file": "relay-worker/src/intent-gate.js",
+            "find": "if (decisionAgeMs > VOTE_WINDOW_MS) {",
+            "replace": "if (decisionAgeMs > VOTE_WINDOW_MS * 2) {"
+          }
+        ]
+      }
+    ],
+    "untested": {
+      "deploy_production.sh": "builds and starts the production container (runbook 2C); a test would deploy, so it is run by hand only",
+      "relay-worker/scripts/prove-live.sh": "reads the live relay Worker over the network to prove a deploy; it has nothing to check offline",
+      "relay-worker/scripts/write-test.sh": "writes one row to the live Supabase table through the relay with an approved device key; run by hand only",
+      "relay-worker/scripts/termux-setup.sh": "installs git and node and clones the repo on a phone in Termux; run by hand on the phone only",
+      "relay-worker/scripts/prove-candle.mjs": "runs the Worker against the real Base RPC to print live candles; reads the chain, so no offline test runs it"
+    },
+    "minKill": 0.8,
+    "mutantsPerFile": 3,
+    "maxTargets": 20,
+    "timeoutSec": 180
+  }
 }
