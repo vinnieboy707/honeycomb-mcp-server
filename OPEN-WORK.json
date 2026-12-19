@@ -145,11 +145,23 @@
       "title": "Ready: token auth on /mcp /chat /sse beyond loopback",
       "state": "open",
       "opened": "2026-12-19T04:33:50Z",
-      "next": "verify: new test in tests/test_honeycomb.py: POST /mcp with no token on a 0.0.0.0 bind answers 401, with the token 200; `python3 -m unittest discover -s tests` exits 0 · first step: Require a bearer token on POST /mcp, /chat, /messages and GET /sse whenever the bind is not loopback, and narrow CORS from `*` to the /ui origin",
+      "next": "write failing tests: loopback default, refuse open non-loopback bind, bearer token on /mcp /chat /messages /sse, CORS allowlist",
       "route": "READINESS.md R-SEC-1",
       "owner": "claude",
-      "progress": [],
-      "estimateMin": 120
+      "progress": [
+        {
+          "at": "2026-12-19T04:49:09Z",
+          "note": "claude: chore: claim"
+        }
+      ],
+      "estimateMin": 120,
+      "claim": {
+        "agent": "claude",
+        "device": "claude-cloud",
+        "branch": "claude/ready-fixes-1",
+        "at": "2026-12-19T04:49:09Z",
+        "expires": "2026-12-19T08:49:09Z"
+      }
     },
     {
       "id": "ready-confine-scan-audit-and-update-to-allowed-r",
