@@ -123,11 +123,23 @@
       "title": "Ready: relay test that a token prefix is refused",
       "state": "open",
       "opened": "2026-12-19T04:33:50Z",
-      "next": "verify: rerun the mutant (drop `x.length !== y.length ||` in same()) on a copy: `sh relay-worker/scripts/gate.sh` must exit non-zero · first step: Add relay tests that a prefix of RELAY_TOKEN and a longer token are both refused (401)",
+      "next": "add relay checks that a token prefix and a longer token are 401; prove the length-check mutant dies",
       "route": "READINESS.md R-SEC-3",
       "owner": "claude",
-      "progress": [],
-      "estimateMin": 20
+      "progress": [
+        {
+          "at": "2026-12-19T04:46:02Z",
+          "note": "claude: chore: claim"
+        }
+      ],
+      "estimateMin": 20,
+      "claim": {
+        "agent": "claude",
+        "device": "claude-cloud",
+        "branch": "claude/ready-fixes-1",
+        "at": "2026-12-19T04:46:02Z",
+        "expires": "2026-12-19T08:46:02Z"
+      }
     },
     {
       "id": "ready-build-the-fake-pem-in-test-cell-log-at-run",
