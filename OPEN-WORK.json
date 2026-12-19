@@ -42,6 +42,28 @@
       "proof": "red 2026-12-19T04:43:52Z (2 failures), green 04:44:02Z; deleted-scenario copy exits 1 at 04:44:08Z"
     },
     {
+      "id": "ready-relay-test-that-a-token-prefix-is-refused",
+      "title": "Ready: relay test that a token prefix is refused",
+      "state": "done",
+      "opened": "2026-12-19T04:33:50Z",
+      "next": "add relay checks that a token prefix and a longer token are 401; prove the length-check mutant dies",
+      "route": "READINESS.md R-SEC-3",
+      "owner": "claude",
+      "progress": [
+        {
+          "at": "2026-12-19T04:46:02Z",
+          "note": "claude: chore: claim"
+        },
+        {
+          "at": "2026-12-19T04:46:55Z",
+          "note": "claude: relay tests refuse a token prefix and a longer token; length-check mutant of same() now dies"
+        }
+      ],
+      "estimateMin": 20,
+      "closed": "2026-12-19T04:46:55Z",
+      "proof": "mutant red 2026-12-19T04:46:10Z (4 FAIL, gate exit 2); old test survived it 04:46:11Z; real gate green 04:46:15Z"
+    },
+    {
       "id": "gate-ruff-clear-the-1018-ruff-findings",
       "title": "Gate ruff: clear the 1018 ruff findings",
       "state": "open",
@@ -117,29 +139,6 @@
       "owner": "claude",
       "progress": [],
       "estimateMin": 60
-    },
-    {
-      "id": "ready-relay-test-that-a-token-prefix-is-refused",
-      "title": "Ready: relay test that a token prefix is refused",
-      "state": "open",
-      "opened": "2026-12-19T04:33:50Z",
-      "next": "add relay checks that a token prefix and a longer token are 401; prove the length-check mutant dies",
-      "route": "READINESS.md R-SEC-3",
-      "owner": "claude",
-      "progress": [
-        {
-          "at": "2026-12-19T04:46:02Z",
-          "note": "claude: chore: claim"
-        }
-      ],
-      "estimateMin": 20,
-      "claim": {
-        "agent": "claude",
-        "device": "claude-cloud",
-        "branch": "claude/ready-fixes-1",
-        "at": "2026-12-19T04:46:02Z",
-        "expires": "2026-12-19T08:46:02Z"
-      }
     },
     {
       "id": "ready-build-the-fake-pem-in-test-cell-log-at-run",
