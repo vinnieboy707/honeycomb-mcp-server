@@ -71,6 +71,9 @@ runs every rule instead of the default set.
 
 ## Gap to final
 
+The full task list to 100 of 100, with owners, verify lines and check times, is `READINESS.md` (generated
+2026-12-19T04:34:00Z on `4cdebc7`, score 43 of 100, 46 tasks).
+
 What fails today on this branch (2026-12-18, Python 3.13.18, Node 22.24.0, ruff 0.16.9, mypy 2.3.1, pyright 1.1.414):
 
 | Gate or check | Result today |
