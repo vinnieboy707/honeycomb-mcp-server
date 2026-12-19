@@ -64,6 +64,28 @@
       "proof": "mutant red 2026-12-19T04:46:10Z (4 FAIL, gate exit 2); old test survived it 04:46:11Z; real gate green 04:46:15Z"
     },
     {
+      "id": "ready-relay-gate-syntax-pass-must-catch-esm-erro",
+      "title": "Ready: relay gate syntax pass must catch ESM errors",
+      "state": "done",
+      "opened": "2026-12-19T04:33:52Z",
+      "next": "test that a planted ESM syntax error fails gate step 1, then check src .js as modules",
+      "route": "READINESS.md R-MAIN-1",
+      "owner": "claude",
+      "progress": [
+        {
+          "at": "2026-12-19T04:47:09Z",
+          "note": "claude: chore: claim"
+        },
+        {
+          "at": "2026-12-19T04:48:17Z",
+          "note": "claude: relay gate step 1 checks src .js as ES modules and exits 1 on a syntax error"
+        }
+      ],
+      "estimateMin": 20,
+      "closed": "2026-12-19T04:48:17Z",
+      "proof": "red 2026-12-19T04:47:43Z (planted errors passed step 1), green 04:47:55Z; planted copy fails at step 1 exit 1 at 04:48:06Z"
+    },
+    {
       "id": "gate-ruff-clear-the-1018-ruff-findings",
       "title": "Gate ruff: clear the 1018 ruff findings",
       "state": "open",
@@ -271,29 +293,6 @@
       "owner": "claude",
       "progress": [],
       "estimateMin": 60
-    },
-    {
-      "id": "ready-relay-gate-syntax-pass-must-catch-esm-erro",
-      "title": "Ready: relay gate syntax pass must catch ESM errors",
-      "state": "open",
-      "opened": "2026-12-19T04:33:52Z",
-      "next": "test that a planted ESM syntax error fails gate step 1, then check src .js as modules",
-      "route": "READINESS.md R-MAIN-1",
-      "owner": "claude",
-      "progress": [
-        {
-          "at": "2026-12-19T04:47:09Z",
-          "note": "claude: chore: claim"
-        }
-      ],
-      "estimateMin": 20,
-      "claim": {
-        "agent": "claude",
-        "device": "claude-cloud",
-        "branch": "claude/ready-fixes-1",
-        "at": "2026-12-19T04:47:09Z",
-        "expires": "2026-12-19T08:47:09Z"
-      }
     },
     {
       "id": "ready-chenzo-deploy-the-current-relay-tree",
