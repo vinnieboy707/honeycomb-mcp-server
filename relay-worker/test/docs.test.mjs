@@ -66,7 +66,7 @@ for (const m of coreSource.matchAll(/if \(path === "([^"]+)"(?: && req\.method =
   routes.add((m[2] || "GET") + " " + m[1]);
 }
 const routeList = [...routes].sort();
-check("routes:count", routeList.length === 20, "found " + routeList.length + " routes: " + routeList.join(", "));
+check("routes:count", routeList.length === 21, "found " + routeList.length + " routes: " + routeList.join(", "));
 
 function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

@@ -184,6 +184,31 @@
       "proof": "Trace and exact missing-call-site evidence recorded; relay-worker/test/error-path.test.mjs proves real writeError sends project/kind/severity/subject/detail/source to fake Supabase and reports FAILED on error; red exit 1, green exit 0, gate exit 0"
     },
     {
+      "id": "ready-add-post-errors-write-door-to-relay-worker",
+      "title": "Ready: add POST /errors write door to relay Worker (m290)",
+      "state": "done",
+      "opened": "2026-12-22T14:22:46Z",
+      "next": "Push main and wrap up.",
+      "route": "not started",
+      "owner": "freebuff",
+      "progress": [
+        {
+          "at": "2026-12-22T14:22:50Z",
+          "note": "freebuff: Claim ready-add-post-errors-write-door-to-relay-worker (m290): add the POST /errors write door to the relay Worker."
+        },
+        {
+          "at": "2026-12-22T14:22:58Z",
+          "note": "freebuff: Document the POST /errors write door in README, COMPONENTS, RELAY-LIVE-VS-MAIN, DEPLOY, POLICY and AGENTS, and widen the contract errors row and no_service_role rule to allow the validated error_log write only; deploy still waits on Chenzo's secrets."
+        },
+        {
+          "at": "2026-12-22T14:23:10Z",
+          "note": "freebuff: Add POST /errors to relay-worker/src/index.js with the RELAY_TOKEN bearer guard, six-field validation (400 names the missing field), 16384-byte body cap (413), Supabase POST to public.error_log, 201 with row id and 502 with the reason on failure; add test/errors-write.test.mjs with dummy bindings and a recording fake fetch, wire it into gate.sh and CI, and update route-count and token tests."
+        }
+      ],
+      "closed": "2026-12-22T14:23:10Z",
+      "proof": "Red proof: making the write path return 201 on failure made errors-write.test.mjs exit 1 (26 pass, 5 fail); restored, exit 0 (31 pass, 0 fail); gate exit 0."
+    },
+    {
       "id": "gate-ruff-clear-the-1018-ruff-findings",
       "title": "Gate ruff: clear the 1018 ruff findings",
       "state": "open",
@@ -691,32 +716,6 @@
         "branch": "main",
         "at": "2026-12-22T03:10:17Z",
         "expires": "2026-12-22T07:10:17Z"
-      }
-    },
-    {
-      "id": "ready-add-post-errors-write-door-to-relay-worker",
-      "title": "Ready: add POST /errors write door to relay Worker (m290)",
-      "state": "open",
-      "opened": "2026-12-22T14:22:46Z",
-      "next": "Commit the POST /errors code, tests, gate and CI wiring.",
-      "route": "not started",
-      "owner": "freebuff",
-      "progress": [
-        {
-          "at": "2026-12-22T14:22:50Z",
-          "note": "freebuff: Claim ready-add-post-errors-write-door-to-relay-worker (m290): add the POST /errors write door to the relay Worker."
-        },
-        {
-          "at": "2026-12-22T14:22:58Z",
-          "note": "freebuff: Document the POST /errors write door in README, COMPONENTS, RELAY-LIVE-VS-MAIN, DEPLOY, POLICY and AGENTS, and widen the contract errors row and no_service_role rule to allow the validated error_log write only; deploy still waits on Chenzo's secrets."
-        }
-      ],
-      "claim": {
-        "agent": "freebuff",
-        "device": "freebuff-cloud",
-        "branch": "main",
-        "at": "2026-12-22T14:22:58Z",
-        "expires": "2026-12-22T18:22:58Z"
       }
     }
   ]

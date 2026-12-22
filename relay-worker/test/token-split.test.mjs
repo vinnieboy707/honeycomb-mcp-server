@@ -138,6 +138,16 @@ check(
   errorsKeeper.status === 401 && errorsKeeper.body && errorsKeeper.body.ok === false,
   errorsKeeper.status + ' ' + errorsKeeper.text
 );
+const errorsWriteKeeper = await call('/errors', {
+  method: 'POST',
+  token: KEEPER_TOKEN,
+  body: JSON.stringify({ project: 'relay', kind: 'relay_error', severity: 'error', subject: 's', detail: {}, source: 'test' }),
+});
+check(
+  'POST /errors with only KEEPER_TOKEN answers 401',
+  errorsWriteKeeper.status === 401 && errorsWriteKeeper.body && errorsWriteKeeper.body.ok === false,
+  errorsWriteKeeper.status + ' ' + errorsWriteKeeper.text
+);
 
 // 4. The token checks read the split names, not each other's name.
 const keeperFn = (/function keeperTokenOk[\s\S]*?\n\}/.exec(indexSource) || [''])[0];

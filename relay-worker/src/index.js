@@ -37,10 +37,17 @@ function keeperTokenOk(req, env) {
 
 // GET /errors?since=<ISO timestamp>. Reads public.error_log rows newer than
 // since, newest first, and falls back to public.cell_log only when error_log
-// does not exist. It checks RELAY_TOKEN and is read-only: only GET requests
-// leave the Worker, no row is written, and no key is echoed.
+// does not exist. It checks RELAY_TOKEN.
+//
+// POST /errors writes one validated error row to public.error_log with the
+// same RELAY_TOKEN guard. It answers 201 with the row id or 502 with the reason.
+// Neither method echoes the token or the key.
 
 const ERRORS_MAX_ROWS = 500;
+const ERRORS_MAX_BODY = 16384;
+const ERRORS_REQUIRED_FIELDS = ["project", "kind", "severity", "subject", "detail", "source"];
+const ERRORS_SEVERITIES = ["info", "warn", "error", "critical"];
+const ERRORS_STATUSES = ["new", "seen", "closed"];
 const ERRORS_KEY_NAMES = [
   "SUPABASE_SECRET_KEY",
   "SERVICE_ROLE_KEY",
@@ -111,6 +118,147 @@ async function errorsRead(env, since) {
   if (first.ok) return first;
   if (!first.missing) return first;
   return readErrorTable(url, "cell_log", since, key);
+}
+
+function errorsPacificTime(date) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Los_Angeles",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+    timeZoneName: "short",
+  }).formatToParts(date);
+  const get = (type) => parts.find((part) => part.type === type)?.value ?? "";
+  return (
+    get("year") + "-" + get("month") + "-" + get("day") + " " + get("hour") + ":" + get("minute") + ":" + get("second") + " " + get("timeZoneName")
+  );
+}
+
+function errorsWriteRow(body) {
+  if (body === null || typeof body !== "object" || Array.isArray(body)) {
+    return { error: "body must be a JSON object" };
+  }
+  for (const name of ERRORS_REQUIRED_FIELDS) {
+    if (!Object.prototype.hasOwnProperty.call(body, name) || body[name] === undefined || body[name] === null) {
+      return { error: "missing " + name };
+    }
+  }
+  const text = (name) => (typeof body[name] === "string" ? body[name].trim() : "");
+  const project = text("project");
+  const kind = text("kind");
+  const subject = text("subject");
+  const source = text("source");
+  if (!/^[a-z][a-z0-9_-]{0,62}$/.test(project)) return { error: "invalid project" };
+  if (!/^[a-z][a-z0-9_]{0,62}$/.test(kind)) return { error: "invalid kind" };
+  if (!ERRORS_SEVERITIES.includes(body.severity)) return { error: "invalid severity" };
+  if (subject === "") return { error: "invalid subject" };
+  if (source === "") return { error: "invalid source" };
+  if (typeof body.detail !== "object" || Array.isArray(body.detail)) return { error: "invalid detail" };
+  const status = body.status === undefined ? "new" : body.status;
+  if (!ERRORS_STATUSES.includes(status)) return { error: "invalid status" };
+  const readAt =
+    typeof body.read_at_pt === "string" && body.read_at_pt.trim() !== ""
+      ? body.read_at_pt.trim()
+      : errorsPacificTime(new Date());
+  const signature =
+    typeof body.signature === "string" && body.signature.trim() !== ""
+      ? body.signature.trim()
+      : project + ":" + kind + ":" + subject.toLowerCase().slice(0, 160);
+  return {
+    row: {
+      project: project,
+      kind: kind,
+      severity: body.severity,
+      subject: subject.slice(0, 500),
+      detail: body.detail,
+      source: source,
+      read_at_pt: readAt,
+      status: status,
+      signature: signature,
+      solomon_feedback_ref: typeof body.solomon_feedback_ref === "string" ? body.solomon_feedback_ref : null,
+    },
+  };
+}
+
+async function writeErrorTable(url, key, row) {
+  let res;
+  try {
+    res = await fetch(url + "/rest/v1/error_log", {
+      method: "POST",
+      headers: {
+        apikey: key,
+        authorization: "Bearer " + key,
+        "content-type": "application/json",
+        prefer: "return=representation",
+      },
+      body: JSON.stringify(row),
+    });
+  } catch (error) {
+    const why = error && error.message ? error.message : String(error);
+    console.log("errors write fetch failed: " + errorsSafeText(why, key));
+    return { ok: false, error: "unreachable: " + errorsSafeText(why, key) };
+  }
+  const raw = await res.text();
+  if (res.status < 200 || res.status >= 300) {
+    return { ok: false, error: "http " + res.status + ": " + errorsSafeText(raw, key) };
+  }
+  let data;
+  try {
+    data = JSON.parse(raw || "null");
+  } catch (error) {
+    console.log("errors write response was not JSON: " + errorsSafeText(error && error.message ? error.message : error, key));
+    return { ok: false, error: "response is not JSON" };
+  }
+  const rowOut = Array.isArray(data) ? data[0] : data;
+  if (!rowOut || typeof rowOut !== "object" || rowOut.id === undefined || rowOut.id === null) {
+    return { ok: false, error: "response has no row id" };
+  }
+  return { ok: true, id: rowOut.id };
+}
+
+async function errorsWriteRoute(req, env) {
+  if (!relayTokenOk(req, env)) return json({ ok: false, error: "bad or missing token" }, 401);
+  const declared = Number(req.headers.get("content-length") || "");
+  if (Number.isFinite(declared) && declared > ERRORS_MAX_BODY) {
+    return json({ ok: false, error: "body too large" }, 413);
+  }
+  let raw;
+  try {
+    raw = await req.text();
+  } catch (error) {
+    return json({ ok: false, error: "body could not be read" }, 400);
+  }
+  if (new TextEncoder().encode(raw).length > ERRORS_MAX_BODY) {
+    return json({ ok: false, error: "body too large" }, 413);
+  }
+  let body;
+  try {
+    body = JSON.parse(raw);
+  } catch (error) {
+    return json({ ok: false, error: "body must be JSON" }, 400);
+  }
+  const checked = errorsWriteRow(body);
+  if (checked.error) return json({ ok: false, error: checked.error }, 400);
+  const supabaseUrl = env && typeof env.SUPABASE_URL === "string" ? env.SUPABASE_URL.trim().replace(/\/$/, "") : "";
+  if (!/^https:\/\//.test(supabaseUrl)) {
+    return json({ ok: false, error: "SUPABASE_URL is not set or is not https" }, 500);
+  }
+  const key = errorsKeyOf(env);
+  if (key === "") return json({ ok: false, error: "no Supabase key in the relay env" }, 500);
+  let result;
+  try {
+    result = await writeErrorTable(supabaseUrl, key, checked.row);
+  } catch (error) {
+    const why = errorsSafeText(error && error.message ? error.message : String(error), key);
+    console.log("errors write failed: " + why);
+    return json({ ok: false, error: "write failed: " + why }, 502);
+  }
+  if (!result.ok) return json({ ok: false, error: result.error || "write failed" }, 502);
+  return json({ ok: true, id: result.id }, 201);
 }
 
 async function errorsRoute(req, env) {
@@ -1182,6 +1330,15 @@ export default {
           const why = redactSecrets(env, error && error.message ? error.message : String(error));
           console.log("errors route failed: " + why);
           return json({ ok: false, error: "errors read failed: " + why }, 502);
+        }
+      }
+      if (req.method === "POST") {
+        try {
+          return await errorsWriteRoute(req, env);
+        } catch (error) {
+          const why = redactSecrets(env, error && error.message ? error.message : String(error));
+          console.log("errors write route failed: " + why);
+          return json({ ok: false, error: "errors write failed: " + why }, 502);
         }
       }
       return json({ ok: false, error: "method not allowed" }, 405);

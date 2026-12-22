@@ -98,8 +98,10 @@ check(
   relayFn.includes('env.RELAY_TOKEN') && !relayFn.includes('env.KEEPER_TOKEN'),
   relayFn.slice(0, 160)
 );
-const post = await call('/errors?since=' + encodeURIComponent(SINCE), { method: 'POST', token: RELAY_TOKEN });
-check('POST /errors answers 405 method not allowed', post.status === 405 && post.body && post.body.error === 'method not allowed', post.status + ' ' + post.text);
+const postNoToken = await call('/errors', { method: 'POST' });
+check('POST /errors with no token answers 401', postNoToken.status === 401, postNoToken.status + ' ' + postNoToken.text);
+const put = await call('/errors?since=' + encodeURIComponent(SINCE), { method: 'PUT', token: RELAY_TOKEN });
+check('PUT /errors answers 405 method not allowed', put.status === 405 && put.body && put.body.error === 'method not allowed', put.status + ' ' + put.text);
 
 // since must be an ISO timestamp.
 const noSince = await call('/errors', { token: RELAY_TOKEN });
