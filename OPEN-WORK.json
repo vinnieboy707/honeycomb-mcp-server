@@ -332,11 +332,23 @@
       "title": "Ready: pin a JavaScript linter for relay-worker",
       "state": "open",
       "opened": "2026-12-19T04:33:52Z",
-      "next": "verify: `sh relay-worker/scripts/gate.sh` runs the lint step and exits 0 · first step: Add a pinned linter for relay-worker JavaScript (package.json with a lockfile) and run it in the gate",
+      "next": "Commit the pinned ESLint config and fixes, wire lint into gate.sh and CI, run red and green proofs, run full suite, close the item and push.",
       "route": "READINESS.md R-COR-11",
       "owner": "claude",
-      "progress": [],
-      "estimateMin": 60
+      "progress": [
+        {
+          "at": "2026-12-22T13:33:18Z",
+          "note": "freebuff: Claim ready-pin-a-javascript-linter-for-relay-worker (m285): pin ESLint for relay-worker and run it inside the gate."
+        }
+      ],
+      "estimateMin": 60,
+      "claim": {
+        "agent": "freebuff",
+        "device": "freebuff-cloud",
+        "branch": "main",
+        "at": "2026-12-22T13:33:18Z",
+        "expires": "2026-12-22T17:33:18Z"
+      }
     },
     {
       "id": "ready-relay-gate-syntax-pass-must-catch-esm-erro",
