@@ -539,6 +539,28 @@
         "at": "2026-12-22T03:10:17Z",
         "expires": "2026-12-22T07:10:17Z"
       }
+    },
+    {
+      "id": "prove-relay-token-split-for-keeper-routes-and-co",
+      "title": "prove relay token split for keeper routes and core routes (m256)",
+      "state": "open",
+      "opened": "2026-12-22T05:52:11Z",
+      "next": "Add the split test and docs, run the gate, commit and push.",
+      "route": "not started",
+      "owner": "freebuff",
+      "progress": [
+        {
+          "at": "2026-12-22T05:52:16Z",
+          "note": "freebuff: Claim m256 token split proof."
+        }
+      ],
+      "claim": {
+        "agent": "freebuff",
+        "device": "freebuff-cloud",
+        "branch": "main",
+        "at": "2026-12-22T05:52:16Z",
+        "expires": "2026-12-22T09:52:16Z"
+      }
     }
   ]
 }
