@@ -5,10 +5,12 @@ and `CLOUDFLARE_ACCOUNT_ID` (project Secrets) and `RELAY_TOKEN` (the Worker secr
 It refuses with exit 1 and a plain message if any name is missing. It never prints a
 secret and never echoes the token in a command line.
 
-The script is `relay-worker/scripts/deploy-and-prove.sh`. It deploys the Worker with the
-pinned `wrangler@4`, then proves `GET /errors` live: no token must answer 401, a wrong
-token must answer 401, and the real `RELAY_TOKEN` must answer 200. Any other answer prints
-a `FAIL` line and exits 1.
+The script is `relay-worker/scripts/deploy-and-prove.sh`. It runs the local all-route
+proof first (`relay-worker/scripts/prove-all-routes.sh`); if that proof fails it prints
+`FAIL pre-deploy proof: prove-all-routes.sh failed; no deploy ran.` and exits 1. When the
+proof passes it deploys the Worker with the pinned `wrangler@4`, then proves `GET /errors`
+live: no token must answer 401, a wrong token must answer 401, and the real `RELAY_TOKEN`
+must answer 200. Any other answer prints a `FAIL` line and exits 1.
 
 The new write door `POST /errors` (m290) is on main in `relay-worker/src/index.js`. It
 uses the same `RELAY_TOKEN` bearer guard, validates `project`, `kind`, `severity`,
@@ -48,8 +50,12 @@ sh relay-worker/scripts/deploy-and-prove.sh --dry-run
 ```
 
 `--dry-run` runs the three live checks only. It needs the same three names in the
-environment because it still sends `RELAY_TOKEN` to `GET /errors`. It does not run
-`wrangler`, so it never deploys.
+environment because it still sends `RELAY_TOKEN` to `GET /errors`. It does not run the
+local all-route proof and does not run `wrangler`, so it never deploys.
+
+For tests only, `RELAY_TEST_DEPLOY=1` prints a stub deploy line instead of running
+`wrangler`, and `RELAY_PROVE_ALL_ROUTES` names another prove-all-routes script. Leave
+both unset in production; defaults do not change.
 
 ## Red path
 

@@ -48,8 +48,8 @@ R6. A change is disclosed. A change to a frozen fact needs the reason in the com
 message and a line in `README.md`. A silent change is a regression. (VIII.8.1)
 
 R7. The check runs before the deploy. ESLint, the local all-route proof and all
-twenty-one checks must pass, and `sh scripts/gate.sh` runs the syntax pass, ESLint,
-the local all-route proof and all twenty-one in one command:
+twenty-three checks must pass, and `sh scripts/gate.sh` runs the syntax pass, ESLint,
+the local all-route proof and all twenty-three in one command:
 `sh scripts/prove-all-routes.sh`, `node test/fake-kv.test.mjs`, `node test/keeper.test.mjs`,
 `node test/relay-agent.test.mjs`, `node test/relay-loop.test.mjs`,
 `node test/regression.test.mjs`, `node test/components.test.mjs`,
@@ -57,7 +57,8 @@ the local all-route proof and all twenty-one in one command:
 `node test/rollback-doc.test.mjs`, `node test/executive-override-doc.test.mjs`,
 `node test/errors-route.test.mjs`, `node test/errors-route-guard.test.mjs`, `node test/errors-write.test.mjs`, `node test/report-error.test.mjs`, `node test/error-path.test.mjs`, `node test/token-split.test.mjs`, `node test/quoter-preflight.test.mjs`,
 `node test/intent-gate.test.mjs`, `node skills/check.mjs`,
-`node test/intent-preflight.test.mjs`, and `node test/main-vp-release.test.mjs`. A
+`node test/intent-preflight.test.mjs`, `node test/main-vp-release.test.mjs`,
+`node test/deploy-live-proof-guard.test.mjs`, and `node test/deploy-preflight-guard.test.mjs`. A
 deploy with a red check is not allowed. (V.5.1, VIII.8.2)
 
 R8. Documentation is part of the product. A route with no README line is an

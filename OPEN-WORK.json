@@ -259,6 +259,35 @@
       "proof": "Red proof: making the missing-field case expect 201 made prove-all-routes.sh exit 1 (FAIL POST /errors (missing detail): expected 400 naming detail, got HTTP 400 {\"ok\":false,\"error\":\"missing detail\"}); restored, exit 0."
     },
     {
+      "id": "ready-guard-tests-for-deploy-and-prove-live-proo",
+      "title": "Ready: guard tests for deploy-and-prove live proof and pre-deploy proof (m297)",
+      "state": "done",
+      "opened": "2026-12-22T16:04:10Z",
+      "next": "Run gate after docs, push main and wrap up.",
+      "route": "not started",
+      "owner": "freebuff",
+      "progress": [
+        {
+          "at": "2026-12-22T16:04:22Z",
+          "note": "freebuff: Claim m297: guard tests for deploy-and-prove.sh live proof and pre-deploy prove-all-routes call."
+        },
+        {
+          "at": "2026-12-22T16:08:25Z",
+          "note": "freebuff: Add two test-only seam names to deploy-and-prove.sh (RELAY_TEST_DEPLOY=1 stub deploy, RELAY_PROVE_ALL_ROUTES alternate prove script) and wire the pre-deploy prove-all-routes call with a clear FAIL line and exit 1 before the deploy."
+        },
+        {
+          "at": "2026-12-22T16:08:40Z",
+          "note": "freebuff: Add test/deploy-live-proof-guard.test.mjs and test/deploy-preflight-guard.test.mjs; both run deploy-and-prove.sh with --dry-run or RELAY_TEST_DEPLOY=1 against a local stub HTTP server with dummy values only. Wire both into gate.sh (steps 25 and 26, 25 checks total) and the relay CI workflow."
+        },
+        {
+          "at": "2026-12-22T16:08:40Z",
+          "note": "freebuff: Record the m297 seam, pre-deploy proof call and both guard tests in docs/DEPLOY.md, relay-worker/README.md, POLICY.md, COMPONENTS.md and CHANGELOG.md, including both red proofs and the green counts."
+        }
+      ],
+      "closed": "2026-12-22T16:08:40Z",
+      "proof": "Red proof 1: removing probe right-token made deploy-live-proof-guard exit 1 (FAIL three live checks reached the server -> saw 2 request(s); FAIL prints ok for the right-token check). Red proof 2: removing the pre-deploy prove call made deploy-preflight-guard exit 1 (FAIL pre-deploy prove-all-routes call ran -> stub prove script was not run; FAIL run exits 1 when the prove script fails -> exit 0). Restored, both exit 0."
+    },
+    {
       "id": "gate-ruff-clear-the-1018-ruff-findings",
       "title": "Gate ruff: clear the 1018 ruff findings",
       "state": "open",
@@ -766,36 +795,6 @@
         "branch": "main",
         "at": "2026-12-22T03:10:17Z",
         "expires": "2026-12-22T07:10:17Z"
-      }
-    },
-    {
-      "id": "ready-guard-tests-for-deploy-and-prove-live-proo",
-      "title": "Ready: guard tests for deploy-and-prove live proof and pre-deploy proof (m297)",
-      "state": "open",
-      "opened": "2026-12-22T16:04:10Z",
-      "next": "Commit docs and CHANGELOG, run gate again, push main and wrap up.",
-      "route": "not started",
-      "owner": "freebuff",
-      "progress": [
-        {
-          "at": "2026-12-22T16:04:22Z",
-          "note": "freebuff: Claim m297: guard tests for deploy-and-prove.sh live proof and pre-deploy prove-all-routes call."
-        },
-        {
-          "at": "2026-12-22T16:08:25Z",
-          "note": "freebuff: Add two test-only seam names to deploy-and-prove.sh (RELAY_TEST_DEPLOY=1 stub deploy, RELAY_PROVE_ALL_ROUTES alternate prove script) and wire the pre-deploy prove-all-routes call with a clear FAIL line and exit 1 before the deploy."
-        },
-        {
-          "at": "2026-12-22T16:08:40Z",
-          "note": "freebuff: Add test/deploy-live-proof-guard.test.mjs and test/deploy-preflight-guard.test.mjs; both run deploy-and-prove.sh with --dry-run or RELAY_TEST_DEPLOY=1 against a local stub HTTP server with dummy values only. Wire both into gate.sh (steps 25 and 26, 25 checks total) and the relay CI workflow."
-        }
-      ],
-      "claim": {
-        "agent": "freebuff",
-        "device": "freebuff-cloud",
-        "branch": "main",
-        "at": "2026-12-22T16:08:40Z",
-        "expires": "2026-12-22T20:08:40Z"
       }
     }
   ]

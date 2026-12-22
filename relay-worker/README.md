@@ -327,7 +327,7 @@ the reason in a comment; `no-control-regex` is disabled on one line in
 ## Deploy (run from the repo root, one line each)
 
 Run the gate first. A red check means no deploy (see [POLICY.md](POLICY.md)). One
-command runs the syntax pass, ESLint, the local all-route proof and twenty-one checks in order and stops at the first red. The local all-route proof is `sh relay-worker/scripts/prove-all-routes.sh`; run it as the step right before the deploy.
+command runs the syntax pass, ESLint, the local all-route proof and twenty-three checks in order and stops at the first red. The local all-route proof is `sh relay-worker/scripts/prove-all-routes.sh`; `deploy-and-prove.sh` runs it before the deploy, and a failed proof exits 1 with no deploy.
 ESLint is pinned to an exact version in `package.json`; install it once with
 `cd relay-worker && npm ci` before the gate (ESLint is the only dependency, and the
 tests themselves need no package).
@@ -375,8 +375,12 @@ or chat. The placeholder `<token>` is not a real value:
 cd relay-worker && CLOUDFLARE_API_TOKEN=<token> npx --yes wrangler@4 deploy --name honeycomb-relay
 ```
 
-One command deploys and proves `GET /errors` live: `sh relay-worker/scripts/deploy-and-prove.sh`
-(see [docs/DEPLOY.md](../../docs/DEPLOY.md) for the single-line command and `--dry-run`).
+One command proves all routes, deploys, and proves `GET /errors` live:
+`sh relay-worker/scripts/deploy-and-prove.sh` (see [docs/DEPLOY.md](../../docs/DEPLOY.md) for
+the single-line command and `--dry-run`). Two guard tests run the script against a local
+stub with no deploy and no network: `test/deploy-live-proof-guard.test.mjs` and
+`test/deploy-preflight-guard.test.mjs`. The stub names `RELAY_TEST_DEPLOY=1` and
+`RELAY_PROVE_ALL_ROUTES` are for tests only; unset in production, behaviour is unchanged.
 
 If wrangler asks for an account, set `CLOUDFLARE_ACCOUNT_ID` in the shell too. The KV
 id is in `wrangler.toml`. Secrets are not in the repo; set them once with wrangler
