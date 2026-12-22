@@ -6,7 +6,6 @@
 // prints the notes, the candle rows and the /candles answer. No Cloudflare account
 // and no real token are needed. It reads the chain only. It writes nothing outside
 // this process.
-import { readFile } from 'node:fs/promises';
 
 class MapKV {
   constructor() { this.map = new Map(); }
@@ -19,8 +18,7 @@ class MapKV {
   }
 }
 
-const source = await readFile(new URL('../src/index.js', import.meta.url), 'utf8');
-const worker = (await import('data:text/javascript;base64,' + Buffer.from(source, 'utf8').toString('base64'))).default;
+const worker = (await import(new URL('../src/index.js', import.meta.url).href + '?m292=1')).default;
 
 const TOKEN = 'proof-token-not-real';
 const kv = new MapKV();

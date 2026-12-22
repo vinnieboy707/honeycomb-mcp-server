@@ -30,6 +30,7 @@ import {
   hostOf,
   rpc,
 } from "./core-keeper.js";
+import { reportError } from "./report.js";
 /* --------------------------------------------------------------- candles */
 
 // The candle run reads only. It asks for a block, then for the Swap events of the
@@ -69,22 +70,22 @@ function isoHour(seconds) {
 }
 
 // Count one RPC call, so the note can say how many it took.
-async function rpcCounted(meter, method, params) {
+async function rpcCounted(meter, method, params, env) {
   meter.calls = meter.calls + 1;
-  return rpc(method, params);
+  return rpc(method, params, env);
 }
 
 // The block number near a time. The chain gives the block rate: Base is faster
 // than the first guess, so every fetched block corrects the step. If no block
 // lands within 2 seconds after four tries, it throws: a candle must never carry
 // the wrong hour.
-async function blockNear(targetTs, headNumber, headTs, meter) {
+async function blockNear(targetTs, headNumber, headTs, meter, env) {
   let guess = headNumber;
   let rate = BLOCK_SECONDS;
   let best = guess;
   let bestDiff = Infinity;
   for (let i = 0; i < 4; i = i + 1) {
-    const block = await rpcCounted(meter, "eth_getBlockByNumber", ["0x" + guess.toString(16), false]);
+    const block = await rpcCounted(meter, "eth_getBlockByNumber", ["0x" + guess.toString(16), false], env);
     const ts = Number(BigInt(block.timestamp));
     const diff = ts - targetTs;
     if (Math.abs(diff) < bestDiff) {
@@ -109,28 +110,29 @@ async function blockNear(targetTs, headNumber, headTs, meter) {
 
 // One read of a public HTTP source, counted like an RPC call so the note can say
 // how many calls the run took.
-async function httpJson(meter, url) {
+async function httpJson(meter, url, env) {
   meter.calls = meter.calls + 1;
   const res = await fetch(url, {
     headers: { accept: "application/json", "user-agent": "honeycomb-relay/1.0 (read only)" },
     signal: AbortSignal.timeout(OUTBOUND_TIMEOUT_MS),
   });
-  if (!res.ok) throw new Error("HTTP " + res.status + " from " + hostOf(url));
+  if (!res.ok) throw new Error("HTTP " + res.status + " from " + hostOf(url, env));
   try {
     return await res.json();
   } catch (error) {
-    throw new Error("bad JSON from " + hostOf(url));
+    await reportError(error, { env: env, route: "httpJson", source: "src/core-candles.js:121" });
+    throw new Error("bad JSON from " + hostOf(url, env));
   }
 }
 
-async function ethCall(meter, to, data) {
-  return rpcCounted(meter, "eth_call", [{ to: to, data: data }, "latest"]);
+async function ethCall(meter, to, data, env) {
+  return rpcCounted(meter, "eth_call", [{ to: to, data: data }, "latest"], env);
 }
 
 // The pools the hunter would pick now, in its order. Every rule and every floor
 // comes from honeycomb/hunt.py; see the comment above CANDLE_CRON.
-async function hunterPicks(meter) {
-  const answer = await httpJson(meter, HUNTER_SEARCH + encodeURIComponent(HUNTER_QUERY));
+async function hunterPicks(meter, env) {
+  const answer = await httpJson(meter, HUNTER_SEARCH + encodeURIComponent(HUNTER_QUERY), env);
   const best = new Map();
   if (!answer || !Array.isArray(answer.pairs)) throw new Error("Dexscreener answer had no pairs list");
   const pairs = answer.pairs;
@@ -168,9 +170,10 @@ async function hunterPicks(meter) {
     }
     let data;
     try {
-      data = await httpJson(meter, HUNTER_POOLS + row.token + "/pools");
+      data = await httpJson(meter, HUNTER_POOLS + row.token + "/pools", env);
       if (!data || !Array.isArray(data.data)) throw new Error("answer had no pools list");
     } catch (error) {
+      await reportError(error, { env: env, route: "hunterPicks", source: "src/core-candles.js:173" });
       const why = error && error.message ? error.message : String(error);
       console.log("GeckoTerminal pool lookup failed for " + row.symbol + ": " + why);
       refused.push(row.symbol + ":source_unavailable");
@@ -221,6 +224,7 @@ async function poolMeta(env, meter, pool) {
   try {
     raw = await env.RELAY.get(key);
   } catch (error) {
+    await reportError(error, { env: env, route: "poolMeta", source: "src/core-candles.js:223" });
     const why = "pool meta read failed, reading chain: " + key + ": " + (error && error.message ? error.message : String(error));
     console.log(why);
     warnings.push(why);
@@ -231,13 +235,14 @@ async function poolMeta(env, meter, pool) {
       if (!parsed || typeof parsed !== "object") throw new Error("cached pool meta is not an object");
       return { meta: parsed, warnings: warnings };
     } catch (error) {
+      await reportError(error, { env: env, route: "poolMeta", source: "src/core-candles.js:233" });
       const why = "pool meta damaged, reading again: " + key + ": " + (error && error.message ? error.message : String(error));
       console.log(why);
       warnings.push(why);
     }
   }
-  const t0 = String((await ethCall(meter, pool.address, SELECTOR_TOKEN0)) || "");
-  const t1 = String((await ethCall(meter, pool.address, SELECTOR_TOKEN1)) || "");
+  const t0 = String((await ethCall(meter, pool.address, SELECTOR_TOKEN0, env)) || "");
+  const t1 = String((await ethCall(meter, pool.address, SELECTOR_TOKEN1, env)) || "");
   if (!t0 || !t1) throw new Error("the pool did not answer token0 and token1; not a concentrated pool");
   const token0 = "0x" + t0.slice(-40).toLowerCase();
   const token1 = "0x" + t1.slice(-40).toLowerCase();
@@ -246,12 +251,13 @@ async function poolMeta(env, meter, pool) {
   if (!in0 && !in1) throw new Error("USDC is not in the pool");
   const base = in0 ? token1 : token0;
   if (base !== pool.token) throw new Error("the pool base is " + base + ", not " + pool.token);
-  const d0 = Number(BigInt(await ethCall(meter, token0, SELECTOR_DECIMALS)));
-  const d1 = Number(BigInt(await ethCall(meter, token1, SELECTOR_DECIMALS)));
+  const d0 = Number(BigInt(await ethCall(meter, token0, SELECTOR_DECIMALS, env)));
+  const d1 = Number(BigInt(await ethCall(meter, token1, SELECTOR_DECIMALS, env)));
   let fee = null;
   try {
-    fee = Number(BigInt(await ethCall(meter, pool.address, SELECTOR_FEE)));
+    fee = Number(BigInt(await ethCall(meter, pool.address, SELECTOR_FEE, env)));
   } catch (error) {
+    await reportError(error, { env: env, route: "poolMeta", source: "src/core-candles.js:254" });
     fee = null;
     const why = "pool fee read failed: " + pool.address + ": " + (error && error.message ? error.message : String(error));
     console.log(why);
@@ -270,6 +276,7 @@ async function poolMeta(env, meter, pool) {
   try {
     await env.RELAY.put(key, JSON.stringify(meta), { expirationTtl: POOL_META_TTL });
   } catch (error) {
+    await reportError(error, { env: env, route: "poolMeta", source: "src/core-candles.js:272" });
     const why = "pool meta write failed: " + key + ": " + (error && error.message ? error.message : String(error));
     console.log(why);
     warnings.push(why);
@@ -284,6 +291,7 @@ async function lastPick(env) {
   try {
     raw = await env.RELAY.get(PICK_KEY);
   } catch (error) {
+    await reportError(error, { env: env, route: "lastPick", source: "src/core-candles.js:286" });
     const why = "pick:last read failed, no stored pick reused: " + (error && error.message ? error.message : String(error));
     console.log(why);
     return { box: null, error: why };
@@ -293,6 +301,7 @@ async function lastPick(env) {
   try {
     box = JSON.parse(raw);
   } catch (error) {
+    await reportError(error, { env: env, route: "lastPick", source: "src/core-candles.js:295" });
     const why = "pick:last read failed, no stored pick reused: damaged stored pick: " + (error && error.message ? error.message : String(error));
     console.log(why);
     return { box: null, error: why };
@@ -307,7 +316,7 @@ async function lastPick(env) {
 
 // One pool, one hour: open, high, low, close, volume and swap count.
 // A failed chunk throws, so no half candle is ever stored.
-async function poolCandle(meter, pool, fromBlock, toBlock) {
+async function poolCandle(meter, pool, fromBlock, toBlock, env) {
   let start = fromBlock;
   let cut = false;
   const chunks = Math.ceil((toBlock - fromBlock + 1) / CANDLE_CHUNK_BLOCKS);
@@ -326,7 +335,7 @@ async function poolCandle(meter, pool, fromBlock, toBlock) {
         toBlock: "0x" + e.toString(16),
         topics: [SWAP_TOPIC],
       },
-    ]);
+    ], env);
     calls = calls + 1;
     if (!Array.isArray(list)) throw new Error("eth_getLogs returned no log list for " + pool.address);
     for (let i = 0; i < list.length; i = i + 1) logs.push(list[i]);
@@ -428,8 +437,9 @@ export async function candleRun(env) {
   let head = null;
   let why = "";
   try {
-    head = await rpcCounted(meter, "eth_getBlockByNumber", ["latest", false]);
+    head = await rpcCounted(meter, "eth_getBlockByNumber", ["latest", false], env);
   } catch (error) {
+    await reportError(error, { env: env, route: "candleRun", source: "src/core-candles.js:432" });
     why = error && error.message ? error.message : String(error);
     console.log("candle head block read failed: " + why);
   }
@@ -443,10 +453,11 @@ export async function candleRun(env) {
     const end = Math.floor(headTs / HOUR_SECONDS) * HOUR_SECONDS;
     hourSec = end - HOUR_SECONDS;
     try {
-      toBlock = await blockNear(end - 1, headNumber, headTs, meter);
-      fromBlock = await blockNear(hourSec, headNumber, headTs, meter);
+      toBlock = await blockNear(end - 1, headNumber, headTs, meter, env);
+      fromBlock = await blockNear(hourSec, headNumber, headTs, meter, env);
       if (toBlock < fromBlock) throw new Error("the hour gave an empty block range");
     } catch (error) {
+      await reportError(error, { env: env, route: "candleRun", source: "src/core-candles.js:449" });
       why = error && error.message ? error.message : String(error);
       console.log("candle block lookup failed: " + why);
       head = null;
@@ -474,10 +485,11 @@ export async function candleRun(env) {
   // Pools the live pick missed, taken from the stored pick. They still get a row.
   const extra = [];
   try {
-    const found = await hunterPicks(meter);
+    const found = await hunterPicks(meter, env);
     picks = found.picks;
     refused = found.refused;
   } catch (error) {
+    await reportError(error, { env: env, route: "candleRun", source: "src/core-candles.js:480" });
     pickWhy = error && error.message ? error.message : String(error);
     console.log("candle pick lookup failed: " + pickWhy);
   }
@@ -548,12 +560,14 @@ export async function candleRun(env) {
           expirationTtl: PICK_TTL,
         });
       } catch (error) {
+        await reportError(error, { env: env, route: "candleRun", source: "src/core-candles.js:550" });
         const why = "pick:last write failed, candles continue: " + (error && error.message ? error.message : String(error));
         console.log(why);
         const warn = "candle pick " + hour + " store_failed: " + why;
         try {
           await addNote(env, "buffy", warn, "warn", "worker");
         } catch (noteError) {
+          await reportError(noteError, { env: env, route: "candleRun", source: "src/core-candles.js:556" });
           console.log("candle store warning not saved: " + (noteError && noteError.message ? noteError.message : String(noteError)));
         }
         out.push(warn);
@@ -591,6 +605,7 @@ export async function candleRun(env) {
     try {
       seen = (await env.RELAY.get(key)) || "";
     } catch (error) {
+      await reportError(error, { env: env, route: "candleRun", source: "src/core-candles.js:593" });
       const text = "candle " + label + " " + hour + " store_failed: " + (error && error.message ? error.message : error);
       console.log(text);
       await addNote(env, "buffy", text, "warn", "worker");
@@ -605,7 +620,7 @@ export async function candleRun(env) {
     try {
       const metaResult = await poolMeta(env, meter, pick);
       const pool = Object.assign({ id: pick.address, address: pick.address, base: pick.symbol }, metaResult.meta);
-      const built = await poolCandle(meter, pool, fromBlock, toBlock);
+      const built = await poolCandle(meter, pool, fromBlock, toBlock, env);
       if (built.swaps === 0) {
         // No Swap log means the pool is not a concentrated pool, or it was quiet.
         // The hunter refuses such a pool; here it gets a line and no row.
@@ -626,12 +641,14 @@ export async function candleRun(env) {
       await addNote(env, "buffy", text, "info", "worker");
       out.push(text);
     } catch (error) {
+      await reportError(error, { env: env, route: "candleRun", source: "src/core-candles.js:628" });
       const text =
         "candle " + label + " " + hour + " rpc_failed: " + (error && error.message ? error.message : String(error));
       console.log(text);
       try {
         await addNote(env, "buffy", text, "warn", "worker");
       } catch (noteError) {
+        await reportError(noteError, { env: env, route: "candleRun", source: "src/core-candles.js:634" });
         console.log("candle failure note not saved: " + (noteError && noteError.message ? noteError.message : String(noteError)));
       }
       out.push(text);

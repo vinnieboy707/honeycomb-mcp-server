@@ -4,6 +4,7 @@
 // header or a bearer token that matches env.KEEPER_TOKEN. Every other request
 // goes to core.js.
 
+import { reportError } from "./report.js";
 function json(body, status) {
   return new Response(JSON.stringify(body), {
     status: status || 200,
@@ -76,7 +77,7 @@ function errorsSafeText(text, key) {
   return String(text).split(key).join("[redacted]").slice(0, 240);
 }
 
-async function readErrorTable(url, table, since, key) {
+async function readErrorTable(url, table, since, key, env) {
   const query =
     "?select=*&order=ts.desc&ts=gt." + encodeURIComponent(since) + "&limit=" + ERRORS_MAX_ROWS;
   let res;
@@ -86,6 +87,7 @@ async function readErrorTable(url, table, since, key) {
       headers: { apikey: key, authorization: "Bearer " + key, accept: "application/json" },
     });
   } catch (error) {
+    await reportError(error, { env: env, route: "readErrorTable", source: "src/index.js:88" });
     const why = error && error.message ? error.message : String(error);
     console.log("errors route fetch failed: " + errorsSafeText(why, key));
     return { ok: false, status: 0, missing: false, error: "unreachable: " + errorsSafeText(why, key) };
@@ -104,6 +106,7 @@ async function readErrorTable(url, table, since, key) {
   try {
     rows = JSON.parse(body || "[]");
   } catch (error) {
+    await reportError(error, { env: env, route: "readErrorTable", source: "src/index.js:106" });
     console.log("errors route response was not JSON: " + errorsSafeText(error && error.message ? error.message : error, key));
     return { error: "response is not JSON" };
   }
@@ -114,10 +117,10 @@ async function readErrorTable(url, table, since, key) {
 async function errorsRead(env, since) {
   const url = env.SUPABASE_URL.trim().replace(/\/$/, "");
   const key = errorsKeyOf(env);
-  const first = await readErrorTable(url, "error_log", since, key);
+  const first = await readErrorTable(url, "error_log", since, key, env);
   if (first.ok) return first;
   if (!first.missing) return first;
-  return readErrorTable(url, "cell_log", since, key);
+  return readErrorTable(url, "cell_log", since, key, env);
 }
 
 function errorsPacificTime(date) {
@@ -184,7 +187,7 @@ function errorsWriteRow(body) {
   };
 }
 
-async function writeErrorTable(url, key, row) {
+async function writeErrorTable(url, key, row, env) {
   let res;
   try {
     res = await fetch(url + "/rest/v1/error_log", {
@@ -198,6 +201,7 @@ async function writeErrorTable(url, key, row) {
       body: JSON.stringify(row),
     });
   } catch (error) {
+    await reportError(error, { env: env, route: "writeErrorTable", source: "src/index.js:200" });
     const why = error && error.message ? error.message : String(error);
     console.log("errors write fetch failed: " + errorsSafeText(why, key));
     return { ok: false, error: "unreachable: " + errorsSafeText(why, key) };
@@ -210,6 +214,7 @@ async function writeErrorTable(url, key, row) {
   try {
     data = JSON.parse(raw || "null");
   } catch (error) {
+    await reportError(error, { env: env, route: "writeErrorTable", source: "src/index.js:212" });
     console.log("errors write response was not JSON: " + errorsSafeText(error && error.message ? error.message : error, key));
     return { ok: false, error: "response is not JSON" };
   }
@@ -230,6 +235,7 @@ async function errorsWriteRoute(req, env) {
   try {
     raw = await req.text();
   } catch (error) {
+    await reportError(error, { env: env, route: "errorsWriteRoute", source: "src/index.js:232" });
     return json({ ok: false, error: "body could not be read" }, 400);
   }
   if (new TextEncoder().encode(raw).length > ERRORS_MAX_BODY) {
@@ -239,6 +245,7 @@ async function errorsWriteRoute(req, env) {
   try {
     body = JSON.parse(raw);
   } catch (error) {
+    await reportError(error, { env: env, route: "errorsWriteRoute", source: "src/index.js:241" });
     return json({ ok: false, error: "body must be JSON" }, 400);
   }
   const checked = errorsWriteRow(body);
@@ -251,8 +258,9 @@ async function errorsWriteRoute(req, env) {
   if (key === "") return json({ ok: false, error: "no Supabase key in the relay env" }, 500);
   let result;
   try {
-    result = await writeErrorTable(supabaseUrl, key, checked.row);
+    result = await writeErrorTable(supabaseUrl, key, checked.row, env);
   } catch (error) {
+    await reportError(error, { env: env, route: "errorsWriteRoute", source: "src/index.js:255" });
     const why = errorsSafeText(error && error.message ? error.message : String(error), key);
     console.log("errors write failed: " + why);
     return json({ ok: false, error: "write failed: " + why }, 502);
@@ -280,6 +288,7 @@ async function errorsRoute(req, env) {
   try {
     result = await errorsRead(env, since);
   } catch (error) {
+    await reportError(error, { env: env, route: "errorsRoute", source: "src/index.js:282" });
     const why = errorsSafeText(error && error.message ? error.message : String(error), key);
     console.log("errors route read failed: " + why);
     return json({ ok: false, error: "read failed: " + why }, 502);
@@ -489,6 +498,7 @@ async function pushKeeperPhone(env, text, event) {
       body: text,
     });
   } catch (error) {
+    await reportError(error, { env: env, route: "pushKeeperPhone", source: "src/index.js:491" });
     const why = error && error.message ? error.message : String(error);
     return { error: "the phone topic could not be reached: " + why };
   }
@@ -503,6 +513,7 @@ async function readKeeperPaused(store, env) {
   try {
     parsed = JSON.parse(raw);
   } catch (error) {
+    await reportError(error, { env: env, route: "readKeeperPaused", source: "src/index.js:505" });
     const why = "keeper paused flag is damaged: " + errorText(error);
     keeperLog(env, { action: "store_damaged", key: KEEPER_PAUSE_KEY, error: why });
     throw new Error(why);
@@ -521,6 +532,7 @@ async function readKeeperList(store, key, env) {
   try {
     parsed = JSON.parse(raw);
   } catch (error) {
+    await reportError(error, { env: env, route: "readKeeperList", source: "src/index.js:523" });
     const why = "keeper store value damaged at " + key + ": " + errorText(error);
     keeperLog(env, { action: "store_damaged", key: key, error: why });
     throw new Error(why);
@@ -581,6 +593,7 @@ async function saveKeeperDelivery(env, store, o) {
     await addHistory(store, env, o.historyEntry);
     return "";
   } catch (error) {
+    await reportError(error, { env: env, route: "saveKeeperDelivery", source: "src/index.js:583" });
     const why = redactSecrets(env, errorText(error));
     keeperLog(env, {
       event: o.historyEntry.event,
@@ -600,6 +613,7 @@ async function keeperWebhook(req, env) {
   try {
     raw = await req.text();
   } catch (error) {
+    await reportError(error, { env: env, route: "keeperWebhook", source: "src/index.js:602" });
     return json({ ok: false, error: "body could not be read" }, 400);
   }
 
@@ -607,6 +621,7 @@ async function keeperWebhook(req, env) {
   try {
     signatureOk = await keeperSignatureOk(req, env, raw);
   } catch (error) {
+    await reportError(error, { env: env, route: "keeperWebhook", source: "src/index.js:609" });
     const why = redactSecrets(env, errorText(error));
     keeperLog(env, { action: "keeper_signature_check", status: "error", error: why });
     return json({ ok: false, error: "signature check failed: " + why }, 503);
@@ -617,6 +632,7 @@ async function keeperWebhook(req, env) {
   try {
     body = JSON.parse(raw);
   } catch (error) {
+    await reportError(error, { env: env, route: "keeperWebhook", source: "src/index.js:619" });
     return json({ ok: false, error: "body must be JSON" }, 400);
   }
 
@@ -631,6 +647,7 @@ async function keeperWebhook(req, env) {
   try {
     dedupeId = parsed.key.length > 0 ? parsed.key : "sha256:" + (await sha256Hex(raw));
   } catch (error) {
+    await reportError(error, { env: env, route: "keeperWebhook", source: "src/index.js:633" });
     const why = redactSecrets(env, errorText(error));
     keeperLog(env, { action: "keeper_body_hash", status: "error", error: why });
     return json({ ok: false, error: "body hash failed: " + why }, 503);
@@ -641,6 +658,7 @@ async function keeperWebhook(req, env) {
   try {
     seenRaw = await store.get(dedupeKey);
   } catch (error) {
+    await reportError(error, { env: env, route: "keeperWebhook", source: "src/index.js:643" });
     const why = logStoreFailure(env, "keeper_dedupe_read", error);
     return json({ ok: false, error: "relay store read failed: " + why }, 503);
   }
@@ -663,6 +681,7 @@ async function keeperWebhook(req, env) {
   try {
     countedRaw = await store.get(rateKey);
   } catch (error) {
+    await reportError(error, { env: env, route: "keeperWebhook", source: "src/index.js:665" });
     const why = logStoreFailure(env, "keeper_rate_read", error);
     return json({ ok: false, error: "relay store read failed: " + why }, 503);
   }
@@ -689,6 +708,7 @@ async function keeperWebhook(req, env) {
   try {
     paused = await readKeeperPaused(store, env);
   } catch (error) {
+    await reportError(error, { env: env, route: "keeperWebhook", source: "src/index.js:691" });
     const why = logStoreFailure(env, "keeper_pause_read", error);
     return json({ ok: false, error: "relay store read failed: " + why }, 503);
   }
@@ -870,6 +890,7 @@ async function processKeeperPending(env) {
   try {
     paused = await readKeeperPaused(store, env);
   } catch (error) {
+    await reportError(error, { env: env, route: "processKeeperPending", source: "src/index.js:872" });
     const why = logStoreFailure(env, "keeper_pause_read", error);
     throw new Error("keeper pause read failed: " + why);
   }
@@ -910,6 +931,7 @@ async function processKeeperPending(env) {
       try {
         await updateHistory(store, env, match, "sent", attempts);
       } catch (error) {
+        await reportError(error, { env: env, route: "processKeeperPending", source: "src/index.js:912" });
         const why = redactSecrets(env, errorText(error));
         keeperLog(env, { event: item.event, key: key, status: "store_failed", attempts: attempts, error: why });
         throw new Error("keeper pending history update failed: " + why);
@@ -930,6 +952,7 @@ async function processKeeperPending(env) {
       try {
         await updateHistory(store, env, match, "failed", attempts);
       } catch (error) {
+        await reportError(error, { env: env, route: "processKeeperPending", source: "src/index.js:932" });
         const why = redactSecrets(env, errorText(error));
         keeperLog(env, { event: item.event, key: key, status: "store_failed", attempts: attempts, error: why });
         throw new Error("keeper pending history update failed: " + why);
@@ -958,6 +981,7 @@ async function processKeeperPending(env) {
     try {
       await updateHistory(store, env, match, "pending", attempts);
     } catch (error) {
+      await reportError(error, { env: env, route: "processKeeperPending", source: "src/index.js:960" });
       const why = redactSecrets(env, errorText(error));
       keeperLog(env, { event: item.event, key: key, status: "store_failed", attempts: attempts, error: why });
       throw new Error("keeper pending history update failed: " + why);
@@ -968,6 +992,7 @@ async function processKeeperPending(env) {
     try {
       await store.put(KEEPER_PENDING_KEY, JSON.stringify(keep));
     } catch (error) {
+      await reportError(error, { env: env, route: "processKeeperPending", source: "src/index.js:970" });
       const why = redactSecrets(env, errorText(error));
       keeperLog(env, { event: "pending", status: "store_failed", error: why });
       throw new Error("keeper pending write failed: " + why);
@@ -982,6 +1007,7 @@ async function keeperHistory(env) {
     const history = await readKeeperList(store, KEEPER_HISTORY_KEY, env);
     return json({ ok: true, count: history.length, history: history.slice(0, KEEPER_HISTORY_MAX) });
   } catch (error) {
+    await reportError(error, { env: env, route: "keeperHistory", source: "src/index.js:984" });
     const why = logStoreFailure(env, "keeper_history_read", error);
     return json({ ok: false, error: "relay store read failed: " + why }, 503);
   }
@@ -994,12 +1020,14 @@ async function keeperReplay(req, env) {
   try {
     raw = await req.text();
   } catch (error) {
+    await reportError(error, { env: env, route: "keeperReplay", source: "src/index.js:996" });
     return json({ ok: false, error: "body could not be read" }, 400);
   }
   let body;
   try {
     body = JSON.parse(raw);
   } catch (error) {
+    await reportError(error, { env: env, route: "keeperReplay", source: "src/index.js:1002" });
     return json({ ok: false, error: "body must be JSON" }, 400);
   }
   if (!body || typeof body !== "object" || Array.isArray(body)) {
@@ -1025,6 +1053,7 @@ async function keeperReplay(req, env) {
   try {
     history = await readKeeperList(store, KEEPER_HISTORY_KEY, env);
   } catch (error) {
+    await reportError(error, { env: env, route: "keeperReplay", source: "src/index.js:1027" });
     const why = logStoreFailure(env, "keeper_replay_read", error);
     return json({ ok: false, error: "relay store read failed: " + why }, 503);
   }
@@ -1085,6 +1114,7 @@ async function keeperReplay(req, env) {
       await store.put(KEEPER_PENDING_KEY, JSON.stringify(pending));
       await addHistory(store, env, historyEntry);
     } catch (error) {
+      await reportError(error, { env: env, route: "keeperReplay", source: "src/index.js:1087" });
       const why = logStoreFailure(env, "keeper_replay_write", error);
       return json({ ok: false, error: "relay store write failed: " + why }, 503);
     }
@@ -1128,6 +1158,7 @@ async function keeperReplay(req, env) {
   try {
     await addHistory(store, env, historyEntry);
   } catch (error) {
+    await reportError(error, { env: env, route: "keeperReplay", source: "src/index.js:1130" });
     const why = logStoreFailure(env, "keeper_replay_write", error);
     return json({ ok: false, error: "relay store write failed: " + why }, 503);
   }
@@ -1158,12 +1189,14 @@ async function keeperPause(req, env) {
   try {
     raw = await req.text();
   } catch (error) {
+    await reportError(error, { env: env, route: "keeperPause", source: "src/index.js:1160" });
     return json({ ok: false, error: "body could not be read" }, 400);
   }
   let body;
   try {
     body = JSON.parse(raw);
   } catch (error) {
+    await reportError(error, { env: env, route: "keeperPause", source: "src/index.js:1166" });
     return json({ ok: false, error: "body must be JSON" }, 400);
   }
   if (!body || typeof body !== "object" || Array.isArray(body) || typeof body.paused !== "boolean") {
@@ -1182,6 +1215,7 @@ async function keeperPause(req, env) {
     try {
       await store.put(KEEPER_PAUSE_KEY, JSON.stringify({ paused: true, ts: at }));
     } catch (error) {
+      await reportError(error, { env: env, route: "keeperPause", source: "src/index.js:1184" });
       const why = logStoreFailure(env, "keeper_pause_write", error);
       return json({ ok: false, error: "relay store write failed: " + why }, 503);
     }
@@ -1193,12 +1227,14 @@ async function keeperPause(req, env) {
   try {
     pending = await readKeeperList(store, KEEPER_PENDING_KEY, env);
   } catch (error) {
+    await reportError(error, { env: env, route: "keeperPause", source: "src/index.js:1195" });
     const why = logStoreFailure(env, "keeper_resume_read", error);
     return json({ ok: false, paused: true, error: "relay store read failed: " + why }, 503);
   }
   try {
     await store.put(KEEPER_PAUSE_KEY, JSON.stringify({ paused: false, ts: at }));
   } catch (error) {
+    await reportError(error, { env: env, route: "keeperPause", source: "src/index.js:1201" });
     const why = logStoreFailure(env, "keeper_resume_write", error);
     return json({ ok: false, paused: true, error: "relay store write failed: " + why }, 503);
   }
@@ -1253,6 +1289,7 @@ async function keeperPause(req, env) {
     try {
       await addHistory(store, env, historyEntry);
     } catch (error) {
+      await reportError(error, { env: env, route: "keeperPause", source: "src/index.js:1255" });
       const why = logStoreFailure(env, "keeper_resume_write", error);
       return json({ ok: false, paused: false, resumed: resumed, failed: failed, error: "relay store write failed: " + why }, 503);
     }
@@ -1262,6 +1299,7 @@ async function keeperPause(req, env) {
   try {
     await store.put(KEEPER_PENDING_KEY, JSON.stringify(keep));
   } catch (error) {
+    await reportError(error, { env: env, route: "keeperPause", source: "src/index.js:1264" });
     const why = logStoreFailure(env, "keeper_resume_write", error);
     return json({ ok: false, paused: false, resumed: resumed, failed: failed, error: "relay store write failed: " + why }, 503);
   }
@@ -1292,6 +1330,7 @@ async function loadCore() {
   try {
     return (await import("./core.js")).default;
   } catch (error) {
+    await reportError(error, { route: "loadCore", source: "src/index.js:1294" });
     // A data: URL module (the test harness) cannot resolve a relative import.
     // Find core.js next to this module by walking from the test script or cwd.
     const { existsSync } = await import("node:fs");
@@ -1327,6 +1366,7 @@ export default {
         try {
           return await errorsRoute(req, env);
         } catch (error) {
+          await reportError(error, { env: env, route: "/errors", source: "src/index.js:1329" });
           const why = redactSecrets(env, error && error.message ? error.message : String(error));
           console.log("errors route failed: " + why);
           return json({ ok: false, error: "errors read failed: " + why }, 502);
@@ -1336,6 +1376,7 @@ export default {
         try {
           return await errorsWriteRoute(req, env);
         } catch (error) {
+          await reportError(error, { env: env, route: "/errors", source: "src/index.js:1338" });
           const why = redactSecrets(env, error && error.message ? error.message : String(error));
           console.log("errors write route failed: " + why);
           return json({ ok: false, error: "errors write failed: " + why }, 502);
@@ -1355,6 +1396,7 @@ export default {
         try {
           return await keeperReplay(req, env);
         } catch (error) {
+          await reportError(error, { env: env, route: "/keeper/replay", source: "src/index.js:1357" });
           const why = redactSecrets(env, errorText(error));
           keeperLog(env, { event: "keeper_replay", status: "error", error: why });
           return json({ ok: false, error: "keeper replay failed: " + why }, 503);
@@ -1367,6 +1409,7 @@ export default {
         try {
           return await keeperPause(req, env);
         } catch (error) {
+          await reportError(error, { env: env, route: "/keeper/pause", source: "src/index.js:1369" });
           const why = redactSecrets(env, errorText(error));
           keeperLog(env, { event: "keeper_pause", status: "error", error: why });
           return json({ ok: false, error: "keeper pause failed: " + why }, 503);
@@ -1383,6 +1426,7 @@ export default {
         try {
           return await keeperWebhook(req, env);
         } catch (error) {
+          await reportError(error, { env: env, route: "/keeper", source: "src/index.js:1385" });
           const why = redactSecrets(env, errorText(error));
           keeperLog(env, { event: "keeper_webhook", status: "error", error: why });
           return json({ ok: false, error: "keeper webhook failed: " + why }, 503);
@@ -1399,6 +1443,7 @@ export default {
     try {
       result = await core.scheduled(event, env, ctx);
     } catch (error) {
+      await reportError(error, { env: env, route: "scheduled", source: "src/index.js:1401" });
       coreError = error;
       console.log("core cron failed: " + redactSecrets(env, errorText(error)));
     }
@@ -1406,6 +1451,7 @@ export default {
       try {
         await processKeeperPending(env);
       } catch (error) {
+        await reportError(error, { env: env, route: "scheduled", source: "src/index.js:1408" });
         const why = redactSecrets(env, errorText(error));
         keeperLog(env, { event: "keeper_pending", status: "error", error: why });
         if (!coreError) throw error;

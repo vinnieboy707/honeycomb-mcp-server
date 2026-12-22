@@ -5,12 +5,11 @@
 //
 //   node test/errors-route.test.mjs
 
-import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 
-const source = await readFile(new URL('../src/index.js', import.meta.url), 'utf8');
-const worker = (
-  await import('data:text/javascript;base64,' + Buffer.from(source, 'utf8').toString('base64'))
-).default;
+const source = readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
+// Load the real module so its report.js import resolves.
+const worker = (await import(new URL('../src/index.js', import.meta.url).href + '?m292=1')).default;
 
 const RELAY_TOKEN = 'relay-test-token-not-real';
 const SERVICE_KEY = 'service-key-not-real';

@@ -88,6 +88,10 @@ jobs:
         working-directory: relay-worker
         run: node test/errors-write.test.mjs
 
+      - name: Error reporter, POST /errors with dummy bindings
+        working-directory: relay-worker
+        run: node test/report-error.test.mjs
+
       - name: Error path, real error_log client against fake Supabase
         working-directory: relay-worker
         run: node test/error-path.test.mjs

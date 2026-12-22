@@ -18,9 +18,7 @@ const repo = join(root, '..');
 
 const indexSource = readFileSync(join(root, 'src/index.js'), 'utf8');
 const baseSource = readFileSync(join(root, 'src/core-base.js'), 'utf8');
-const worker = (
-  await import('data:text/javascript;base64,' + Buffer.from(indexSource, 'utf8').toString('base64'))
-).default;
+const worker = (await import(new URL('../src/index.js', import.meta.url).href + '?m292=1')).default;
 
 const KEEPER_TOKEN = 'keeper-test-token-not-real';
 const RELAY_TOKEN = 'relay-test-token-not-real';
