@@ -71,9 +71,10 @@ in this table.
 
 ## Local rules
 
-- The relay Worker holds one read-only Supabase key for `GET /errors`: `GET`
-  only to `public.error_log` (fallback `public.cell_log`), no write, and the key
-  is never logged or echoed. No other Worker route reads a Supabase key.
+- The relay Worker holds one Supabase key for the `/errors` pair only: `GET /errors`
+  reads `public.error_log` (fallback `public.cell_log`), `POST /errors` writes one
+  validated error row to `public.error_log`, and the key is never logged or echoed.
+  No other Worker route reads a Supabase key.
   `relay-agent` holds the service role key for writes, and it accepts only an
   approved-device Ed25519 signed call (`x-device-pub`,
   `x-chronos-ts`, `x-chronos-sig` over `${ts}.${body}`, 60-second window, device

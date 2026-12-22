@@ -1,4 +1,4 @@
-# Deploy honeycomb-relay and prove GET /errors
+# Deploy honeycomb-relay and prove GET /errors (with POST /errors built on main)
 
 One step. The script reads these names from the environment only: `CLOUDFLARE_API_TOKEN`
 and `CLOUDFLARE_ACCOUNT_ID` (project Secrets) and `RELAY_TOKEN` (the Worker secret value).
@@ -9,6 +9,12 @@ The script is `relay-worker/scripts/deploy-and-prove.sh`. It deploys the Worker 
 pinned `wrangler@4`, then proves `GET /errors` live: no token must answer 401, a wrong
 token must answer 401, and the real `RELAY_TOKEN` must answer 200. Any other answer prints
 a `FAIL` line and exits 1.
+
+The new write door `POST /errors` (m290) is on main in `relay-worker/src/index.js`. It
+uses the same `RELAY_TOKEN` bearer guard, validates `project`, `kind`, `severity`,
+`subject`, `detail` and `source`, caps the body at 16384 bytes, writes one row to
+`public.error_log`, and answers `201 {ok:true,id}` or `502` with the reason. It is not
+live yet. After deploy, `POST /errors` with no token must answer 401.
 
 ## The one-line command for Chenzo
 
@@ -33,3 +39,12 @@ environment because it still sends `RELAY_TOKEN` to `GET /errors`. It does not r
 
 If `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` or `RELAY_TOKEN` is unset, the script
 prints `missing required environment name(s): ...` and exits 1 before any deploy or check.
+
+## Waiting on Chenzo's secrets
+
+The deploy is still waiting on Chenzo's secrets. `CLOUDFLARE_API_TOKEN`,
+`CLOUDFLARE_ACCOUNT_ID`, `RELAY_TOKEN`, `SUPABASE_URL` and
+`SUPABASE_SERVICE_ROLE_KEY` are not set in the workspace, so the deploy did not run
+and the live Worker still answers 404 on `/errors`. No real secret was read or used,
+and no live Supabase write was made. Set the two Cloudflare names in project Secrets
+and the three Worker names in the Worker env, then run the one-line command above.

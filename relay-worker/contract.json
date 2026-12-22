@@ -20,7 +20,7 @@
     { "id": "ai_models", "path": "/ai/models", "why": "The list a new client reads to pick a model id." },
     { "id": "embed", "path": "/embed", "why": "Vectors for search. The ingest path of Chronos expects this shape." },
     { "id": "report", "path": "/report", "why": "The on-demand daily report send. It is how a deploy proves the mail path with a real Resend call." },
-    { "id": "errors", "path": "/errors", "why": "The one error path read from outside: GET /errors?since=<ISO> returns new public.error_log rows newest first (fallback public.cell_log) for RELAY_TOKEN holders." }
+    { "id": "errors", "path": "/errors", "why": "The one error path from outside: GET /errors?since=<ISO> returns new public.error_log rows newest first (fallback public.cell_log) for RELAY_TOKEN holders, and POST /errors writes one validated error row to public.error_log for RELAY_TOKEN holders and answers 201 with the row id or 502 with the reason." }
   ],
   "constants": [
     { "id": "kv_prefix", "text": "const PREFIX = \"msg:\"", "why": "Every stored message key starts here. A change hides all old messages." },
@@ -60,7 +60,7 @@
     { "id": "project_default", "text": "const PROJECT_DEFAULT = \"relay\"", "why": "The project a note is about when it names none. It is a label on the message, never the project the hub row is written as." }
   ],
   "forbidden": [
-    { "id": "no_service_role", "text": "service_role", "why": "The Worker must never hold a Supabase key that skips row rules in a write path. The one exception is the read-only GET /errors route, which sends GET only, writes no row, and keeps the key out of logs and answers." },
+    { "id": "no_service_role", "text": "service_role", "why": "The Worker must never hold a Supabase key that skips row rules in a write path. The one exception is the /errors pair (m290): GET /errors reads error_log or cell_log, and POST /errors writes one validated row to public.error_log only. Both keep the key out of logs and answers, and no other route holds a Supabase key." },
     { "id": "no_private_key", "text": "PRIVATE KEY", "why": "The Worker must never hold a wallet key or carry a key in its source. Its one key, the loop device key, is the secret RELAY_DEVICE_KEY." },
     { "id": "no_send_raw", "text": "eth_sendRawTransaction", "why": "The Worker must never send a transaction." },
     { "id": "no_sign_call", "text": "signTransaction", "why": "The Worker must never sign." }

@@ -698,21 +698,25 @@
       "title": "Ready: add POST /errors write door to relay Worker (m290)",
       "state": "open",
       "opened": "2026-12-22T14:22:46Z",
-      "next": "Write the door, tests, red proof, docs, gate and push.",
+      "next": "Commit the POST /errors code, tests, gate and CI wiring.",
       "route": "not started",
       "owner": "freebuff",
       "progress": [
         {
           "at": "2026-12-22T14:22:50Z",
           "note": "freebuff: Claim ready-add-post-errors-write-door-to-relay-worker (m290): add the POST /errors write door to the relay Worker."
+        },
+        {
+          "at": "2026-12-22T14:22:58Z",
+          "note": "freebuff: Document the POST /errors write door in README, COMPONENTS, RELAY-LIVE-VS-MAIN, DEPLOY, POLICY and AGENTS, and widen the contract errors row and no_service_role rule to allow the validated error_log write only; deploy still waits on Chenzo's secrets."
         }
       ],
       "claim": {
         "agent": "freebuff",
         "device": "freebuff-cloud",
         "branch": "main",
-        "at": "2026-12-22T14:22:50Z",
-        "expires": "2026-12-22T18:22:50Z"
+        "at": "2026-12-22T14:22:58Z",
+        "expires": "2026-12-22T18:22:58Z"
       }
     }
   ]

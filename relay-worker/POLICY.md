@@ -31,9 +31,10 @@ R3. No wallet key, no transaction signing, no send. The Worker holds no wallet o
 transaction key, and it never signs or sends a transaction. It holds the Ed25519 device
 key `RELAY_DEVICE_KEY` of the approved device `relay-worker`, a Worker secret that only
 signs project loop copies to `relay-agent`; the owner revokes it in the portal. It also
-holds one read-only Supabase key for `GET /errors`: `GET` only to `public.error_log`
-(fallback `public.cell_log`), no write, and the key is never logged or echoed. Every
-other route holds no Supabase key. (III.3.1, IX.9.1)
+holds one Supabase key for the `/errors` pair only: `GET /errors` reads
+`public.error_log` (fallback `public.cell_log`), `POST /errors` writes one validated
+row to `public.error_log`, and the key is never logged or echoed. Every other route
+holds no Supabase key. (III.3.1, IX.9.1)
 
 R4. One secret, one place. `RELAY_TOKEN` and `RELAY_DEVICE_KEY` are Worker secrets.
 `relay-agent` reads neither: it checks device signatures. A secret is never in a file of
@@ -46,14 +47,14 @@ and the relay kinds forced. A new column needs a line in `supabase/README.md` fi
 R6. A change is disclosed. A change to a frozen fact needs the reason in the commit
 message and a line in `README.md`. A silent change is a regression. (VIII.8.1)
 
-R7. The check runs before the deploy. ESLint and all nineteen checks must pass, and
-`sh scripts/gate.sh` runs the syntax pass, ESLint and all nineteen in one command:
+R7. The check runs before the deploy. ESLint and all twenty checks must pass, and
+`sh scripts/gate.sh` runs the syntax pass, ESLint and all twenty in one command:
 `node test/fake-kv.test.mjs`, `node test/keeper.test.mjs`,
 `node test/relay-agent.test.mjs`, `node test/relay-loop.test.mjs`,
 `node test/regression.test.mjs`, `node test/components.test.mjs`,
 `node test/trading.test.mjs`, `node test/docs.test.mjs`,
 `node test/rollback-doc.test.mjs`, `node test/executive-override-doc.test.mjs`,
-`node test/errors-route.test.mjs`, `node test/errors-route-guard.test.mjs`, `node test/error-path.test.mjs`, `node test/token-split.test.mjs`, `node test/quoter-preflight.test.mjs`,
+`node test/errors-route.test.mjs`, `node test/errors-route-guard.test.mjs`, `node test/errors-write.test.mjs`, `node test/error-path.test.mjs`, `node test/token-split.test.mjs`, `node test/quoter-preflight.test.mjs`,
 `node test/intent-gate.test.mjs`, `node skills/check.mjs`,
 `node test/intent-preflight.test.mjs`, and `node test/main-vp-release.test.mjs`. A
 deploy with a red check is not allowed. (V.5.1, VIII.8.2)

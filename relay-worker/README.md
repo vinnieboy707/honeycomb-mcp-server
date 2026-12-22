@@ -21,7 +21,7 @@ the test harness. Read the one that matches the area before you edit it.
 
 - `src/index.js` is the module entry point. It handles the five keeper route method
   pairs (`GET /keeper`, `POST /keeper`, `GET /keeper/history`, `POST /keeper/replay`,
-  `POST /keeper/pause`) and the read-only `GET /errors` route, runs keeper pending
+  `POST /keeper/pause`) and the `/errors` pair (`GET` read, `POST` write), runs keeper pending
   retries on the 5 minute cron, and sends every other request to `src/core.js`.
 - `src/core.js` handles the other 14 route method pairs, the core request guard and log
   line, and the three cron jobs. Shared helpers, keeper checks, the candle pipeline,
@@ -40,14 +40,14 @@ the test harness. Read the one that matches the area before you edit it.
 - `wrangler.toml` holds the bindings and the three cron strings.
 - `contract.json` holds frozen facts for the contract and trading checks.
 
-## Routes (20 method and path pairs, read from the code)
+## Routes (21 method and path pairs, read from the code)
 
 `GET /health` answers without a token. The core write routes need `RELAY_TOKEN` in the
 `Authorization: Bearer <token>` header. The core read routes accept `RELAY_TOKEN` in
 that header or in `?token=<token>`. The keeper routes need `KEEPER_TOKEN` in
 `Authorization: Bearer <token>`, in the `keeper_token` header, or in the `x-keeper-token`
-header. `GET /errors` needs `RELAY_TOKEN` in the `Authorization: Bearer <token>` header
-only. A wrong or missing token is `401 {"ok":false,"error":"bad or missing token"}`.
+header. `GET /errors` and `POST /errors` need `RELAY_TOKEN` in the `Authorization: Bearer <token>`
+header only. A wrong or missing token is `401 {"ok":false,"error":"bad or missing token"}`.
 
 Token split (m256): `/keeper*` routes read `KEEPER_TOKEN`; `/note`, `/reply`, `/alert`,
 `/heartbeat`, `/notes`, `/latest`, `/stats`, `/candles`, `/ai`, `/ai/models`, `/embed`,
@@ -62,7 +62,8 @@ A known path other than `/health` with the wrong method is
 | Route | Auth | Input | Success answer | Error answers and notes |
 | --- | --- | --- | --- | --- |
 | `GET /health` | none | none | `200 {ok:true}` | Any method on `/health` returns this answer. |
-| `GET /errors` | Bearer `RELAY_TOKEN` header only | `since` ISO timestamp | `200 {ok,since,table,count,errors}`; rows newer than `since`, newest first, from `public.error_log` (fallback `public.cell_log`) | 401 `bad or missing token`; 400 `since must be an ISO timestamp`; 405 wrong method; 500 when `SUPABASE_URL` or a Supabase key is missing; 502 on a failed read. The route sends GET only, writes nothing, and never echoes the key. |
+| `GET /errors` | Bearer `RELAY_TOKEN` header only | `since` ISO timestamp | `200 {ok,since,table,count,errors}`; rows newer than `since`, newest first, from `public.error_log` (fallback `public.cell_log`) | 401 `bad or missing token`; 400 `since must be an ISO timestamp`; 405 wrong method; 500 when `SUPABASE_URL` or a Supabase key is missing; 502 on a failed read. Sends GET only, writes nothing, and never echoes the key. |
+| `POST /errors` | Bearer `RELAY_TOKEN` header only | JSON error row with required `project`, `kind`, `severity`, `subject`, `detail`, `source`; optional `status`, `read_at_pt`, `signature`; body cap 16384 bytes | `201 {ok:true,id}`; one row written to `public.error_log` through `SUPABASE_URL` and the Supabase key | 401 `bad or missing token`; 400 naming the missing required field (or the invalid field, or `body must be JSON`); 405 wrong method; 413 `body too large`; 500 when `SUPABASE_URL` or a Supabase key is missing; 502 with the reason on a Supabase failure or a 2xx answer with no row id. Never answers ok when the write did not land; never echoes the token or the key. |
 | `GET /` | `RELAY_TOKEN` header or query | `?token=` | HTML page, title `Honeycomb relay` | 401; the page retries every 15 seconds on a load failure. |
 | `POST /note` | Bearer `RELAY_TOKEN` header only | JSON `{from,text,project?,key?}`; `from` is `chenzo` or `buffy`; `project` is 2 to 32 of `a-z`, `0-9` and `_`, starting with a letter, default `relay`; `key` is 1 to 128 visible characters; text cut to 4000 characters | `200 {ok,id,from,text,ts,level,device,project,loop}`; `loop` is `queued`, `off`, or `skipped` for a note from buffy | 401, 400 `body must be JSON`, `text must be a string`, `text is empty`, `from must be "chenzo" or "buffy"`, `project must be 2 to 32 of a-z, 0-9 and _, starting with a letter`, or `key must be 1 to 128 visible characters`; 500 JSON on a core crash or KV failure. A bad `project` or `key` stores nothing. See [Project loop](README-PROJECT-LOOP.md). |
 | `POST /reply` | Bearer `RELAY_TOKEN` header only | JSON `{text}`; text cut to 4000 characters | Same shape as `/note`, with `from` forced to `buffy`, level `info`, and a copy to the loop as `owner_reply` | Same 401 and 400 answers as `/note`; 500 JSON on a core crash or KV failure. |
@@ -123,9 +124,9 @@ the answer; it never appears in a log or response.
 
 | Name | Kind | If missing or invalid | Used by |
 | --- | --- | --- | --- |
-| `RELAY_TOKEN` | Secret | Core token checks and `GET /errors` answer 401; AI and Resend error reasons hide it. | Core routes, `GET /errors` and error scrubbing. The project loop copy does not send it. |
-| `SUPABASE_URL` | Secret | `GET /errors` answers 500. Must be an `https://` address. | `GET /errors` read of `public.error_log` and fallback `public.cell_log`. |
-| `SUPABASE_SERVICE_ROLE_KEY` (or `SUPABASE_SECRET_KEY`, `SERVICE_ROLE_KEY`, `SUPABASE_SERVICE_KEY`, `SUPABASE_KEY`) | Secret | `GET /errors` answers 500. | `GET /errors` read of `public.error_log` and fallback `public.cell_log`. GET only; never in a log or answer. |
+| `RELAY_TOKEN` | Secret | Core token checks and the `/errors` pair answer 401; AI and Resend error reasons hide it. | Core routes, `GET /errors` and `POST /errors`, and error scrubbing. The project loop copy does not send it. |
+| `SUPABASE_URL` | Secret | `GET /errors` and `POST /errors` answer 500. Must be an `https://` address. | `GET /errors` read of `public.error_log` and fallback `public.cell_log`; `POST /errors` write to `public.error_log`. |
+| `SUPABASE_SERVICE_ROLE_KEY` (or `SUPABASE_SECRET_KEY`, `SERVICE_ROLE_KEY`, `SUPABASE_SERVICE_KEY`, `SUPABASE_KEY`) | Secret | `GET /errors` and `POST /errors` answer 500. | The `/errors` pair: GET reads `public.error_log` and fallback `public.cell_log`; POST writes one validated row to `public.error_log`. Never in a log or answer; no other route reads it. |
 | `RELAY_AGENT_URL` | Optional secret | The project loop is off and nothing is copied. Must be an `https://` address. | Project loop copy. |
 | `RELAY_DEVICE_KEY` | Optional secret | The project loop is off. The private half of the Worker's own Ed25519 device `relay-worker`, PKCS8 as one base64 line or the PEM file `scripts/worker-device.mjs` writes. An unreadable key, or one that does not match `RELAY_DEVICE_PUB`, sends nothing and counts `device key unreadable` or `device key mismatch` under `loopfail:<day>`. Never in a file, a log or KV. | Project loop copy: signs each copy as an approved device. |
 | `RELAY_DEVICE_PUB` | Optional secret | The project loop is off unless it is base64 (40 to 120 characters). The device's public key, base64 SPKI, as approved in the portal (`public.devices.pubkey`); sent as `x-device-pub`. | Project loop copy. |
@@ -203,10 +204,12 @@ and no transaction has been built, signed, or sent. POLICY R12 holds the line.
 
 ## Supabase (Chronos)
 
-The Worker calls Supabase from one read-only route, `GET /errors`. It needs
-`SUPABASE_URL` and a Supabase service key in the Worker env, sends GET only to
-`public.error_log` (fallback `public.cell_log`), writes nothing and redacts the key
-from every error. It holds no Supabase key for any other route. The edge function
+The Worker calls Supabase from the `/errors` pair only. It needs `SUPABASE_URL`
+and a Supabase service key in the Worker env. `GET /errors` sends GET only to
+`public.error_log` (fallback `public.cell_log`) and writes nothing. `POST /errors`
+(m290) validates one error row and sends POST to `/rest/v1/error_log` only,
+answering 201 with the row id or 502 with the reason. Both redact the key and the
+token from every answer and log. No other route holds a Supabase key. The edge function
 `relay-agent` and the SQL files in `supabase/` are separate artifacts. `relay-agent`
 accepts only an approved-device Ed25519 signed call (`x-device-pub`, `x-chronos-ts`,
 `x-chronos-sig` over `${ts}.${body}`, 60-second window, device status `approved` in
@@ -223,22 +226,22 @@ is made once by `node scripts/worker-device.mjs enroll` and approved by the owne
 portal. A refused copy (pending, unknown or revoked device, a bad key) is counted under
 `loopfail:<day>`, which `/stats` shows, and writes nothing.
 
-## Deploy steps for GET /errors (m268)
+## Deploy steps for /errors (m268, m290)
 
 Names only. No value goes in this file, a commit, a log or chat.
 
 | Secret name | Where it goes | What it is for |
 | --- | --- | --- |
-| `SUPABASE_URL` | Cloudflare Worker secret: `cd relay-worker && npx --yes wrangler@4 secret put SUPABASE_URL` | `GET /errors` Supabase address (must be https) |
-| `SUPABASE_SERVICE_ROLE_KEY` | Cloudflare Worker secret: `cd relay-worker && npx --yes wrangler@4 secret put SUPABASE_SERVICE_ROLE_KEY` | A Supabase service key, read-only use for `GET /errors`. The route also accepts the aliases `SUPABASE_SECRET_KEY`, `SERVICE_ROLE_KEY`, `SUPABASE_SERVICE_KEY` and `SUPABASE_KEY`. |
-| `RELAY_TOKEN` | Cloudflare Worker secret: `cd relay-worker && npx --yes wrangler@4 secret put RELAY_TOKEN` | Bearer token for `GET /errors` and the core routes. Keep the existing value. |
+| `SUPABASE_URL` | Cloudflare Worker secret: `cd relay-worker && npx --yes wrangler@4 secret put SUPABASE_URL` | `/errors` Supabase address (must be https) |
+| `SUPABASE_SERVICE_ROLE_KEY` | Cloudflare Worker secret: `cd relay-worker && npx --yes wrangler@4 secret put SUPABASE_SERVICE_ROLE_KEY` | A Supabase service key for the `/errors` pair: GET read and POST write to `public.error_log` only. The route also accepts the aliases `SUPABASE_SECRET_KEY`, `SERVICE_ROLE_KEY`, `SUPABASE_SERVICE_KEY` and `SUPABASE_KEY`. |
+| `RELAY_TOKEN` | Cloudflare Worker secret: `cd relay-worker && npx --yes wrangler@4 secret put RELAY_TOKEN` | Bearer token for `GET /errors`, `POST /errors` and the core routes. Keep the existing value. |
 | `CLOUDFLARE_API_TOKEN` | Project secret: Settings -> Project settings -> Secrets | Runs the deploy command and reads Worker settings. Not a Worker runtime secret. |
 | `CLOUDFLARE_ACCOUNT_ID` | Project secret: Settings -> Project settings -> Secrets | Picks the Cloudflare account when the token covers more than one account. Not a Worker runtime secret. |
 
 1. Confirm all five names above are set. The three Worker names live in the Worker env; the two `CLOUDFLARE_*` names live in project Secrets.
 2. Run the gate from the repo root: `sh relay-worker/scripts/gate.sh` (must exit 0).
 3. Deploy with the one-line command in the next section.
-4. Prove live: `GET /errors?since=<ISO>` with no token answers 401, with a wrong token answers 401, and with `RELAY_TOKEN` answers 200 with the row count.
+4. Prove live: `GET /errors?since=<ISO>` with no token answers 401, with a wrong token answers 401, and with `RELAY_TOKEN` answers 200 with the row count. `POST /errors` with no token answers 401 once the new build is live. Deploy still waits on Chenzo's secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `RELAY_TOKEN`, `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are not set in the workspace.
 
 ## Secret presence check (m271)
 
@@ -272,11 +275,24 @@ time from `relay-worker/`:
 No deploy ran in m280. The live Worker still answers 404 on `/errors`; the one
 remaining step is Chenzo setting the project and Worker secret names and deploying.
 
+## Write door POST /errors (m290)
+
+`POST /errors` is on main in `relay-worker/src/index.js`. It uses the same
+`RELAY_TOKEN` bearer guard as `GET /errors`, validates the six required fields
+(`project`, `kind`, `severity`, `subject`, `detail`, `source`) and answers 400 with
+the missing field name, caps the body at 16384 bytes (413 over the cap), and writes
+one row to `public.error_log` through the existing Supabase client. It answers
+`201 {ok:true,id}` with the row id, or `502` with the reason if Supabase fails or
+returns no row id. No deploy ran in m290 and no live Supabase write was made. Deploy
+still waits on Chenzo's secrets (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`,
+`RELAY_TOKEN`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`); the live Worker still
+answers 404 on `/errors`. See `test/errors-write.test.mjs` and `docs/DEPLOY.md`.
+
 ## Error path (m289)
 
 Trace: nothing in `honeycomb-mcp-server` writes `public.error_log`. The relay
 `GET /errors` route (`src/index.js` `relayTokenOk`, `readErrorTable`, `errorsRead`,
-`errorsRoute`) is read-only, and the `relay-agent` function (`supabase/functions/relay-agent/index.ts`
+`errorsRoute`) was read-only before m290, and the `relay-agent` function (`supabase/functions/relay-agent/index.ts`
 `TABLES`) has no `error_log` allowlist row. The Python writer in `honeycomb/cell_log.py`
 (`SupabaseLogBackend.write`, `CellLog.log`, `CellLog.fail`) writes `public.cell_log` through
 the `cell_log_write` RPC, not `error_log`, and `client_from_env` falls back to a local
@@ -301,7 +317,7 @@ the reason in a comment; `no-control-regex` is disabled on one line in
 ## Deploy (run from the repo root, one line each)
 
 Run the gate first. A red check means no deploy (see [POLICY.md](POLICY.md)). One
-command runs the syntax pass, ESLint, and nineteen checks in order and stops at the first red.
+command runs the syntax pass, ESLint, and twenty checks in order and stops at the first red.
 ESLint is pinned to an exact version in `package.json`; install it once with
 `cd relay-worker && npm ci` before the gate (ESLint is the only dependency, and the
 tests themselves need no package).

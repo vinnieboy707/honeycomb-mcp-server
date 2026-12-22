@@ -56,7 +56,7 @@ flag all run after the keeper token check. The missing history, replay, and paus
 show that the live build is older than route-adding commit `6fd3c17`. A token-based smoke
 test is needed to prove the behind-auth features on the live build after deploy.
 
-## Built on main, not yet live: GET /errors (m262)
+## Built on main, not yet live: GET /errors and POST /errors (m262, m290)
 
 Read time: 2026-12-21 19:03:49 PST (2026-12-22T03:03:49Z). Source: terminal run
 `curl https://honeycomb-relay.chronos707.workers.dev/errors?since=2026-12-21T00:00:00Z`
@@ -67,14 +67,21 @@ needs `RELAY_TOKEN` in the Bearer header and reads `public.error_log` rows newer
 `since`, newest first, with a `public.cell_log` fallback only when `error_log` is
 missing. It needs Worker secrets `SUPABASE_URL` and a Supabase service key.
 
+`POST /errors` is built on main in `relay-worker/src/index.js` (m290). It takes the
+same `RELAY_TOKEN` bearer, validates the six required error fields, caps the body at
+16384 bytes, writes one row to `public.error_log` with the same Supabase key, and
+answers 201 with the row id or 502 with the reason. No deploy ran and no live
+Supabase write was made in m290.
+
 | Route | Built answer with no token | Live answer at the read time | State |
 | --- | --- | --- | --- |
 | `GET /errors` | 401 | 404 | built on main, not live |
+| `POST /errors` | 401 | 404 | built on main, not live |
 
 ## Built code that is on main
 
 `src/index.js` wraps `src/core.js`. Built on main: the 14 core routes, the five
-keeper route method pairs above, and `GET /errors`, optional HMAC, 24 hour dedupe, 60 events per hour
+keeper route method pairs above, `GET /errors` and `POST /errors`, optional HMAC, 24 hour dedupe, 60 events per hour
 flood limit, 503 on store or push failure, pending retry with waits of about 1, 5, 30,
 and 120 minutes, 100 row delivery history, replay, and pause with held and resumed
 delivery. Three crons are configured: `17 15 * * *`, `*/5 * * * *`, and `7 * * * *`.
@@ -122,3 +129,5 @@ error in the body (`unreachable: fetch failed`). No real secret was used and no 
 The one remaining step is for Chenzo to set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`
 in project Secrets and `RELAY_TOKEN`, `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` as Worker
 secrets, then run the deploy command below and prove `/errors` live with 401, 401, then 200.
+Deploy still waits on Chenzo's secrets: none of those five names is set in the workspace.
+`POST /errors` (m290) is on main and not live; no live Supabase write was made.
