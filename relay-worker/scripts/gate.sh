@@ -4,7 +4,7 @@
 #   sh scripts/gate.sh
 #
 # Step 1 is the syntax pass. Step 2 is ESLint. Step 3 is the local all-route proof.
-# Steps 4 to 26 are the twenty-three test checks.
+# Steps 4 to 27 are the twenty-five test checks.
 # Exit 0 means everything passed. Any other number names the step that failed.
 
 set -eu
@@ -14,7 +14,7 @@ cd "$here"
 
 n=1
 printf 'gate %s: syntax\n' "$n"
-for f in src/index.js src/core.js src/core-base.js src/core-keeper.js src/core-candles.js src/core-page.js src/intent-gate.js src/report.js test/fake-kv.test.mjs test/keeper.test.mjs test/relay-agent.test.mjs test/relay-loop.test.mjs test/regression.test.mjs test/components.test.mjs test/trading.test.mjs test/docs.test.mjs test/rollback-doc.test.mjs test/executive-override-doc.test.mjs test/errors-route.test.mjs test/errors-route-guard.test.mjs test/errors-write.test.mjs test/errors-write-guard.test.mjs test/report-error.test.mjs test/error-path.test.mjs test/helpers/error-log.mjs test/token-split.test.mjs test/quoter-preflight.test.mjs test/intent-gate.test.mjs ../scripts/main-vp-release.mjs ../scripts/intent-preflight.mjs test/intent-preflight.test.mjs test/main-vp-release.test.mjs test/deploy-live-proof-guard.test.mjs test/deploy-preflight-guard.test.mjs scripts/report.mjs scripts/worker-device.mjs skills/check.mjs
+for f in src/index.js src/core.js src/core-base.js src/core-keeper.js src/core-candles.js src/core-page.js src/intent-gate.js src/report.js test/fake-kv.test.mjs test/keeper.test.mjs test/relay-agent.test.mjs test/relay-loop.test.mjs test/regression.test.mjs test/components.test.mjs test/trading.test.mjs test/docs.test.mjs test/rollback-doc.test.mjs test/executive-override-doc.test.mjs test/errors-route.test.mjs test/errors-route-guard.test.mjs test/errors-write.test.mjs test/errors-write-guard.test.mjs test/errors-write-fail.test.mjs test/report-error.test.mjs test/error-path.test.mjs test/helpers/error-log.mjs test/token-split.test.mjs test/quoter-preflight.test.mjs test/intent-gate.test.mjs ../scripts/main-vp-release.mjs ../scripts/intent-preflight.mjs test/intent-preflight.test.mjs test/main-vp-release.test.mjs test/deploy-live-proof-guard.test.mjs test/deploy-preflight-guard.test.mjs scripts/report.mjs scripts/worker-device.mjs skills/check.mjs
 do
   node --check "$f"
   printf '  ok %s\n' "$f"
@@ -47,7 +47,7 @@ if ! sh scripts/prove-all-routes.sh; then
   exit "$n"
 fi
 
-for cmd in "node test/fake-kv.test.mjs" "node test/keeper.test.mjs" "node test/relay-agent.test.mjs" "node test/relay-loop.test.mjs" "node test/regression.test.mjs" "node test/components.test.mjs" "node test/trading.test.mjs" "node test/docs.test.mjs" "node test/rollback-doc.test.mjs" "node test/executive-override-doc.test.mjs" "node test/errors-route.test.mjs" "node test/errors-route-guard.test.mjs" "node test/errors-write.test.mjs" "node test/errors-write-guard.test.mjs" "node test/report-error.test.mjs" "node test/error-path.test.mjs" "node test/token-split.test.mjs" "node test/quoter-preflight.test.mjs" "node test/intent-gate.test.mjs" "node skills/check.mjs" "node test/intent-preflight.test.mjs" "node test/main-vp-release.test.mjs" "node test/deploy-live-proof-guard.test.mjs" "node test/deploy-preflight-guard.test.mjs"
+for cmd in "node test/fake-kv.test.mjs" "node test/keeper.test.mjs" "node test/relay-agent.test.mjs" "node test/relay-loop.test.mjs" "node test/regression.test.mjs" "node test/components.test.mjs" "node test/trading.test.mjs" "node test/docs.test.mjs" "node test/rollback-doc.test.mjs" "node test/executive-override-doc.test.mjs" "node test/errors-route.test.mjs" "node test/errors-route-guard.test.mjs" "node test/errors-write.test.mjs" "node test/errors-write-guard.test.mjs" "node test/errors-write-fail.test.mjs" "node test/report-error.test.mjs" "node test/error-path.test.mjs" "node test/token-split.test.mjs" "node test/quoter-preflight.test.mjs" "node test/intent-gate.test.mjs" "node skills/check.mjs" "node test/intent-preflight.test.mjs" "node test/main-vp-release.test.mjs" "node test/deploy-live-proof-guard.test.mjs" "node test/deploy-preflight-guard.test.mjs"
 do
   n=$((n + 1))
   printf 'gate %s: %s\n' "$n" "$cmd"
