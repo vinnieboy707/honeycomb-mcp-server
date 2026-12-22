@@ -825,6 +825,28 @@
         "at": "2026-12-22T03:10:17Z",
         "expires": "2026-12-22T07:10:17Z"
       }
+    },
+    {
+      "id": "add-offline-proof-that-post-errors-answers-5xx-o",
+      "title": "Add offline proof that POST /errors answers 5xx on a failed Supabase write (m304)",
+      "state": "open",
+      "opened": "2026-12-22T18:01:22Z",
+      "next": "Write the failed-write guard test and prove red on a scratch copy then green.",
+      "route": "not started",
+      "owner": "freebuff",
+      "progress": [
+        {
+          "at": "2026-12-22T18:01:32Z",
+          "note": "freebuff: Claimed m304 to add an offline guard for a failed Supabase write on POST /errors."
+        }
+      ],
+      "claim": {
+        "agent": "freebuff",
+        "device": "freebuff-cloud",
+        "branch": "main",
+        "at": "2026-12-22T18:01:32Z",
+        "expires": "2026-12-22T22:01:32Z"
+      }
     }
   ]
 }
