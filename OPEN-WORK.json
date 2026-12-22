@@ -831,7 +831,7 @@
       "title": "Add offline proof that POST /errors answers 5xx on a failed Supabase write (m304)",
       "state": "open",
       "opened": "2026-12-22T18:01:22Z",
-      "next": "Update POLICY, COMPONENTS, README and CHANGELOG for the new check.",
+      "next": "Push main, run wrapup, report result.",
       "route": "not started",
       "owner": "freebuff",
       "progress": [
@@ -846,14 +846,18 @@
         {
           "at": "2026-12-22T18:02:42Z",
           "note": "freebuff: Wired test/errors-write-fail.test.mjs into relay-worker/scripts/gate.sh (syntax pass and run list) and .github/workflows/relay.yml (syntax pass and new run step), same way as m302. Fixed gate header step count to 27 checks."
+        },
+        {
+          "at": "2026-12-22T18:04:00Z",
+          "note": "freebuff: Updated POLICY.md (R7 list, twenty-five checks, table row), COMPONENTS.md and README.md (failed-write guard section, twenty-five checks) and added the m304 CHANGELOG entry."
         }
       ],
       "claim": {
         "agent": "freebuff",
         "device": "freebuff-cloud",
         "branch": "main",
-        "at": "2026-12-22T18:02:42Z",
-        "expires": "2026-12-22T22:02:42Z"
+        "at": "2026-12-22T18:04:00Z",
+        "expires": "2026-12-22T22:04:00Z"
       }
     }
   ]

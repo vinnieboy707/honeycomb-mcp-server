@@ -297,6 +297,15 @@ wrong bearer token, answers 401 and writes nothing. It also proves that a valid 
 with a missing body or invalid JSON answers a loud 400 naming JSON, never 200 or 500,
 and writes nothing. It is wired into `gate.sh` and the relay CI workflow.
 
+## Failed-write guard (m304)
+
+`test/errors-write-fail.test.mjs` runs offline with dummy env strings and a fetch
+stub. It proves that `POST /errors` with the right token and a valid body answers a
+loud 5xx that names the write failure when the Supabase insert fails, both for a
+non-2xx answer (`http 500: ...`) and for a thrown network error (`unreachable: ...`).
+It never answers 200, never reports ok, carries no row id, and redacts the service
+key. It is wired into `gate.sh` and the relay CI workflow.
+
 ## Error reporting (m292)
 
 `src/report.js` exports `reportError(err, context)`. Every Worker catch block calls
@@ -335,7 +344,7 @@ the reason in a comment; `no-control-regex` is disabled on one line in
 ## Deploy (run from the repo root, one line each)
 
 Run the gate first. A red check means no deploy (see [POLICY.md](POLICY.md)). One
-command runs the syntax pass, ESLint, the local all-route proof and twenty-four checks in order and stops at the first red. The local all-route proof is `sh relay-worker/scripts/prove-all-routes.sh`; `deploy-and-prove.sh` runs it before the deploy, and a failed proof exits 1 with no deploy.
+command runs the syntax pass, ESLint, the local all-route proof and twenty-five checks in order and stops at the first red. The local all-route proof is `sh relay-worker/scripts/prove-all-routes.sh`; `deploy-and-prove.sh` runs it before the deploy, and a failed proof exits 1 with no deploy.
 ESLint is pinned to an exact version in `package.json`; install it once with
 `cd relay-worker && npm ci` before the gate (ESLint is the only dependency, and the
 tests themselves need no package).
