@@ -240,6 +240,23 @@ Names only. No value goes in this file, a commit, a log or chat.
 3. Deploy with the one-line command in the next section.
 4. Prove live: `GET /errors?since=<ISO>` with no token answers 401, with a wrong token answers 401, and with `RELAY_TOKEN` answers 200 with the row count.
 
+## Secret presence check (m271)
+
+Read time: 2026-12-22 01:38 PST. Source: environment variable names in the m271 workspace (`env | cut -d= -f1`), names only. No value was read or printed. No value goes in this file.
+
+| Name the relay needs | Where it goes | Set in the m271 workspace env | Exact spelling found |
+| --- | --- | --- | --- |
+| `RELAY_TOKEN` | Cloudflare Worker secret | no | none |
+| `SUPABASE_URL` | Cloudflare Worker secret | no | none |
+| `SUPABASE_SERVICE_ROLE_KEY` (aliases `SUPABASE_SECRET_KEY`, `SERVICE_ROLE_KEY`, `SUPABASE_SERVICE_KEY`, `SUPABASE_KEY`) | Cloudflare Worker secret | no | none |
+| `CLOUDFLARE_API_TOKEN` (alias `CLOUDFLARE_TOKEN`) | Project secret: Settings -> Project settings -> Secrets | no | none |
+| `CLOUDFLARE_ACCOUNT_ID` (aliases `CLOUDFLARE_ACC_ID`, `CF_ACCOUNT_ID`) | Project secret: Settings -> Project settings -> Secrets | no | none |
+| `KEEPER_TOKEN` | Cloudflare Worker secret | no | none |
+| `KEEPER_WEBHOOK_URL` (aave keeper sender) | aave keeper env | no | none |
+| `KEEPER_WEBHOOK_TOKEN` (aave keeper sender) | aave keeper env | no | none |
+
+None of these names was present in the workspace env. The other names present were `GITHUB_TOKEN` and chain RPC names. No alias code change was made: no alternate spelling was found. Deploy did not run because the names above were absent. The Worker secret list was not read: no Cloudflare token was present.
+
 ## Deploy (run from the repo root, one line each)
 
 Run the gate first. A red check means no deploy (see [POLICY.md](POLICY.md)). One

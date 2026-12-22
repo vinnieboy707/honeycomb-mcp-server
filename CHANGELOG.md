@@ -11,6 +11,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Added
 
+- m271: `relay-worker/README.md` has a secret presence table for the relay Worker: every needed name, where it goes, whether it was set in the m271 workspace env, and the exact spelling found. None of the relay, Supabase, Cloudflare, or keeper names was present in the workspace env, so no alias code change was made and no deploy ran. Read time: 2026-12-22 01:38 PST.
 - m268: `relay-worker/test/errors-route.test.mjs` now fails when `GET /errors` is removed, when `relayTokenOk` stops reading `RELAY_TOKEN`, or when it accepts a keeper-only token. `relay-worker/README.md` has a short deploy steps list with the exact secret names (`SUPABASE_URL`, a Supabase service key, `RELAY_TOKEN`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`), where each goes, and the one-line deploy command. No deploy was run.
 - m256: relay Worker token split test `relay-worker/test/token-split.test.mjs` is in the gate. It proves `/keeper*` refuses `RELAY_TOKEN` (401) and accepts `KEEPER_TOKEN`, `/note` and `/errors` refuse `KEEPER_TOKEN` (401) and accept `RELAY_TOKEN`, and no code or doc names the missing token env var. Source: deployed Worker version `dd2004f1` env names; read time: 2026-12-21 15:17 PT.
 - m262: relay Worker `GET /errors?since=<ISO>` reads `public.error_log` rows newest first (fallback `public.cell_log`) for `RELAY_TOKEN` holders. It is read-only, needs `SUPABASE_URL` and a Supabase service key, and `test/errors-route.test.mjs` is in the gate.

@@ -62,6 +62,23 @@
       "proof": "route in relay-worker/src/index.js reads RELAY_TOKEN and public.error_log via GET; red/green proofs captured; no deploy run"
     },
     {
+      "id": "check-relay-secret-names-in-workspace-env-and-re",
+      "title": "Check relay secret names in workspace env and record m271 table",
+      "state": "done",
+      "opened": "2026-12-22T09:39:24Z",
+      "next": "Chenzo sets the missing names in project Secrets and the Worker env, then the m262 deploy can proceed",
+      "route": "not started",
+      "owner": "freebuff",
+      "progress": [
+        {
+          "at": "2026-12-22T09:40:42Z",
+          "note": "freebuff: Checked workspace env names for relay secrets, added m271 presence table to relay-worker/README.md and CHANGELOG; no relay, Supabase, Cloudflare or keeper name was present, so no alias change and no deploy."
+        }
+      ],
+      "closed": "2026-12-22T09:40:42Z",
+      "proof": "m271 table records none of the relay names set in the workspace env at 2026-12-22 01:38 PST"
+    },
+    {
       "id": "gate-ruff-clear-the-1018-ruff-findings",
       "title": "Gate ruff: clear the 1018 ruff findings",
       "state": "open",
