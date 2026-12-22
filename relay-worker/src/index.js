@@ -33,6 +33,113 @@ function keeperTokenOk(req, env) {
   return bearer.length > 0 && same(bearer, want);
 }
 
+/* ---------------------------------------------------------- errors route */
+
+// GET /errors?since=<ISO timestamp>. Reads public.error_log rows newer than
+// since, newest first, and falls back to public.cell_log only when error_log
+// does not exist. It checks RELAY_TOKEN and is read-only: only GET requests
+// leave the Worker, no row is written, and no key is echoed.
+
+const ERRORS_MAX_ROWS = 500;
+const ERRORS_KEY_NAMES = [
+  "SUPABASE_SECRET_KEY",
+  "SERVICE_ROLE_KEY",
+  "SUPABASE_SERVICE_ROLE_KEY",
+  "SUPABASE_SERVICE_KEY",
+  "SUPABASE_KEY",
+];
+
+function relayTokenOk(req, env) {
+  const want = env.RELAY_TOKEN || "";
+  if (want.length === 0) return false;
+  const head = req.headers.get("authorization") || "";
+  const bearer = head.toLowerCase().startsWith("bearer ") ? head.slice(7).trim() : "";
+  return bearer.length > 0 && same(bearer, want);
+}
+
+function errorsKeyOf(env) {
+  for (const name of ERRORS_KEY_NAMES) {
+    const value = env && typeof env[name] === "string" ? env[name].trim() : "";
+    if (value !== "") return value;
+  }
+  return "";
+}
+
+function errorsSafeText(text, key) {
+  return String(text).split(key).join("[redacted]").slice(0, 240);
+}
+
+async function readErrorTable(url, table, since, key) {
+  const query =
+    "?select=*&order=ts.desc&ts=gt." + encodeURIComponent(since) + "&limit=" + ERRORS_MAX_ROWS;
+  let res;
+  try {
+    res = await fetch(url + "/rest/v1/" + table + query, {
+      method: "GET",
+      headers: { apikey: key, authorization: "Bearer " + key, accept: "application/json" },
+    });
+  } catch (error) {
+    const why = error && error.message ? error.message : String(error);
+    console.log("errors route fetch failed: " + errorsSafeText(why, key));
+    return { ok: false, status: 0, missing: false, error: "unreachable: " + errorsSafeText(why, key) };
+  }
+  const body = await res.text();
+  if (res.status < 200 || res.status >= 300) {
+    const missing = res.status === 404 || /PGRST205|does not exist|Could not find the table/i.test(body);
+    return {
+      ok: false,
+      status: res.status,
+      missing: missing,
+      error: "http " + res.status + ": " + errorsSafeText(body, key),
+    };
+  }
+  let rows;
+  try {
+    rows = JSON.parse(body || "[]");
+  } catch (error) {
+    console.log("errors route response was not JSON: " + errorsSafeText(error && error.message ? error.message : error, key));
+    return { error: "response is not JSON" };
+  }
+  if (!Array.isArray(rows)) return { error: "response is not an array" };
+  return { ok: true, table: table, rows: rows };
+}
+
+async function errorsRead(env, since) {
+  const url = env.SUPABASE_URL.trim().replace(/\/$/, "");
+  const key = errorsKeyOf(env);
+  const first = await readErrorTable(url, "error_log", since, key);
+  if (first.ok) return first;
+  if (!first.missing) return first;
+  return readErrorTable(url, "cell_log", since, key);
+}
+
+async function errorsRoute(req, env) {
+  if (req.method !== "GET") return json({ ok: false, error: "method not allowed" }, 405);
+  if (!relayTokenOk(req, env)) return json({ ok: false, error: "bad or missing token" }, 401);
+  const rawSince = new URL(req.url).searchParams.get("since") || "";
+  const when = new Date(rawSince);
+  if (rawSince === "" || Number.isNaN(when.getTime())) {
+    return json({ ok: false, error: "since must be an ISO timestamp" }, 400);
+  }
+  const supabaseUrl = env && typeof env.SUPABASE_URL === "string" ? env.SUPABASE_URL.trim().replace(/\/$/, "") : "";
+  if (!/^https:\/\//.test(supabaseUrl)) {
+    return json({ ok: false, error: "SUPABASE_URL is not set or is not https" }, 500);
+  }
+  const key = errorsKeyOf(env);
+  if (key === "") return json({ ok: false, error: "no Supabase key in the relay env" }, 500);
+  const since = when.toISOString();
+  let result;
+  try {
+    result = await errorsRead(env, since);
+  } catch (error) {
+    const why = errorsSafeText(error && error.message ? error.message : String(error), key);
+    console.log("errors route read failed: " + why);
+    return json({ ok: false, error: "read failed: " + why }, 502);
+  }
+  if (!result.ok) return json({ ok: false, error: result.error || "read failed" }, 502);
+  return json({ ok: true, since: since, table: result.table, count: result.rows.length, errors: result.rows });
+}
+
 /* ---------------------------------------------------------- keeper webhook */
 
 // Ported from aave-keeper-base/deploy/relay/keeper-webhook.js. It checks the
@@ -1067,6 +1174,18 @@ const core = await loadCore();
 export default {
   async fetch(req, env, ctx) {
     const path = new URL(req.url).pathname.replace(/\/+$/, "") || "/";
+    if (path === "/errors") {
+      if (req.method === "GET") {
+        try {
+          return await errorsRoute(req, env);
+        } catch (error) {
+          const why = redactSecrets(env, error && error.message ? error.message : String(error));
+          console.log("errors route failed: " + why);
+          return json({ ok: false, error: "errors read failed: " + why }, 502);
+        }
+      }
+      return json({ ok: false, error: "method not allowed" }, 405);
+    }
     if (path === "/keeper/history") {
       if (req.method === "GET") {
         if (!keeperTokenOk(req, env)) return json({ ok: false, error: "bad or missing token" }, 401);

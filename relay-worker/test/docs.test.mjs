@@ -66,7 +66,7 @@ for (const m of coreSource.matchAll(/if \(path === "([^"]+)"(?: && req\.method =
   routes.add((m[2] || "GET") + " " + m[1]);
 }
 const routeList = [...routes].sort();
-check("routes:count", routeList.length === 19, "found " + routeList.length + " routes: " + routeList.join(", "));
+check("routes:count", routeList.length === 20, "found " + routeList.length + " routes: " + routeList.join(", "));
 
 function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -130,7 +130,7 @@ for (const source of [coreSource, indexSource]) {
   }
 }
 const envList = [...envNames].sort();
-check("config:env-count", envList.length === 12, "found " + envList.length + " env names: " + envList.join(", "));
+check("config:env-count", envList.length === 13, "found " + envList.length + " env names: " + envList.join(", "));
 const missingEnv = envList.filter((name) => !readme.includes(name));
 check("config:env-readme", missingEnv.length === 0, "missing env names in README: " + missingEnv.join(", "));
 

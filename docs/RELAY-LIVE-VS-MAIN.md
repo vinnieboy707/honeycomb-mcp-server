@@ -50,10 +50,25 @@ flag all run after the keeper token check. The missing history, replay, and paus
 show that the live build is older than route-adding commit `6fd3c17`. A token-based smoke
 test is needed to prove the behind-auth features on the live build after deploy.
 
+## Built on main, not yet live: GET /errors (m262)
+
+Read time: 2026-12-21 19:03:49 PST (2026-12-22T03:03:49Z). Source: terminal run
+`curl https://honeycomb-relay.chronos707.workers.dev/errors?since=2026-12-21T00:00:00Z`
+and `relay-worker/src/index.js`.
+
+`GET /errors?since=<ISO timestamp>` is in `relay-worker/src/index.js` on main. It
+needs `RELAY_TOKEN` in the Bearer header and reads `public.error_log` rows newer than
+`since`, newest first, with a `public.cell_log` fallback only when `error_log` is
+missing. It needs Worker secrets `SUPABASE_URL` and a Supabase service key.
+
+| Route | Built answer with no token | Live answer at the read time | State |
+| --- | --- | --- | --- |
+| `GET /errors` | 401 | 404 | built on main, not live |
+
 ## Built code that is on main
 
-`src/index.js` wraps `src/core.js`. Built on main: the 14 core routes plus the five
-keeper route method pairs above, optional HMAC, 24 hour dedupe, 60 events per hour
+`src/index.js` wraps `src/core.js`. Built on main: the 14 core routes, the five
+keeper route method pairs above, and `GET /errors`, optional HMAC, 24 hour dedupe, 60 events per hour
 flood limit, 503 on store or push failure, pending retry with waits of about 1, 5, 30,
 and 120 minutes, 100 row delivery history, replay, and pause with held and resumed
 delivery. Three crons are configured: `17 15 * * *`, `*/5 * * * *`, and `7 * * * *`.

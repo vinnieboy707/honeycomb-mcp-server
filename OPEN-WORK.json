@@ -519,21 +519,25 @@
       "title": "Add GET /errors to the live relay for the one error path (m262)",
       "state": "open",
       "opened": "2026-12-22T03:09:40Z",
-      "next": "Add the route, tests and docs, run the gate, commit and push.",
+      "next": "Chenzo adds CLOUDFLARE_API_TOKEN and Worker SUPABASE_URL plus a Supabase service key, deploys honeycomb-relay, and proves /errors 401/401/200.",
       "route": "not started",
       "owner": "freebuff",
       "progress": [
         {
           "at": "2026-12-22T03:09:45Z",
           "note": "freebuff: Claimed m262 to add GET /errors to the relay Worker source."
+        },
+        {
+          "at": "2026-12-22T03:10:17Z",
+          "note": "freebuff: Added read-only GET /errors?since=<ISO> to the relay Worker source, newest first from public.error_log with cell_log fallback, RELAY_TOKEN auth, SUPABASE_URL plus a Supabase service key, docs and policy disclosure, and test/errors-route.test.mjs in the gate."
         }
       ],
       "claim": {
         "agent": "freebuff",
         "device": "freebuff-cloud",
         "branch": "main",
-        "at": "2026-12-22T03:09:45Z",
-        "expires": "2026-12-22T07:09:45Z"
+        "at": "2026-12-22T03:10:17Z",
+        "expires": "2026-12-22T07:10:17Z"
       }
     }
   ]

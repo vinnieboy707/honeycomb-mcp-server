@@ -21,8 +21,8 @@ the test harness. Read the one that matches the area before you edit it.
 
 - `src/index.js` is the module entry point. It handles the five keeper route method
   pairs (`GET /keeper`, `POST /keeper`, `GET /keeper/history`, `POST /keeper/replay`,
-  `POST /keeper/pause`), runs keeper pending retries on the 5 minute cron, and sends
-  every other request to `src/core.js`.
+  `POST /keeper/pause`) and the read-only `GET /errors` route, runs keeper pending
+  retries on the 5 minute cron, and sends every other request to `src/core.js`.
 - `src/core.js` handles the other 14 route method pairs, the core request guard and log
   line, and the three cron jobs. Shared helpers, keeper checks, the candle pipeline,
   and the phone page live in `src/core-base.js`, `src/core-keeper.js`,
@@ -40,13 +40,14 @@ the test harness. Read the one that matches the area before you edit it.
 - `wrangler.toml` holds the bindings and the three cron strings.
 - `contract.json` holds frozen facts for the contract and trading checks.
 
-## Routes (19 method and path pairs, read from the code)
+## Routes (20 method and path pairs, read from the code)
 
 `GET /health` answers without a token. The core write routes need `RELAY_TOKEN` in the
 `Authorization: Bearer <token>` header. The core read routes accept `RELAY_TOKEN` in
 that header or in `?token=<token>`. The keeper routes need `KEEPER_TOKEN` in
 `Authorization: Bearer <token>`, in the `keeper_token` header, or in the `x-keeper-token`
-header. A wrong or missing token is `401 {"ok":false,"error":"bad or missing token"}`.
+header. `GET /errors` needs `RELAY_TOKEN` in the `Authorization: Bearer <token>` header
+only. A wrong or missing token is `401 {"ok":false,"error":"bad or missing token"}`.
 A known path other than `/health` with the wrong method is
 `405 {"ok":false,"error":"method not allowed"}`. An unknown path is
 `404 {"ok":false,"error":"not found"}`. `/health` accepts any method and returns
@@ -55,6 +56,7 @@ A known path other than `/health` with the wrong method is
 | Route | Auth | Input | Success answer | Error answers and notes |
 | --- | --- | --- | --- | --- |
 | `GET /health` | none | none | `200 {ok:true}` | Any method on `/health` returns this answer. |
+| `GET /errors` | Bearer `RELAY_TOKEN` header only | `since` ISO timestamp | `200 {ok,since,table,count,errors}`; rows newer than `since`, newest first, from `public.error_log` (fallback `public.cell_log`) | 401 `bad or missing token`; 400 `since must be an ISO timestamp`; 405 wrong method; 500 when `SUPABASE_URL` or a Supabase key is missing; 502 on a failed read. The route sends GET only, writes nothing, and never echoes the key. |
 | `GET /` | `RELAY_TOKEN` header or query | `?token=` | HTML page, title `Honeycomb relay` | 401; the page retries every 15 seconds on a load failure. |
 | `POST /note` | Bearer `RELAY_TOKEN` header only | JSON `{from,text,project?,key?}`; `from` is `chenzo` or `buffy`; `project` is 2 to 32 of `a-z`, `0-9` and `_`, starting with a letter, default `relay`; `key` is 1 to 128 visible characters; text cut to 4000 characters | `200 {ok,id,from,text,ts,level,device,project,loop}`; `loop` is `queued`, `off`, or `skipped` for a note from buffy | 401, 400 `body must be JSON`, `text must be a string`, `text is empty`, `from must be "chenzo" or "buffy"`, `project must be 2 to 32 of a-z, 0-9 and _, starting with a letter`, or `key must be 1 to 128 visible characters`; 500 JSON on a core crash or KV failure. A bad `project` or `key` stores nothing. See [Project loop](README-PROJECT-LOOP.md). |
 | `POST /reply` | Bearer `RELAY_TOKEN` header only | JSON `{text}`; text cut to 4000 characters | Same shape as `/note`, with `from` forced to `buffy`, level `info`, and a copy to the loop as `owner_reply` | Same 401 and 400 answers as `/note`; 500 JSON on a core crash or KV failure. |
@@ -115,7 +117,9 @@ the answer; it never appears in a log or response.
 
 | Name | Kind | If missing or invalid | Used by |
 | --- | --- | --- | --- |
-| `RELAY_TOKEN` | Secret | Core token checks answer 401; AI and Resend error reasons hide it. | Core routes and error scrubbing. The project loop copy does not send it. |
+| `RELAY_TOKEN` | Secret | Core token checks and `GET /errors` answer 401; AI and Resend error reasons hide it. | Core routes, `GET /errors` and error scrubbing. The project loop copy does not send it. |
+| `SUPABASE_URL` | Secret | `GET /errors` answers 500. Must be an `https://` address. | `GET /errors` read of `public.error_log` and fallback `public.cell_log`. |
+| `SUPABASE_SERVICE_ROLE_KEY` (or `SUPABASE_SECRET_KEY`, `SERVICE_ROLE_KEY`, `SUPABASE_SERVICE_KEY`, `SUPABASE_KEY`) | Secret | `GET /errors` answers 500. | `GET /errors` read of `public.error_log` and fallback `public.cell_log`. GET only; never in a log or answer. |
 | `RELAY_AGENT_URL` | Optional secret | The project loop is off and nothing is copied. Must be an `https://` address. | Project loop copy. |
 | `RELAY_DEVICE_KEY` | Optional secret | The project loop is off. The private half of the Worker's own Ed25519 device `relay-worker`, PKCS8 as one base64 line or the PEM file `scripts/worker-device.mjs` writes. An unreadable key, or one that does not match `RELAY_DEVICE_PUB`, sends nothing and counts `device key unreadable` or `device key mismatch` under `loopfail:<day>`. Never in a file, a log or KV. | Project loop copy: signs each copy as an approved device. |
 | `RELAY_DEVICE_PUB` | Optional secret | The project loop is off unless it is base64 (40 to 120 characters). The device's public key, base64 SPKI, as approved in the portal (`public.devices.pubkey`); sent as `x-device-pub`. | Project loop copy. |
@@ -193,7 +197,10 @@ and no transaction has been built, signed, or sent. POLICY R12 holds the line.
 
 ## Supabase (Chronos)
 
-The Worker holds no Supabase key and does not call Supabase. The edge function
+The Worker calls Supabase from one read-only route, `GET /errors`. It needs
+`SUPABASE_URL` and a Supabase service key in the Worker env, sends GET only to
+`public.error_log` (fallback `public.cell_log`), writes nothing and redacts the key
+from every error. It holds no Supabase key for any other route. The edge function
 `relay-agent` and the SQL files in `supabase/` are separate artifacts. `relay-agent`
 accepts only an approved-device Ed25519 signed call (`x-device-pub`, `x-chronos-ts`,
 `x-chronos-sig` over `${ts}.${body}`, 60-second window, device status `approved` in
@@ -213,22 +220,26 @@ portal. A refused copy (pending, unknown or revoked device, a bad key) is counte
 ## Deploy (run from the repo root, one line each)
 
 Run the gate first. A red check means no deploy (see [POLICY.md](POLICY.md)). One
-command runs the syntax pass and twelve checks in order and stops at the first red:
+command runs the syntax pass and sixteen checks in order and stops at the first red:
 
 ```
 sh relay-worker/scripts/gate.sh
 ```
 
-Or, inside `relay-worker/`, `sh scripts/gate.sh`. The twelve checks by hand are:
+Or, inside `relay-worker/`, `sh scripts/gate.sh`. The checks by hand include:
 
 ```
 node test/fake-kv.test.mjs
 node test/keeper.test.mjs
 node test/relay-agent.test.mjs
+node test/relay-loop.test.mjs
 node test/regression.test.mjs
 node test/components.test.mjs
 node test/trading.test.mjs
 node test/docs.test.mjs
+node test/rollback-doc.test.mjs
+node test/executive-override-doc.test.mjs
+node test/errors-route.test.mjs
 node test/quoter-preflight.test.mjs
 node test/intent-gate.test.mjs
 node skills/check.mjs
