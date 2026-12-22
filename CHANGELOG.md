@@ -11,6 +11,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Added
 
+- m268: `relay-worker/test/errors-route.test.mjs` now fails when `GET /errors` is removed, when `relayTokenOk` stops reading `RELAY_TOKEN`, or when it accepts a keeper-only token. `relay-worker/README.md` has a short deploy steps list with the exact secret names (`SUPABASE_URL`, a Supabase service key, `RELAY_TOKEN`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`), where each goes, and the one-line deploy command. No deploy was run.
 - m256: relay Worker token split test `relay-worker/test/token-split.test.mjs` is in the gate. It proves `/keeper*` refuses `RELAY_TOKEN` (401) and accepts `KEEPER_TOKEN`, `/note` and `/errors` refuse `KEEPER_TOKEN` (401) and accept `RELAY_TOKEN`, and no code or doc names the missing token env var. Source: deployed Worker version `dd2004f1` env names; read time: 2026-12-21 15:17 PT.
 - m262: relay Worker `GET /errors?since=<ISO>` reads `public.error_log` rows newest first (fallback `public.cell_log`) for `RELAY_TOKEN` holders. It is read-only, needs `SUPABASE_URL` and a Supabase service key, and `test/errors-route.test.mjs` is in the gate.
 - Handoff kit 1.1.0: Claude's final pass (tools can break, tests can fail, files do what they say) gates every

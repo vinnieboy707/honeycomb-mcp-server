@@ -91,3 +91,15 @@ cd relay-worker && CLOUDFLARE_API_TOKEN=<token> npx --yes wrangler@4 deploy --na
 
 After deploy, `sh relay-worker/scripts/prove-live.sh` checks `/health` 200 and
 `/keeper/history` 401 with no token. A 404 there means the old build is still live.
+
+## m268 deploy-readiness check
+
+Read time: 2026-12-22 01:05 PST (2026-12-22T09:05Z). Source: `relay-worker/src/index.js`,
+`relay-worker/test/errors-route.test.mjs`, `relay-worker/scripts/gate.sh`.
+
+`GET /errors` is wired in `relay-worker/src/index.js` and checks `RELAY_TOKEN` only.
+It reads `public.error_log` (fallback `public.cell_log`) with GET only; it does not
+write any row. The test fails when the route is removed or the auth check is loosened.
+The short deploy steps and exact secret names are in `relay-worker/README.md` under
+"Deploy steps for GET /errors (m268)". This check did not deploy anything; the live
+Worker still answered 404 on `/errors` at the last read time.

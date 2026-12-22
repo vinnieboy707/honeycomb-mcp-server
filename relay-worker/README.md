@@ -223,6 +223,23 @@ is made once by `node scripts/worker-device.mjs enroll` and approved by the owne
 portal. A refused copy (pending, unknown or revoked device, a bad key) is counted under
 `loopfail:<day>`, which `/stats` shows, and writes nothing.
 
+## Deploy steps for GET /errors (m268)
+
+Names only. No value goes in this file, a commit, a log or chat.
+
+| Secret name | Where it goes | What it is for |
+| --- | --- | --- |
+| `SUPABASE_URL` | Cloudflare Worker secret: `cd relay-worker && npx --yes wrangler@4 secret put SUPABASE_URL` | `GET /errors` Supabase address (must be https) |
+| `SUPABASE_SERVICE_ROLE_KEY` | Cloudflare Worker secret: `cd relay-worker && npx --yes wrangler@4 secret put SUPABASE_SERVICE_ROLE_KEY` | A Supabase service key, read-only use for `GET /errors`. The route also accepts the aliases `SUPABASE_SECRET_KEY`, `SERVICE_ROLE_KEY`, `SUPABASE_SERVICE_KEY` and `SUPABASE_KEY`. |
+| `RELAY_TOKEN` | Cloudflare Worker secret: `cd relay-worker && npx --yes wrangler@4 secret put RELAY_TOKEN` | Bearer token for `GET /errors` and the core routes. Keep the existing value. |
+| `CLOUDFLARE_API_TOKEN` | Project secret: Settings -> Project settings -> Secrets | Runs the deploy command and reads Worker settings. Not a Worker runtime secret. |
+| `CLOUDFLARE_ACCOUNT_ID` | Project secret: Settings -> Project settings -> Secrets | Picks the Cloudflare account when the token covers more than one account. Not a Worker runtime secret. |
+
+1. Confirm all five names above are set. The three Worker names live in the Worker env; the two `CLOUDFLARE_*` names live in project Secrets.
+2. Run the gate from the repo root: `sh relay-worker/scripts/gate.sh` (must exit 0).
+3. Deploy with the one-line command in the next section.
+4. Prove live: `GET /errors?since=<ISO>` with no token answers 401, with a wrong token answers 401, and with `RELAY_TOKEN` answers 200 with the row count.
+
 ## Deploy (run from the repo root, one line each)
 
 Run the gate first. A red check means no deploy (see [POLICY.md](POLICY.md)). One

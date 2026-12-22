@@ -74,6 +74,30 @@ check(
 );
 const wrong = await call('/errors?since=' + encodeURIComponent(SINCE), { token: 'wrong-token' });
 check('GET /errors with the wrong token answers 401', wrong.status === 401, wrong.status + ' ' + wrong.text);
+const keeperOnly = await call('/errors?since=' + encodeURIComponent(SINCE), {
+  token: 'keeper-only-token',
+  env: {
+    KEEPER_TOKEN: 'keeper-only-token',
+    SUPABASE_URL: env.SUPABASE_URL,
+    SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY,
+  },
+});
+check(
+  'GET /errors refuses a keeper-only env token and answers 401',
+  keeperOnly.status === 401 && keeperOnly.body && keeperOnly.body.error === 'bad or missing token',
+  keeperOnly.status + ' ' + keeperOnly.text
+);
+check(
+  'index.js wires path /errors to errorsRoute',
+  source.includes('if (path === "/errors")') && source.includes('return await errorsRoute(req, env)'),
+  'the /errors route or its handler call is missing from src/index.js'
+);
+const relayFn = (/function relayTokenOk[\s\S]*?\n\}/.exec(source) || [''])[0];
+check(
+  'relayTokenOk reads env.RELAY_TOKEN only',
+  relayFn.includes('env.RELAY_TOKEN') && !relayFn.includes('env.KEEPER_TOKEN'),
+  relayFn.slice(0, 160)
+);
 const post = await call('/errors?since=' + encodeURIComponent(SINCE), { method: 'POST', token: RELAY_TOKEN });
 check('POST /errors answers 405 method not allowed', post.status === 405 && post.body && post.body.error === 'method not allowed', post.status + ' ' + post.text);
 
