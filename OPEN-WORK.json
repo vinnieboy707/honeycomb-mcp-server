@@ -742,6 +742,28 @@
         "at": "2026-12-22T03:10:17Z",
         "expires": "2026-12-22T07:10:17Z"
       }
+    },
+    {
+      "id": "ready-prove-all-routes-locally-with-wrangler-dev",
+      "title": "Ready: prove all routes locally with wrangler dev (m294)",
+      "state": "open",
+      "opened": "2026-12-22T14:54:33Z",
+      "next": "Add prove-all-routes.sh, wire into gate and DEPLOY, prove red/green, run gate and push.",
+      "route": "not started",
+      "owner": "freebuff",
+      "progress": [
+        {
+          "at": "2026-12-22T14:55:15Z",
+          "note": "freebuff: Claim ready-prove-all-routes-locally-with-wrangler-dev (m294): prove every route locally with wrangler dev before deploy."
+        }
+      ],
+      "claim": {
+        "agent": "freebuff",
+        "device": "freebuff-cloud",
+        "branch": "main",
+        "at": "2026-12-22T14:55:15Z",
+        "expires": "2026-12-22T18:55:15Z"
+      }
     }
   ]
 }
