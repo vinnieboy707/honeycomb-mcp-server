@@ -20,6 +20,32 @@
       "proof": "kit 1.1.1 tests rerun 2026-12-19 03:05Z: all 35 canaries went red (21 of 21 tests/test_*.py, 14 of 14 relay-worker tests); python-unittest caught 28 of 60 mutants (47%), relay-worker 21 of 37 (57%)"
     },
     {
+      "id": "ready-pin-a-javascript-linter-for-relay-worker",
+      "title": "Ready: pin a JavaScript linter for relay-worker",
+      "state": "done",
+      "opened": "2026-12-19T04:33:52Z",
+      "next": "Wire npm run lint into relay-worker/scripts/gate.sh and the relay CI workflow, record the m285 docs and CHANGELOG, close the item and push.",
+      "route": "READINESS.md R-COR-11",
+      "owner": "claude",
+      "progress": [
+        {
+          "at": "2026-12-22T13:33:18Z",
+          "note": "freebuff: Claim ready-pin-a-javascript-linter-for-relay-worker (m285): pin ESLint for relay-worker and run it inside the gate."
+        },
+        {
+          "at": "2026-12-22T13:33:27Z",
+          "note": "freebuff: Pin eslint 10.17.0 and @eslint/js 10.0.1 in relay-worker/package.json with a lockfile, add eslint.config.js with Worker/Node globals and commented rule choices, and fix all 67 lint findings."
+        },
+        {
+          "at": "2026-12-22T13:33:27Z",
+          "note": "freebuff: Run pinned ESLint inside relay-worker/scripts/gate.sh as step 2 and in the relay CI workflow; record the m285 lint rules, red/green proof and counts in README, POLICY and CHANGELOG."
+        }
+      ],
+      "estimateMin": 60,
+      "closed": "2026-12-22T13:33:27Z",
+      "proof": "ESLint 10.17.0 pinned with @eslint/js 10.0.1 and lockfile; npm run lint exit 0 with 0 findings; gate step 2 runs lint and exits 2 on a finding; gate exit 0; 315 Python tests OK"
+    },
+    {
       "id": "prove-relay-token-split-for-keeper-routes-and-co",
       "title": "prove relay token split for keeper routes and core routes (m256)",
       "state": "done",
@@ -326,33 +352,6 @@
       "owner": "claude",
       "progress": [],
       "estimateMin": 45
-    },
-    {
-      "id": "ready-pin-a-javascript-linter-for-relay-worker",
-      "title": "Ready: pin a JavaScript linter for relay-worker",
-      "state": "open",
-      "opened": "2026-12-19T04:33:52Z",
-      "next": "Wire npm run lint into relay-worker/scripts/gate.sh and the relay CI workflow, record the m285 docs and CHANGELOG, close the item and push.",
-      "route": "READINESS.md R-COR-11",
-      "owner": "claude",
-      "progress": [
-        {
-          "at": "2026-12-22T13:33:18Z",
-          "note": "freebuff: Claim ready-pin-a-javascript-linter-for-relay-worker (m285): pin ESLint for relay-worker and run it inside the gate."
-        },
-        {
-          "at": "2026-12-22T13:33:27Z",
-          "note": "freebuff: Pin eslint 10.17.0 and @eslint/js 10.0.1 in relay-worker/package.json with a lockfile, add eslint.config.js with Worker/Node globals and commented rule choices, and fix all 67 lint findings."
-        }
-      ],
-      "estimateMin": 60,
-      "claim": {
-        "agent": "freebuff",
-        "device": "freebuff-cloud",
-        "branch": "main",
-        "at": "2026-12-22T13:33:27Z",
-        "expires": "2026-12-22T17:33:27Z"
-      }
     },
     {
       "id": "ready-relay-gate-syntax-pass-must-catch-esm-erro",

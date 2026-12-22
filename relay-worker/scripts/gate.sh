@@ -3,7 +3,7 @@
 #
 #   sh scripts/gate.sh
 #
-# Step 1 is the syntax pass. Steps 2 to 18 are the eighteen checks.
+# Step 1 is the syntax pass. Step 2 is ESLint. Steps 3 to 20 are the eighteen test checks.
 # Exit 0 means everything passed. Any other number names the step that failed.
 
 set -eu
@@ -24,6 +24,18 @@ sh -n scripts/prove-live.sh
 sh -n scripts/write-test.sh
 printf '  ok scripts/termux-setup.sh scripts/gate.sh scripts/prove-live.sh scripts/write-test.sh\n'
 
+n=$((n + 1))
+printf 'gate %s: npm run lint\n' "$n"
+if [ ! -x node_modules/.bin/eslint ]; then
+  printf '\nnode_modules is missing: run "npm ci" in relay-worker first.\n'
+  printf '\ngate failed at step %s: npm run lint\n' "$n"
+  exit "$n"
+fi
+if ! npm run --silent lint; then
+  printf '\ngate failed at step %s: npm run lint\n' "$n"
+  exit "$n"
+fi
+
 for cmd in "node test/fake-kv.test.mjs" "node test/keeper.test.mjs" "node test/relay-agent.test.mjs" "node test/relay-loop.test.mjs" "node test/regression.test.mjs" "node test/components.test.mjs" "node test/trading.test.mjs" "node test/docs.test.mjs" "node test/rollback-doc.test.mjs" "node test/executive-override-doc.test.mjs" "node test/errors-route.test.mjs" "node test/errors-route-guard.test.mjs" "node test/token-split.test.mjs" "node test/quoter-preflight.test.mjs" "node test/intent-gate.test.mjs" "node skills/check.mjs" "node test/intent-preflight.test.mjs" "node test/main-vp-release.test.mjs"
 do
   n=$((n + 1))
@@ -36,4 +48,4 @@ do
   fi
 done
 
-printf '\ngate clear: syntax and %s checks passed. Next: CLOUDFLARE_API_TOKEN=<token> npx --yes wrangler@4 deploy --name honeycomb-relay\n' "$((n - 1))"
+printf '\ngate clear: syntax and %s checks passed (lint plus tests). Next: CLOUDFLARE_API_TOKEN=<token> npx --yes wrangler@4 deploy --name honeycomb-relay\n' "$((n - 1))"

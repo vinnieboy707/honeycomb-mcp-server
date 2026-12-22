@@ -46,8 +46,8 @@ and the relay kinds forced. A new column needs a line in `supabase/README.md` fi
 R6. A change is disclosed. A change to a frozen fact needs the reason in the commit
 message and a line in `README.md`. A silent change is a regression. (VIII.8.1)
 
-R7. The check runs before the deploy. All eighteen checks must pass, and
-`sh scripts/gate.sh` runs the syntax pass and all eighteen in one command:
+R7. The check runs before the deploy. ESLint and all eighteen checks must pass, and
+`sh scripts/gate.sh` runs the syntax pass, ESLint and all eighteen in one command:
 `node test/fake-kv.test.mjs`, `node test/keeper.test.mjs`,
 `node test/relay-agent.test.mjs`, `node test/relay-loop.test.mjs`,
 `node test/regression.test.mjs`, `node test/components.test.mjs`,

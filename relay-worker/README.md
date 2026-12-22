@@ -272,10 +272,23 @@ time from `relay-worker/`:
 No deploy ran in m280. The live Worker still answers 404 on `/errors`; the one
 remaining step is Chenzo setting the project and Worker secret names and deploying.
 
+## Lint (m285)
+
+`package.json` pins `eslint` 10.17.0 and `@eslint/js` 10.0.1 with `package-lock.json`.
+ESLint fits because the Worker is plain ESM JavaScript with no build step. Run
+`npm ci` once in `relay-worker/`, then `npm run lint` (or `sh scripts/gate.sh`, which
+runs it as step 2 and in CI). Any error exits non-zero; there is no warning mode.
+`eslint.config.js` turns off `no-useless-assignment` and `preserve-caught-error` with
+the reason in a comment; `no-control-regex` is disabled on one line in
+`src/core-base.js` because the display-name regex strips control characters on purpose.
+
 ## Deploy (run from the repo root, one line each)
 
 Run the gate first. A red check means no deploy (see [POLICY.md](POLICY.md)). One
-command runs the syntax pass and eighteen checks in order and stops at the first red:
+command runs the syntax pass, ESLint, and eighteen checks in order and stops at the first red.
+ESLint is pinned to an exact version in `package.json`; install it once with
+`cd relay-worker && npm ci` before the gate (ESLint is the only dependency, and the
+tests themselves need no package).
 
 ```
 sh relay-worker/scripts/gate.sh
@@ -307,7 +320,7 @@ node test/main-vp-release.test.mjs
 `test/relay-agent.test.mjs` needs Node 22.13 or newer: it loads the real TypeScript of
 the function with `module.stripTypeScriptTypes`.
 
-The eighteen gate checks run in GitHub Actions on every push
+The lint step and eighteen gate checks run in GitHub Actions on every push
 that touches `relay-worker/`, on pull requests, and once a day at 15:20 UTC
 (`.github/workflows/relay.yml`). That workflow is a signal, not a stop. The Cloudflare
 deploy is manual.

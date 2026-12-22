@@ -34,6 +34,14 @@ jobs:
       - name: Node version
         run: node --version
 
+      - name: Install relay lint dependency
+        working-directory: relay-worker
+        run: npm ci --no-audit --no-fund
+
+      - name: Lint, no warnings
+        working-directory: relay-worker
+        run: npm run lint
+
       - name: Syntax, no warnings
         working-directory: relay-worker
         run: |
