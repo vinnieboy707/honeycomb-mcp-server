@@ -648,21 +648,25 @@
       "title": "Add deploy-and-prove script for honeycomb-relay (m287)",
       "state": "open",
       "opened": "2026-12-22T13:49:27Z",
-      "next": "Commit the script, docs and gate syntax wiring, run the dry-run 404 proof and the missing-token red proof, push and close the item.",
+      "next": "Add docs/DEPLOY.md with the one-line command, link it from docs/INDEX.md and README, record CHANGELOG, close the item and push.",
       "route": "not started",
       "owner": "freebuff",
       "progress": [
         {
           "at": "2026-12-22T13:49:32Z",
           "note": "freebuff: Claim m287 to add relay-worker/scripts/deploy-and-prove.sh with a --dry-run mode and the one-line docs/DEPLOY.md command."
+        },
+        {
+          "at": "2026-12-22T13:49:42Z",
+          "note": "freebuff: Add relay-worker/scripts/deploy-and-prove.sh: deploy with pinned wrangler@4 then prove GET /errors live (401 no token, 401 wrong token, 200 right RELAY_TOKEN), read the three names from env only, refuse with exit 1 if any is missing, never print a secret; --dry-run skips the deploy. Add sh -n checks to gate.sh and CI."
         }
       ],
       "claim": {
         "agent": "freebuff",
         "device": "freebuff-cloud",
         "branch": "main",
-        "at": "2026-12-22T13:49:32Z",
-        "expires": "2026-12-22T17:49:32Z"
+        "at": "2026-12-22T13:49:42Z",
+        "expires": "2026-12-22T17:49:42Z"
       }
     }
   ]

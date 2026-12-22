@@ -21,8 +21,9 @@ done
 sh -n scripts/termux-setup.sh
 sh -n scripts/gate.sh
 sh -n scripts/prove-live.sh
+sh -n scripts/deploy-and-prove.sh
 sh -n scripts/write-test.sh
-printf '  ok scripts/termux-setup.sh scripts/gate.sh scripts/prove-live.sh scripts/write-test.sh\n'
+printf '  ok scripts/termux-setup.sh scripts/gate.sh scripts/prove-live.sh scripts/deploy-and-prove.sh scripts/write-test.sh\n'
 
 n=$((n + 1))
 printf 'gate %s: npm run lint\n' "$n"
