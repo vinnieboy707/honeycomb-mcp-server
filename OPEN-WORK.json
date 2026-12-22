@@ -748,13 +748,17 @@
       "title": "Ready: prove all routes locally with wrangler dev (m294)",
       "state": "open",
       "opened": "2026-12-22T14:54:33Z",
-      "next": "Add prove-all-routes.sh, wire into gate and DEPLOY, prove red/green, run gate and push.",
+      "next": "Commit the prove-all-routes script, gate wiring and CI syntax line.",
       "route": "not started",
       "owner": "freebuff",
       "progress": [
         {
           "at": "2026-12-22T14:55:15Z",
           "note": "freebuff: Claim ready-prove-all-routes-locally-with-wrangler-dev (m294): prove every route locally with wrangler dev before deploy."
+        },
+        {
+          "at": "2026-12-22T14:55:15Z",
+          "note": "freebuff: Name sh relay-worker/scripts/prove-all-routes.sh in DEPLOY as the step right before the deploy, update README, POLICY, COMPONENTS and CHANGELOG for the local route proof and the gate count."
         }
       ],
       "claim": {

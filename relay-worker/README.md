@@ -327,7 +327,7 @@ the reason in a comment; `no-control-regex` is disabled on one line in
 ## Deploy (run from the repo root, one line each)
 
 Run the gate first. A red check means no deploy (see [POLICY.md](POLICY.md)). One
-command runs the syntax pass, ESLint, and twenty-one checks in order and stops at the first red.
+command runs the syntax pass, ESLint, the local all-route proof and twenty-one checks in order and stops at the first red. The local all-route proof is `sh relay-worker/scripts/prove-all-routes.sh`; run it as the step right before the deploy.
 ESLint is pinned to an exact version in `package.json`; install it once with
 `cd relay-worker && npm ci` before the gate (ESLint is the only dependency, and the
 tests themselves need no package).

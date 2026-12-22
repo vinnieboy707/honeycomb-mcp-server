@@ -16,6 +16,22 @@ uses the same `RELAY_TOKEN` bearer guard, validates `project`, `kind`, `severity
 `public.error_log`, and answers `201 {ok:true,id}` or `502` with the reason. It is not
 live yet. After deploy, `POST /errors` with no token must answer 401.
 
+## Step right before the deploy: prove all routes locally
+
+Run this command from the repo root first. It is the step right before the deploy,
+and it must exit 0:
+
+```
+sh relay-worker/scripts/prove-all-routes.sh
+```
+
+It starts the real Worker with `wrangler dev --local` and dummy bindings, uses a
+local fake Supabase over HTTPS with dummy strings only, reads every route the Worker
+serves, and checks all of them. It prints how many routes were checked against how
+many exist. Any failed route or uncovered route prints a clear line naming it and
+exits non-zero. It stops the local Worker on exit. If it exits non-zero, do not
+deploy. The gate also runs this command as a step.
+
 ## The one-line command for Chenzo
 
 ```
