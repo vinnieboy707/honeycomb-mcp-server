@@ -513,6 +513,28 @@
       "owner": "claude",
       "progress": [],
       "estimateMin": 15
+    },
+    {
+      "id": "add-get-errors-to-the-live-relay-for-the-one-err",
+      "title": "Add GET /errors to the live relay for the one error path (m262)",
+      "state": "open",
+      "opened": "2026-12-22T03:09:40Z",
+      "next": "Add the route, tests and docs, run the gate, commit and push.",
+      "route": "not started",
+      "owner": "freebuff",
+      "progress": [
+        {
+          "at": "2026-12-22T03:09:45Z",
+          "note": "freebuff: Claimed m262 to add GET /errors to the relay Worker source."
+        }
+      ],
+      "claim": {
+        "agent": "freebuff",
+        "device": "freebuff-cloud",
+        "branch": "main",
+        "at": "2026-12-22T03:09:45Z",
+        "expires": "2026-12-22T07:09:45Z"
+      }
     }
   ]
 }
