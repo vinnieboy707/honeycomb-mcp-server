@@ -3,7 +3,8 @@
 #
 #   sh scripts/gate.sh
 #
-# Step 1 is the syntax pass. Step 2 is ESLint. Steps 3 to 23 are the twenty-one test checks.
+# Step 1 is the syntax pass. Step 2 is ESLint. Step 3 is the local all-route proof.
+# Steps 4 to 24 are the twenty-one test checks.
 # Exit 0 means everything passed. Any other number names the step that failed.
 
 set -eu
@@ -22,8 +23,9 @@ sh -n scripts/termux-setup.sh
 sh -n scripts/gate.sh
 sh -n scripts/prove-live.sh
 sh -n scripts/deploy-and-prove.sh
+sh -n scripts/prove-all-routes.sh
 sh -n scripts/write-test.sh
-printf '  ok scripts/termux-setup.sh scripts/gate.sh scripts/prove-live.sh scripts/deploy-and-prove.sh scripts/write-test.sh\n'
+printf '  ok scripts/termux-setup.sh scripts/gate.sh scripts/prove-live.sh scripts/deploy-and-prove.sh scripts/prove-all-routes.sh scripts/write-test.sh\n'
 
 n=$((n + 1))
 printf 'gate %s: npm run lint\n' "$n"
@@ -34,6 +36,14 @@ if [ ! -x node_modules/.bin/eslint ]; then
 fi
 if ! npm run --silent lint; then
   printf '\ngate failed at step %s: npm run lint\n' "$n"
+  exit "$n"
+fi
+
+n=$((n + 1))
+printf 'gate %s: sh scripts/prove-all-routes.sh\n' "$n"
+if ! sh scripts/prove-all-routes.sh; then
+  printf '\ngate failed at step %s: sh scripts/prove-all-routes.sh\n' "$n"
+  printf 'A red local route proof means no deploy.\n'
   exit "$n"
 fi
 
@@ -49,4 +59,4 @@ do
   fi
 done
 
-printf '\ngate clear: syntax and %s checks passed (lint plus tests). Next: CLOUDFLARE_API_TOKEN=<token> npx --yes wrangler@4 deploy --name honeycomb-relay\n' "$((n - 1))"
+printf '\ngate clear: syntax and %s checks passed (lint, local route proof plus tests). Next: CLOUDFLARE_API_TOKEN=<token> npx --yes wrangler@4 deploy --name honeycomb-relay\n' "$((n - 1))"

@@ -234,6 +234,31 @@
       "proof": "Red proof: making reportError return true on a 500 made report-error.test.mjs exit 1 (15 pass, 3 fail); restored, exit 0 (18 pass, 0 fail); gate exit 0."
     },
     {
+      "id": "ready-prove-all-routes-locally-with-wrangler-dev",
+      "title": "Ready: prove all routes locally with wrangler dev (m294)",
+      "state": "done",
+      "opened": "2026-12-22T14:54:33Z",
+      "next": "Push main and wrap up.",
+      "route": "not started",
+      "owner": "freebuff",
+      "progress": [
+        {
+          "at": "2026-12-22T14:55:15Z",
+          "note": "freebuff: Claim ready-prove-all-routes-locally-with-wrangler-dev (m294): prove every route locally with wrangler dev before deploy."
+        },
+        {
+          "at": "2026-12-22T14:55:15Z",
+          "note": "freebuff: Name sh relay-worker/scripts/prove-all-routes.sh in DEPLOY as the step right before the deploy, update README, POLICY, COMPONENTS and CHANGELOG for the local route proof and the gate count."
+        },
+        {
+          "at": "2026-12-22T14:55:25Z",
+          "note": "freebuff: Add relay-worker/scripts/prove-all-routes.sh: starts the real Worker with wrangler dev --local and dummy bindings, starts a local fake Supabase over HTTPS with a throwaway CA and dummy strings, reads all 21 routes from src/index.js and src/core.js, checks GET /health 200, GET /errors 401 no token and wrong token, POST /errors 201 with row id, missing detail 400 naming detail, fake Supabase 500 as 502 with reason, and every other route 401 with no token; prints routes checked 21 of 21, prints NOT COVERED and exits non-zero if uncovered, names a failed route, and stops the local Worker on exit. Wire it into gate.sh as step 3 and add the sh -n line to CI."
+        }
+      ],
+      "closed": "2026-12-22T14:55:25Z",
+      "proof": "Red proof: making the missing-field case expect 201 made prove-all-routes.sh exit 1 (FAIL POST /errors (missing detail): expected 400 naming detail, got HTTP 400 {\"ok\":false,\"error\":\"missing detail\"}); restored, exit 0."
+    },
+    {
       "id": "gate-ruff-clear-the-1018-ruff-findings",
       "title": "Gate ruff: clear the 1018 ruff findings",
       "state": "open",
@@ -741,32 +766,6 @@
         "branch": "main",
         "at": "2026-12-22T03:10:17Z",
         "expires": "2026-12-22T07:10:17Z"
-      }
-    },
-    {
-      "id": "ready-prove-all-routes-locally-with-wrangler-dev",
-      "title": "Ready: prove all routes locally with wrangler dev (m294)",
-      "state": "open",
-      "opened": "2026-12-22T14:54:33Z",
-      "next": "Commit the prove-all-routes script, gate wiring and CI syntax line.",
-      "route": "not started",
-      "owner": "freebuff",
-      "progress": [
-        {
-          "at": "2026-12-22T14:55:15Z",
-          "note": "freebuff: Claim ready-prove-all-routes-locally-with-wrangler-dev (m294): prove every route locally with wrangler dev before deploy."
-        },
-        {
-          "at": "2026-12-22T14:55:15Z",
-          "note": "freebuff: Name sh relay-worker/scripts/prove-all-routes.sh in DEPLOY as the step right before the deploy, update README, POLICY, COMPONENTS and CHANGELOG for the local route proof and the gate count."
-        }
-      ],
-      "claim": {
-        "agent": "freebuff",
-        "device": "freebuff-cloud",
-        "branch": "main",
-        "at": "2026-12-22T14:55:15Z",
-        "expires": "2026-12-22T18:55:15Z"
       }
     }
   ]
