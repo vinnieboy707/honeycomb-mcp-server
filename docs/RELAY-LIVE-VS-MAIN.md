@@ -103,3 +103,22 @@ write any row. The test fails when the route is removed or the auth check is loo
 The short deploy steps and exact secret names are in `relay-worker/README.md` under
 "Deploy steps for GET /errors (m268)". This check did not deploy anything; the live
 Worker still answered 404 on `/errors` at the last read time.
+
+
+## m280 local guard proof
+
+Read time: 2026-12-22 05:17 PST (2026-12-22T13:17Z). Source: `relay-worker/test/errors-route-guard.test.mjs`,
+`relay-worker/scripts/gate.sh`, and `curl https://honeycomb-relay.chronos707.workers.dev/errors?since=2026-12-22T00:00:00Z`.
+
+`GET /errors` was proven locally with the repo harness and dummy strings for `RELAY_TOKEN`,
+`SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`: no token answers 401, a wrong token answers 401,
+and the correct dummy token reaches the dummy Supabase URL and answers 502 with the upstream
+error in the body (`unreachable: fetch failed`). No real secret was used and no deploy ran.
+
+| Route | Live answer at the read time | State |
+| --- | --- | --- |
+| `GET /errors` | 404 `{"ok":false,"error":"not found"}` | built on main, not live |
+
+The one remaining step is for Chenzo to set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`
+in project Secrets and `RELAY_TOKEN`, `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` as Worker
+secrets, then run the deploy command below and prove `/errors` live with 401, 401, then 200.

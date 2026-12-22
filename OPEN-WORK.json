@@ -604,7 +604,7 @@
       "title": "Prove GET /errors guard locally with fake bindings (m280)",
       "state": "open",
       "opened": "2026-12-22T13:17:47Z",
-      "next": "Add the m280 docs and CHANGELOG entry, then push main and confirm remote head.",
+      "next": "Chenzo sets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in project Secrets and RELAY_TOKEN, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY as Worker secrets, then deploys honeycomb-relay and proves /errors live 401/401/200.",
       "route": "not started",
       "owner": "freebuff",
       "progress": [
@@ -615,6 +615,10 @@
         {
           "at": "2026-12-22T13:19:01Z",
           "note": "freebuff: Add relay-worker/test/errors-route-guard.test.mjs proving GET /errors 401 no token, 401 wrong token, and dummy-token upstream reach with the body naming the result; wire it into gate.sh as check 18."
+        },
+        {
+          "at": "2026-12-22T13:19:01Z",
+          "note": "freebuff: Record the m280 local guard proof, live /errors 404 read time, the 18-check gate count, and the one remaining deploy step in README, POLICY, RELAY-LIVE-VS-MAIN and CHANGELOG."
         }
       ],
       "claim": {

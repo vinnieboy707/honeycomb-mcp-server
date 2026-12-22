@@ -257,10 +257,25 @@ Read time: 2026-12-22 01:38 PST. Source: environment variable names in the m271 
 
 None of these names was present in the workspace env. The other names present were `GITHUB_TOKEN` and chain RPC names. No alias code change was made: no alternate spelling was found. Deploy did not run because the names above were absent. The Worker secret list was not read: no Cloudflare token was present.
 
+## Local guard proof (m280)
+
+`relay-worker/test/errors-route-guard.test.mjs` runs the Worker from source with the
+repo's own harness and three dummy env strings, never a real secret. Run one case at a
+time from `relay-worker/`:
+
+| Command | Proves |
+| --- | --- |
+| `node test/errors-route-guard.test.mjs tokenless` | `GET /errors` with no Authorization header answers 401, never 200. |
+| `node test/errors-route-guard.test.mjs wrong-token` | `GET /errors` with a wrong bearer token answers 401, never 200. |
+| `node test/errors-route-guard.test.mjs upstream` | The correct dummy bearer token leaves the Worker for the dummy `SUPABASE_URL` and answers 200 `ok:true` or the real upstream error (502 `ok:false`, body names the reason). |
+
+No deploy ran in m280. The live Worker still answers 404 on `/errors`; the one
+remaining step is Chenzo setting the project and Worker secret names and deploying.
+
 ## Deploy (run from the repo root, one line each)
 
 Run the gate first. A red check means no deploy (see [POLICY.md](POLICY.md)). One
-command runs the syntax pass and seventeen checks in order and stops at the first red:
+command runs the syntax pass and eighteen checks in order and stops at the first red:
 
 ```
 sh relay-worker/scripts/gate.sh
@@ -280,6 +295,7 @@ node test/docs.test.mjs
 node test/rollback-doc.test.mjs
 node test/executive-override-doc.test.mjs
 node test/errors-route.test.mjs
+node test/errors-route-guard.test.mjs
 node test/token-split.test.mjs
 node test/quoter-preflight.test.mjs
 node test/intent-gate.test.mjs
@@ -291,7 +307,7 @@ node test/main-vp-release.test.mjs
 `test/relay-agent.test.mjs` needs Node 22.13 or newer: it loads the real TypeScript of
 the function with `module.stripTypeScriptTypes`.
 
-The seventeen gate checks run in GitHub Actions on every push
+The eighteen gate checks run in GitHub Actions on every push
 that touches `relay-worker/`, on pull requests, and once a day at 15:20 UTC
 (`.github/workflows/relay.yml`). That workflow is a signal, not a stop. The Cloudflare
 deploy is manual.
