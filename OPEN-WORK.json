@@ -673,21 +673,25 @@
       "title": "Trace error_log write path and prove error-path test (m289)",
       "state": "open",
       "opened": "2026-12-22T14:08:17Z",
-      "next": "Commit the error-path test and helper, wire them into gate.sh and CI, record the trace in README and CHANGELOG, close the item and push.",
+      "next": "Record the trace and exact missing-call-site reason in README and CHANGELOG, close the item and push.",
       "route": "not started",
       "owner": "freebuff",
       "progress": [
         {
           "at": "2026-12-22T14:08:31Z",
           "note": "freebuff: Claim m289 to trace the error_log write path, prove the real client against a fake Supabase, and add a loud-failure guard test."
+        },
+        {
+          "at": "2026-12-22T14:08:32Z",
+          "note": "freebuff: Add relay-worker/test/error-path.test.mjs and test/helpers/error-log.mjs (verbatim writeError client from aave-keeper-base src/error-log.mjs at 0bea432): send one fake error to a fake Supabase fetch, assert project/kind/severity/subject/detail/source, row columns, dummy-key headers and California read time, and guard that failed writes answer FAILED, never ok:true. Wire into gate.sh and CI."
         }
       ],
       "claim": {
         "agent": "freebuff",
         "device": "freebuff-cloud",
         "branch": "main",
-        "at": "2026-12-22T14:08:31Z",
-        "expires": "2026-12-22T18:08:31Z"
+        "at": "2026-12-22T14:08:32Z",
+        "expires": "2026-12-22T18:08:32Z"
       }
     }
   ]
