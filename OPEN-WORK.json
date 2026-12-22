@@ -802,21 +802,25 @@
       "title": "Add offline POST /errors auth and bad-body guard test",
       "state": "open",
       "opened": "2026-12-22T17:16:10Z",
-      "next": "Write the guard test, prove red then green, wire gate and CI, update docs and CHANGELOG.",
+      "next": "Add the bad-body 400 cases and wire the test into gate.sh and CI.",
       "route": "not started",
       "owner": "freebuff",
       "progress": [
         {
           "at": "2026-12-22T17:16:29Z",
           "note": "freebuff: Claim add-offline-post-errors-auth-and-bad-body-guard- (m302): add an offline guard test for POST /errors token refusal and loud 400 bad-body refusal."
+        },
+        {
+          "at": "2026-12-22T17:17:48Z",
+          "note": "freebuff: Add test/errors-write-guard.test.mjs token refusal cases: POST /errors with no token header and with a wrong bearer token answers 401 and sends no request to Supabase. Red proof: weakening the errorsWriteRoute token check on a scratch copy made the test exit 1 (7 pass, 5 fail); restored, exit 0 (5 pass, 0 fail)."
         }
       ],
       "claim": {
         "agent": "freebuff",
         "device": "freebuff-cloud",
         "branch": "main",
-        "at": "2026-12-22T17:16:29Z",
-        "expires": "2026-12-22T21:16:29Z"
+        "at": "2026-12-22T17:17:48Z",
+        "expires": "2026-12-22T21:17:48Z"
       }
     }
   ]
