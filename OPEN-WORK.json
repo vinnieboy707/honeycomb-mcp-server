@@ -773,21 +773,25 @@
       "title": "Ready: guard tests for deploy-and-prove live proof and pre-deploy proof (m297)",
       "state": "open",
       "opened": "2026-12-22T16:04:10Z",
-      "next": "Add testable seam for stub deploy and stub prove script, wire pre-deploy proof call, then red/green tests.",
+      "next": "Add the two guard tests, wire them into gate.sh and CI, and record the red/green proof.",
       "route": "not started",
       "owner": "freebuff",
       "progress": [
         {
           "at": "2026-12-22T16:04:22Z",
           "note": "freebuff: Claim m297: guard tests for deploy-and-prove.sh live proof and pre-deploy prove-all-routes call."
+        },
+        {
+          "at": "2026-12-22T16:08:25Z",
+          "note": "freebuff: Add two test-only seam names to deploy-and-prove.sh (RELAY_TEST_DEPLOY=1 stub deploy, RELAY_PROVE_ALL_ROUTES alternate prove script) and wire the pre-deploy prove-all-routes call with a clear FAIL line and exit 1 before the deploy."
         }
       ],
       "claim": {
         "agent": "freebuff",
         "device": "freebuff-cloud",
         "branch": "main",
-        "at": "2026-12-22T16:04:22Z",
-        "expires": "2026-12-22T20:04:22Z"
+        "at": "2026-12-22T16:08:25Z",
+        "expires": "2026-12-22T20:08:25Z"
       }
     }
   ]
