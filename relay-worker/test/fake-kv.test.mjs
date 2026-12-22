@@ -221,7 +221,7 @@ check(
   page.status === 200 && page.type.includes('text/html') && page.body.includes('<title>Honeycomb relay</title>'),
   String(page.status)
 );
-check('GET / page posts to /reply and /note', page.body.includes('\"/reply\"') && page.body.includes('\"/note\"'));
+check('GET / page posts to /reply and /note', page.body.includes('"/reply"') && page.body.includes('"/note"'));
 const pageNoToken = await call('/');
 check('GET / without a token is 401', pageNoToken.status === 401, String(pageNoToken.status));
 

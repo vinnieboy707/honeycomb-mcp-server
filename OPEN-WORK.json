@@ -332,13 +332,17 @@
       "title": "Ready: pin a JavaScript linter for relay-worker",
       "state": "open",
       "opened": "2026-12-19T04:33:52Z",
-      "next": "Commit the pinned ESLint config and fixes, wire lint into gate.sh and CI, run red and green proofs, run full suite, close the item and push.",
+      "next": "Wire npm run lint into relay-worker/scripts/gate.sh and the relay CI workflow, record the m285 docs and CHANGELOG, close the item and push.",
       "route": "READINESS.md R-COR-11",
       "owner": "claude",
       "progress": [
         {
           "at": "2026-12-22T13:33:18Z",
           "note": "freebuff: Claim ready-pin-a-javascript-linter-for-relay-worker (m285): pin ESLint for relay-worker and run it inside the gate."
+        },
+        {
+          "at": "2026-12-22T13:33:27Z",
+          "note": "freebuff: Pin eslint 10.17.0 and @eslint/js 10.0.1 in relay-worker/package.json with a lockfile, add eslint.config.js with Worker/Node globals and commented rule choices, and fix all 67 lint findings."
         }
       ],
       "estimateMin": 60,
@@ -346,8 +350,8 @@
         "agent": "freebuff",
         "device": "freebuff-cloud",
         "branch": "main",
-        "at": "2026-12-22T13:33:18Z",
-        "expires": "2026-12-22T17:33:18Z"
+        "at": "2026-12-22T13:33:27Z",
+        "expires": "2026-12-22T17:33:27Z"
       }
     },
     {

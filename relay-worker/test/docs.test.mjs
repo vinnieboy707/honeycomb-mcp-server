@@ -57,7 +57,7 @@ const mainnet = read(join(root, "MAINNET.md"));
 
 // 1. Route list, read from the code.
 const routes = new Set();
-for (const m of indexSource.matchAll(/if \(path === "([^"]+)"\) \{([\s\S]*?)\n    \}/g)) {
+for (const m of indexSource.matchAll(/if \(path === "([^"]+)"\) \{([\s\S]*?)\n {4}\}/g)) {
   const routePath = m[1];
   const methods = [...m[2].matchAll(/if \(req\.method === "([A-Z]+)"\)/g)].map((x) => x[1]);
   for (const method of methods) routes.add(method + " " + routePath);

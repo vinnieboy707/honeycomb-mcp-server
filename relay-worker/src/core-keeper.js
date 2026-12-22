@@ -19,9 +19,7 @@ import {
   RPC_URLS,
   addNote,
   buildReport,
-  json,
   raiseAlert,
-  same,
   sendReport,
 } from "./core-base.js";
 /* ------------------------------------------------------------- keeper */

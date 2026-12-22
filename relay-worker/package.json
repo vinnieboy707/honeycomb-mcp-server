@@ -1,0 +1,13 @@
+{
+  "name": "honeycomb-relay-worker",
+  "private": true,
+  "type": "module",
+  "description": "Honeycomb relay Cloudflare Worker. Lint tooling only; no runtime dependencies.",
+  "scripts": {
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.17.0"
+  }
+}

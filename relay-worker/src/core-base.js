@@ -491,6 +491,7 @@ function reportTo(env) {
 function reportFrom(env) {
   const f = env && typeof env.REPORT_FROM === "string" ? env.REPORT_FROM.trim() : "";
   if (f.length === 0 || f.length > 120) return REPORT_FROM_DEFAULT;
+  // eslint-disable-next-line no-control-regex -- control characters are stripped from a display name on purpose
   const m = /^[^<>"\x00-\x1f\x7f\u2028\u2029,;@]*<([^<>\s]+)>$/.exec(f);
   if (m && EMAIL_RE.test(m[1])) return f;
   return EMAIL_RE.test(f) ? f : REPORT_FROM_DEFAULT;

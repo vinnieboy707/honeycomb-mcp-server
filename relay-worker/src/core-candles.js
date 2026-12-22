@@ -2,7 +2,6 @@
 import {
   BLOCK_SECONDS,
   CANDLE_CHUNK_BLOCKS,
-  CANDLE_CRON,
   CANDLE_MAX_CHUNKS,
   CANDLE_MAX_POOLS,
   CANDLE_PREFIX,
@@ -25,7 +24,6 @@ import {
   SWAP_TOPIC,
   USDC_BASE,
   addNote,
-  json,
 } from "./core-base.js";
 
 import {
