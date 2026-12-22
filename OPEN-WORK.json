@@ -604,21 +604,25 @@
       "title": "Prove GET /errors guard locally with fake bindings (m280)",
       "state": "open",
       "opened": "2026-12-22T13:17:47Z",
-      "next": "Add the local guard test, wire it into gate.sh, run red and green proofs, run full suite and lint, commit and push.",
+      "next": "Add the m280 docs and CHANGELOG entry, then push main and confirm remote head.",
       "route": "not started",
       "owner": "freebuff",
       "progress": [
         {
           "at": "2026-12-22T13:17:53Z",
           "note": "freebuff: Claim m280 to prove the GET /errors guard locally with dummy env bindings, no deploy."
+        },
+        {
+          "at": "2026-12-22T13:19:01Z",
+          "note": "freebuff: Add relay-worker/test/errors-route-guard.test.mjs proving GET /errors 401 no token, 401 wrong token, and dummy-token upstream reach with the body naming the result; wire it into gate.sh as check 18."
         }
       ],
       "claim": {
         "agent": "freebuff",
         "device": "freebuff-cloud",
         "branch": "HEAD",
-        "at": "2026-12-22T13:17:53Z",
-        "expires": "2026-12-22T17:17:53Z"
+        "at": "2026-12-22T13:19:01Z",
+        "expires": "2026-12-22T17:19:01Z"
       }
     }
   ]
