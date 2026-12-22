@@ -667,6 +667,28 @@
         "at": "2026-12-22T03:10:17Z",
         "expires": "2026-12-22T07:10:17Z"
       }
+    },
+    {
+      "id": "trace-error-log-write-path-and-prove-error-path-",
+      "title": "Trace error_log write path and prove error-path test (m289)",
+      "state": "open",
+      "opened": "2026-12-22T14:08:17Z",
+      "next": "Commit the error-path test and helper, wire them into gate.sh and CI, record the trace in README and CHANGELOG, close the item and push.",
+      "route": "not started",
+      "owner": "freebuff",
+      "progress": [
+        {
+          "at": "2026-12-22T14:08:31Z",
+          "note": "freebuff: Claim m289 to trace the error_log write path, prove the real client against a fake Supabase, and add a loud-failure guard test."
+        }
+      ],
+      "claim": {
+        "agent": "freebuff",
+        "device": "freebuff-cloud",
+        "branch": "main",
+        "at": "2026-12-22T14:08:31Z",
+        "expires": "2026-12-22T18:08:31Z"
+      }
     }
   ]
 }
