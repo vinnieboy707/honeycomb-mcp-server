@@ -692,6 +692,28 @@
         "at": "2026-12-22T03:10:17Z",
         "expires": "2026-12-22T07:10:17Z"
       }
+    },
+    {
+      "id": "ready-add-post-errors-write-door-to-relay-worker",
+      "title": "Ready: add POST /errors write door to relay Worker (m290)",
+      "state": "open",
+      "opened": "2026-12-22T14:22:46Z",
+      "next": "Write the door, tests, red proof, docs, gate and push.",
+      "route": "not started",
+      "owner": "freebuff",
+      "progress": [
+        {
+          "at": "2026-12-22T14:22:50Z",
+          "note": "freebuff: Claim ready-add-post-errors-write-door-to-relay-worker (m290): add the POST /errors write door to the relay Worker."
+        }
+      ],
+      "claim": {
+        "agent": "freebuff",
+        "device": "freebuff-cloud",
+        "branch": "main",
+        "at": "2026-12-22T14:22:50Z",
+        "expires": "2026-12-22T18:22:50Z"
+      }
     }
   ]
 }
