@@ -288,6 +288,35 @@
       "proof": "Red proof 1: removing probe right-token made deploy-live-proof-guard exit 1 (FAIL three live checks reached the server -> saw 2 request(s); FAIL prints ok for the right-token check). Red proof 2: removing the pre-deploy prove call made deploy-preflight-guard exit 1 (FAIL pre-deploy prove-all-routes call ran -> stub prove script was not run; FAIL run exits 1 when the prove script fails -> exit 0). Restored, both exit 0."
     },
     {
+      "id": "add-offline-post-errors-auth-and-bad-body-guard-",
+      "title": "Add offline POST /errors auth and bad-body guard test",
+      "state": "done",
+      "opened": "2026-12-22T17:16:10Z",
+      "next": "Push main, run wrapup, report result.",
+      "route": "not started",
+      "owner": "freebuff",
+      "progress": [
+        {
+          "at": "2026-12-22T17:16:29Z",
+          "note": "freebuff: Claim add-offline-post-errors-auth-and-bad-body-guard- (m302): add an offline guard test for POST /errors token refusal and loud 400 bad-body refusal."
+        },
+        {
+          "at": "2026-12-22T17:17:48Z",
+          "note": "freebuff: Add test/errors-write-guard.test.mjs token refusal cases: POST /errors with no token header and with a wrong bearer token answers 401 and sends no request to Supabase. Red proof: weakening the errorsWriteRoute token check on a scratch copy made the test exit 1 (7 pass, 5 fail); restored, exit 0 (5 pass, 0 fail)."
+        },
+        {
+          "at": "2026-12-22T17:18:22Z",
+          "note": "freebuff: Add the bad-body cases to test/errors-write-guard.test.mjs: POST /errors with a valid token and a missing body or invalid JSON answers a loud 400 naming JSON, never 200 or 500, and writes no Supabase row. Wire the test into gate.sh syntax and run steps and the relay CI workflow. Red proof: weakening the bad-JSON reply from 400 to 200 on a scratch copy made the test exit 1 (8 pass, 4 fail); restored, exit 0 (12 pass, 0 fail)."
+        },
+        {
+          "at": "2026-12-22T17:19:13Z",
+          "note": "freebuff: Update relay-worker/POLICY.md, COMPONENTS.md and README.md counts to twenty-four test checks, name test/errors-write-guard.test.mjs, and add the m302 entry to CHANGELOG.md. Gate exits 0 with 26 checks passed."
+        }
+      ],
+      "closed": "2026-12-22T17:19:13Z",
+      "proof": "Offline POST /errors guard test added, red/green proved: token check red exit 1 (5 fail), bad-JSON status red exit 1 (4 fail), green exit 0 (12 pass, 0 fail). Gate exit 0."
+    },
+    {
       "id": "gate-ruff-clear-the-1018-ruff-findings",
       "title": "Gate ruff: clear the 1018 ruff findings",
       "state": "open",
@@ -795,36 +824,6 @@
         "branch": "main",
         "at": "2026-12-22T03:10:17Z",
         "expires": "2026-12-22T07:10:17Z"
-      }
-    },
-    {
-      "id": "add-offline-post-errors-auth-and-bad-body-guard-",
-      "title": "Add offline POST /errors auth and bad-body guard test",
-      "state": "open",
-      "opened": "2026-12-22T17:16:10Z",
-      "next": "Update docs and CHANGELOG, run gate and full worker suite, push and wrap up.",
-      "route": "not started",
-      "owner": "freebuff",
-      "progress": [
-        {
-          "at": "2026-12-22T17:16:29Z",
-          "note": "freebuff: Claim add-offline-post-errors-auth-and-bad-body-guard- (m302): add an offline guard test for POST /errors token refusal and loud 400 bad-body refusal."
-        },
-        {
-          "at": "2026-12-22T17:17:48Z",
-          "note": "freebuff: Add test/errors-write-guard.test.mjs token refusal cases: POST /errors with no token header and with a wrong bearer token answers 401 and sends no request to Supabase. Red proof: weakening the errorsWriteRoute token check on a scratch copy made the test exit 1 (7 pass, 5 fail); restored, exit 0 (5 pass, 0 fail)."
-        },
-        {
-          "at": "2026-12-22T17:18:22Z",
-          "note": "freebuff: Add the bad-body cases to test/errors-write-guard.test.mjs: POST /errors with a valid token and a missing body or invalid JSON answers a loud 400 naming JSON, never 200 or 500, and writes no Supabase row. Wire the test into gate.sh syntax and run steps and the relay CI workflow. Red proof: weakening the bad-JSON reply from 400 to 200 on a scratch copy made the test exit 1 (8 pass, 4 fail); restored, exit 0 (12 pass, 0 fail)."
-        }
-      ],
-      "claim": {
-        "agent": "freebuff",
-        "device": "freebuff-cloud",
-        "branch": "main",
-        "at": "2026-12-22T17:18:22Z",
-        "expires": "2026-12-22T21:18:22Z"
       }
     }
   ]

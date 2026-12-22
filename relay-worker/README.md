@@ -289,6 +289,14 @@ still waits on Chenzo's secrets (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`
 `RELAY_TOKEN`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`); the live Worker still
 answers 404 on `/errors`. See `test/errors-write.test.mjs` and `docs/DEPLOY.md`.
 
+## Write door guard (m302)
+
+`test/errors-write-guard.test.mjs` runs offline with dummy env strings and a fetch
+stub. It proves that `POST /errors` with no Authorization or token header, or with a
+wrong bearer token, answers 401 and writes nothing. It also proves that a valid token
+with a missing body or invalid JSON answers a loud 400 naming JSON, never 200 or 500,
+and writes nothing. It is wired into `gate.sh` and the relay CI workflow.
+
 ## Error reporting (m292)
 
 `src/report.js` exports `reportError(err, context)`. Every Worker catch block calls
@@ -327,7 +335,7 @@ the reason in a comment; `no-control-regex` is disabled on one line in
 ## Deploy (run from the repo root, one line each)
 
 Run the gate first. A red check means no deploy (see [POLICY.md](POLICY.md)). One
-command runs the syntax pass, ESLint, the local all-route proof and twenty-three checks in order and stops at the first red. The local all-route proof is `sh relay-worker/scripts/prove-all-routes.sh`; `deploy-and-prove.sh` runs it before the deploy, and a failed proof exits 1 with no deploy.
+command runs the syntax pass, ESLint, the local all-route proof and twenty-four checks in order and stops at the first red. The local all-route proof is `sh relay-worker/scripts/prove-all-routes.sh`; `deploy-and-prove.sh` runs it before the deploy, and a failed proof exits 1 with no deploy.
 ESLint is pinned to an exact version in `package.json`; install it once with
 `cd relay-worker && npm ci` before the gate (ESLint is the only dependency, and the
 tests themselves need no package).
