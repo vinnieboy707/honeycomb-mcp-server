@@ -802,7 +802,7 @@
       "title": "Add offline POST /errors auth and bad-body guard test",
       "state": "open",
       "opened": "2026-12-22T17:16:10Z",
-      "next": "Add the bad-body 400 cases and wire the test into gate.sh and CI.",
+      "next": "Update docs and CHANGELOG, run gate and full worker suite, push and wrap up.",
       "route": "not started",
       "owner": "freebuff",
       "progress": [
@@ -813,14 +813,18 @@
         {
           "at": "2026-12-22T17:17:48Z",
           "note": "freebuff: Add test/errors-write-guard.test.mjs token refusal cases: POST /errors with no token header and with a wrong bearer token answers 401 and sends no request to Supabase. Red proof: weakening the errorsWriteRoute token check on a scratch copy made the test exit 1 (7 pass, 5 fail); restored, exit 0 (5 pass, 0 fail)."
+        },
+        {
+          "at": "2026-12-22T17:18:22Z",
+          "note": "freebuff: Add the bad-body cases to test/errors-write-guard.test.mjs: POST /errors with a valid token and a missing body or invalid JSON answers a loud 400 naming JSON, never 200 or 500, and writes no Supabase row. Wire the test into gate.sh syntax and run steps and the relay CI workflow. Red proof: weakening the bad-JSON reply from 400 to 200 on a scratch copy made the test exit 1 (8 pass, 4 fail); restored, exit 0 (12 pass, 0 fail)."
         }
       ],
       "claim": {
         "agent": "freebuff",
         "device": "freebuff-cloud",
         "branch": "main",
-        "at": "2026-12-22T17:17:48Z",
-        "expires": "2026-12-22T21:17:48Z"
+        "at": "2026-12-22T17:18:22Z",
+        "expires": "2026-12-22T21:18:22Z"
       }
     }
   ]
