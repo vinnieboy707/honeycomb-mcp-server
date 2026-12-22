@@ -11,6 +11,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Added
 
+- m256: relay Worker token split test `relay-worker/test/token-split.test.mjs` is in the gate. It proves `/keeper*` refuses `RELAY_TOKEN` (401) and accepts `KEEPER_TOKEN`, `/note` and `/errors` refuse `KEEPER_TOKEN` (401) and accept `RELAY_TOKEN`, and no code or doc names the missing token env var. Source: deployed Worker version `dd2004f1` env names; read time: 2026-12-21 15:17 PT.
 - m262: relay Worker `GET /errors?since=<ISO>` reads `public.error_log` rows newest first (fallback `public.cell_log`) for `RELAY_TOKEN` holders. It is read-only, needs `SUPABASE_URL` and a Supabase service key, and `test/errors-route.test.mjs` is in the gate.
 - Handoff kit 1.1.0: Claude's final pass (tools can break, tests can fail, files do what they say) gates every
 - Handoff kit 1.1.1: the Python canary lands after a module docstring (it was inside it, so those test files looked unable to fail), mutants are planted only in code (never in comments, strings or docstrings), the mutant sample stays the same while the code is unchanged, long runs print progress, and docs may name `FINAL.md` and release-time files.

@@ -9,6 +9,12 @@ compared with the code on `main` at `2f8e6fa`. No token, key, or secret was used
 - Method: plain `GET` and `POST` requests with no token and no secrets; `POST` bodies
   were `{}` and every POST was refused before any write. Read-only check.
 
+Token split (m256): `/keeper*` routes read `KEEPER_TOKEN`; `/note`, `/reply`, `/alert`,
+`/heartbeat`, `/notes`, `/latest`, `/stats`, `/candles`, `/ai`, `/ai/models`, `/embed`,
+`/report` and `/errors` read `RELAY_TOKEN`. Source: deployed Worker version `dd2004f1`
+environment names (`KEEPER_TOKEN`, `RELAY_TOKEN`, `KEEPER_HMAC_SECRET` only), live
+state report; read time: 2026-12-21 15:17 PT.
+
 ## Live routes now (16 of 19 built method and path pairs)
 
 | Route | Built answer with no token | Live answer at the read time | State |

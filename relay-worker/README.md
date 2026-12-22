@@ -48,6 +48,12 @@ that header or in `?token=<token>`. The keeper routes need `KEEPER_TOKEN` in
 `Authorization: Bearer <token>`, in the `keeper_token` header, or in the `x-keeper-token`
 header. `GET /errors` needs `RELAY_TOKEN` in the `Authorization: Bearer <token>` header
 only. A wrong or missing token is `401 {"ok":false,"error":"bad or missing token"}`.
+
+Token split (m256): `/keeper*` routes read `KEEPER_TOKEN`; `/note`, `/reply`, `/alert`,
+`/heartbeat`, `/notes`, `/latest`, `/stats`, `/candles`, `/ai`, `/ai/models`, `/embed`,
+`/report` and `/errors` read `RELAY_TOKEN`. Source: deployed Worker version `dd2004f1`
+environment names (`KEEPER_TOKEN`, `RELAY_TOKEN`, `KEEPER_HMAC_SECRET` only), live
+state report; read time: 2026-12-21 15:17 PT.
 A known path other than `/health` with the wrong method is
 `405 {"ok":false,"error":"method not allowed"}`. An unknown path is
 `404 {"ok":false,"error":"not found"}`. `/health` accepts any method and returns
@@ -220,7 +226,7 @@ portal. A refused copy (pending, unknown or revoked device, a bad key) is counte
 ## Deploy (run from the repo root, one line each)
 
 Run the gate first. A red check means no deploy (see [POLICY.md](POLICY.md)). One
-command runs the syntax pass and sixteen checks in order and stops at the first red:
+command runs the syntax pass and seventeen checks in order and stops at the first red:
 
 ```
 sh relay-worker/scripts/gate.sh
@@ -240,6 +246,7 @@ node test/docs.test.mjs
 node test/rollback-doc.test.mjs
 node test/executive-override-doc.test.mjs
 node test/errors-route.test.mjs
+node test/token-split.test.mjs
 node test/quoter-preflight.test.mjs
 node test/intent-gate.test.mjs
 node skills/check.mjs
@@ -250,7 +257,7 @@ node test/main-vp-release.test.mjs
 `test/relay-agent.test.mjs` needs Node 22.13 or newer: it loads the real TypeScript of
 the function with `module.stripTypeScriptTypes`.
 
-The twelve gate checks run in GitHub Actions on every push
+The seventeen gate checks run in GitHub Actions on every push
 that touches `relay-worker/`, on pull requests, and once a day at 15:20 UTC
 (`.github/workflows/relay.yml`). That workflow is a signal, not a stop. The Cloudflare
 deploy is manual.
