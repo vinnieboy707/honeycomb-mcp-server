@@ -48,3 +48,22 @@ The deploy is still waiting on Chenzo's secrets. `CLOUDFLARE_API_TOKEN`,
 and the live Worker still answers 404 on `/errors`. No real secret was read or used,
 and no live Supabase write was made. Set the two Cloudflare names in project Secrets
 and the three Worker names in the Worker env, then run the one-line command above.
+
+
+## Error reporting (m292)
+
+`relay-worker/src/report.js` exports `reportError(err, context)`. Every Worker
+catch block calls it after its local log line, so a failure can reach
+`public.error_log` through the relay's own `POST /errors` route with the
+`RELAY_TOKEN` bearer and a hard 2000 ms timeout. It returns true only when that
+route answers 201. On any other answer, timeout or network error it prints one
+loud line to stderr naming the reason and the route, and returns false.
+
+This reporting goes live only after the deploy. Until then the live Worker does
+not have the new route, so the call answers 404 or another non-201 answer,
+`reportError` returns false and prints the loud line, and the rows stay local in
+the log only. No row is claimed to have landed unless `POST /errors` answered
+201. Deploy still waits on Chenzo's secrets (`CLOUDFLARE_API_TOKEN`,
+`CLOUDFLARE_ACCOUNT_ID`, `RELAY_TOKEN`, `SUPABASE_URL`,
+`SUPABASE_SERVICE_ROLE_KEY`). No deploy ran in m292 and no live Supabase write
+was made.

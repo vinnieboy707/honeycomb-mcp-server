@@ -27,6 +27,7 @@ the test harness. Read the one that matches the area before you edit it.
   line, and the three cron jobs. Shared helpers, keeper checks, the candle pipeline,
   and the phone page live in `src/core-base.js`, `src/core-keeper.js`,
   `src/core-candles.js`, and `src/core-page.js`.
+- `src/report.js` exports `reportError`, which posts one error row to this relay's own `POST /errors` route with `RELAY_TOKEN` and a hard timeout. Every Worker catch block calls it after its local log line; it returns true only on 201 and prints one loud stderr line on any failure.
 - `src/intent-gate.js` is the pure trade-intent rule gate. It has no network, key,
   signer or send path and is not wired to a route. See `../docs/TRADE-INTENT-EXECUTOR.md`.
 - `../scripts/intent-preflight.mjs` reads the newest intent row and its council proposal
@@ -288,6 +289,15 @@ still waits on Chenzo's secrets (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`
 `RELAY_TOKEN`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`); the live Worker still
 answers 404 on `/errors`. See `test/errors-write.test.mjs` and `docs/DEPLOY.md`.
 
+## Error reporting (m292)
+
+`src/report.js` exports `reportError(err, context)`. Every Worker catch block calls
+it after the local log line. It sends one row to the relay's own `POST /errors`
+route with the `RELAY_TOKEN` bearer and a hard 2000 ms timeout, and returns true
+only when the route answers 201. On any failure it prints one loud line to stderr
+naming the reason and the route and returns false. The reporting goes live only
+after the deploy; until then the rows stay local in the log. See `docs/DEPLOY.md`.
+
 ## Error path (m289)
 
 Trace: nothing in `honeycomb-mcp-server` writes `public.error_log`. The relay
@@ -317,7 +327,7 @@ the reason in a comment; `no-control-regex` is disabled on one line in
 ## Deploy (run from the repo root, one line each)
 
 Run the gate first. A red check means no deploy (see [POLICY.md](POLICY.md)). One
-command runs the syntax pass, ESLint, and twenty checks in order and stops at the first red.
+command runs the syntax pass, ESLint, and twenty-one checks in order and stops at the first red.
 ESLint is pinned to an exact version in `package.json`; install it once with
 `cd relay-worker && npm ci` before the gate (ESLint is the only dependency, and the
 tests themselves need no package).

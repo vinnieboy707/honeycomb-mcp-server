@@ -723,21 +723,25 @@
       "title": "Ready: report every relay error to POST /errors (m292)",
       "state": "open",
       "opened": "2026-12-22T14:43:44Z",
-      "next": "Add reportError, call it from every catch, test red/green, update DEPLOY docs, run gate and push.",
+      "next": "Commit report.js, the catch call sites, tests, gate and CI wiring.",
       "route": "not started",
       "owner": "freebuff",
       "progress": [
         {
           "at": "2026-12-22T14:43:50Z",
           "note": "freebuff: Claim ready-report-every-relay-error-to-post-errors-m2 (m292): report every relay error to the relay's own POST /errors route."
+        },
+        {
+          "at": "2026-12-22T14:43:51Z",
+          "note": "freebuff: Document reportError and the m292 reporting in DEPLOY, README, POLICY, COMPONENTS and CHANGELOG; state that reporting goes live only after the deploy and the rows stay local until then, and update the gate count to twenty-one checks."
         }
       ],
       "claim": {
         "agent": "freebuff",
         "device": "freebuff-cloud",
         "branch": "main",
-        "at": "2026-12-22T14:43:50Z",
-        "expires": "2026-12-22T18:43:50Z"
+        "at": "2026-12-22T14:43:51Z",
+        "expires": "2026-12-22T18:43:51Z"
       }
     }
   ]
