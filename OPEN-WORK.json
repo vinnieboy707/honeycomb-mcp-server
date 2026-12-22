@@ -134,6 +134,31 @@
       "proof": "node test/errors-route-guard.test.mjs tokenless/wrong-token/upstream exit 0/0/0; red proof exit 1; sh relay-worker/scripts/gate.sh exit 0 (18 checks); python unittest 315 tests OK exit 0; remote main 0c154ff"
     },
     {
+      "id": "add-deploy-and-prove-script-for-honeycomb-relay-",
+      "title": "Add deploy-and-prove script for honeycomb-relay (m287)",
+      "state": "done",
+      "opened": "2026-12-22T13:49:27Z",
+      "next": "Add docs/DEPLOY.md with the one-line command, link it from docs/INDEX.md and README, record CHANGELOG, close the item and push.",
+      "route": "not started",
+      "owner": "freebuff",
+      "progress": [
+        {
+          "at": "2026-12-22T13:49:32Z",
+          "note": "freebuff: Claim m287 to add relay-worker/scripts/deploy-and-prove.sh with a --dry-run mode and the one-line docs/DEPLOY.md command."
+        },
+        {
+          "at": "2026-12-22T13:49:42Z",
+          "note": "freebuff: Add relay-worker/scripts/deploy-and-prove.sh: deploy with pinned wrangler@4 then prove GET /errors live (401 no token, 401 wrong token, 200 right RELAY_TOKEN), read the three names from env only, refuse with exit 1 if any is missing, never print a secret; --dry-run skips the deploy. Add sh -n checks to gate.sh and CI."
+        },
+        {
+          "at": "2026-12-22T13:49:43Z",
+          "note": "freebuff: Add docs/DEPLOY.md with the one-line deploy-and-prove command and --dry-run mode, link it from docs/INDEX.md and relay-worker/README.md, and record the m287 proof in CHANGELOG."
+        }
+      ],
+      "closed": "2026-12-22T13:49:43Z",
+      "proof": "deploy-and-prove.sh added with env-only inputs, --dry-run and secret-safe output; dry-run against live reported HTTP 404 on all three checks and exited 1; missing CLOUDFLARE_API_TOKEN exited 1 with names-only message; gate exit 0"
+    },
+    {
       "id": "gate-ruff-clear-the-1018-ruff-findings",
       "title": "Gate ruff: clear the 1018 ruff findings",
       "state": "open",
@@ -641,32 +666,6 @@
         "branch": "main",
         "at": "2026-12-22T03:10:17Z",
         "expires": "2026-12-22T07:10:17Z"
-      }
-    },
-    {
-      "id": "add-deploy-and-prove-script-for-honeycomb-relay-",
-      "title": "Add deploy-and-prove script for honeycomb-relay (m287)",
-      "state": "open",
-      "opened": "2026-12-22T13:49:27Z",
-      "next": "Add docs/DEPLOY.md with the one-line command, link it from docs/INDEX.md and README, record CHANGELOG, close the item and push.",
-      "route": "not started",
-      "owner": "freebuff",
-      "progress": [
-        {
-          "at": "2026-12-22T13:49:32Z",
-          "note": "freebuff: Claim m287 to add relay-worker/scripts/deploy-and-prove.sh with a --dry-run mode and the one-line docs/DEPLOY.md command."
-        },
-        {
-          "at": "2026-12-22T13:49:42Z",
-          "note": "freebuff: Add relay-worker/scripts/deploy-and-prove.sh: deploy with pinned wrangler@4 then prove GET /errors live (401 no token, 401 wrong token, 200 right RELAY_TOKEN), read the three names from env only, refuse with exit 1 if any is missing, never print a secret; --dry-run skips the deploy. Add sh -n checks to gate.sh and CI."
-        }
-      ],
-      "claim": {
-        "agent": "freebuff",
-        "device": "freebuff-cloud",
-        "branch": "main",
-        "at": "2026-12-22T13:49:42Z",
-        "expires": "2026-12-22T17:49:42Z"
       }
     }
   ]

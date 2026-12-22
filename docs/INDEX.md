@@ -5,6 +5,7 @@ This file lists the documents under `docs/` and the relay docs that live in
 
 ## Relay deploy and rollback
 
+- [DEPLOY.md](DEPLOY.md) — the one-line deploy-and-prove command for `honeycomb-relay` and its `--dry-run` mode.
 - [RELAY-DEPLOY-ROLLBACK.md](RELAY-DEPLOY-ROLLBACK.md) — pre-deploy gate, required secrets, token scope, KV backup, the deploy command, and the rollback path with post-rollback checks.
 
 ## Relay

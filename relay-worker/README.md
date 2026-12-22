@@ -332,6 +332,9 @@ or chat. The placeholder `<token>` is not a real value:
 cd relay-worker && CLOUDFLARE_API_TOKEN=<token> npx --yes wrangler@4 deploy --name honeycomb-relay
 ```
 
+One command deploys and proves `GET /errors` live: `sh relay-worker/scripts/deploy-and-prove.sh`
+(see [docs/DEPLOY.md](../../docs/DEPLOY.md) for the single-line command and `--dry-run`).
+
 If wrangler asks for an account, set `CLOUDFLARE_ACCOUNT_ID` in the shell too. The KV
 id is in `wrangler.toml`. Secrets are not in the repo; set them once with wrangler
 (`npx wrangler secret put <NAME>`) and a deploy keeps them.
