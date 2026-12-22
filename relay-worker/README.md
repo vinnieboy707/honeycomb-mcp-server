@@ -272,6 +272,22 @@ time from `relay-worker/`:
 No deploy ran in m280. The live Worker still answers 404 on `/errors`; the one
 remaining step is Chenzo setting the project and Worker secret names and deploying.
 
+## Error path (m289)
+
+Trace: nothing in `honeycomb-mcp-server` writes `public.error_log`. The relay
+`GET /errors` route (`src/index.js` `relayTokenOk`, `readErrorTable`, `errorsRead`,
+`errorsRoute`) is read-only, and the `relay-agent` function (`supabase/functions/relay-agent/index.ts`
+`TABLES`) has no `error_log` allowlist row. The Python writer in `honeycomb/cell_log.py`
+(`SupabaseLogBackend.write`, `CellLog.log`, `CellLog.fail`) writes `public.cell_log` through
+the `cell_log_write` RPC, not `error_log`, and `client_from_env` falls back to a local
+SQLite file when `SUPABASE_URL` and `SUPABASE_ANON_KEY` are missing. The one real
+`error_log` client is `writeError` in aave-keeper-base `src/error-log.mjs`; no production
+call site calls it. The exact reason a live error does not land is a missing call site.
+`test/error-path.test.mjs` sends one fake error through that real client (vendored verbatim
+in `test/helpers/error-log.mjs`) to a fake Supabase fetch and asserts the row body carries
+`project`, `kind`, `severity`, `subject`, `detail` and `source`, and that a failed write
+answers `FAILED`, never `ok:true`.
+
 ## Lint (m285)
 
 `package.json` pins `eslint` 10.17.0 and `@eslint/js` 10.0.1 with `package-lock.json`.
@@ -285,7 +301,7 @@ the reason in a comment; `no-control-regex` is disabled on one line in
 ## Deploy (run from the repo root, one line each)
 
 Run the gate first. A red check means no deploy (see [POLICY.md](POLICY.md)). One
-command runs the syntax pass, ESLint, and eighteen checks in order and stops at the first red.
+command runs the syntax pass, ESLint, and nineteen checks in order and stops at the first red.
 ESLint is pinned to an exact version in `package.json`; install it once with
 `cd relay-worker && npm ci` before the gate (ESLint is the only dependency, and the
 tests themselves need no package).
@@ -309,6 +325,7 @@ node test/rollback-doc.test.mjs
 node test/executive-override-doc.test.mjs
 node test/errors-route.test.mjs
 node test/errors-route-guard.test.mjs
+node test/error-path.test.mjs
 node test/token-split.test.mjs
 node test/quoter-preflight.test.mjs
 node test/intent-gate.test.mjs
@@ -320,7 +337,7 @@ node test/main-vp-release.test.mjs
 `test/relay-agent.test.mjs` needs Node 22.13 or newer: it loads the real TypeScript of
 the function with `module.stripTypeScriptTypes`.
 
-The lint step and eighteen gate checks run in GitHub Actions on every push
+The lint step and nineteen gate checks run in GitHub Actions on every push
 that touches `relay-worker/`, on pull requests, and once a day at 15:20 UTC
 (`.github/workflows/relay.yml`). That workflow is a signal, not a stop. The Cloudflare
 deploy is manual.

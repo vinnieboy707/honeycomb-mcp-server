@@ -159,6 +159,31 @@
       "proof": "deploy-and-prove.sh added with env-only inputs, --dry-run and secret-safe output; dry-run against live reported HTTP 404 on all three checks and exited 1; missing CLOUDFLARE_API_TOKEN exited 1 with names-only message; gate exit 0"
     },
     {
+      "id": "trace-error-log-write-path-and-prove-error-path-",
+      "title": "Trace error_log write path and prove error-path test (m289)",
+      "state": "done",
+      "opened": "2026-12-22T14:08:17Z",
+      "next": "Record the trace and exact missing-call-site reason in README and CHANGELOG, close the item and push.",
+      "route": "not started",
+      "owner": "freebuff",
+      "progress": [
+        {
+          "at": "2026-12-22T14:08:31Z",
+          "note": "freebuff: Claim m289 to trace the error_log write path, prove the real client against a fake Supabase, and add a loud-failure guard test."
+        },
+        {
+          "at": "2026-12-22T14:08:32Z",
+          "note": "freebuff: Add relay-worker/test/error-path.test.mjs and test/helpers/error-log.mjs (verbatim writeError client from aave-keeper-base src/error-log.mjs at 0bea432): send one fake error to a fake Supabase fetch, assert project/kind/severity/subject/detail/source, row columns, dummy-key headers and California read time, and guard that failed writes answer FAILED, never ok:true. Wire into gate.sh and CI."
+        },
+        {
+          "at": "2026-12-22T14:08:32Z",
+          "note": "freebuff: Record the m289 trace: no public.error_log writer exists in honeycomb-mcp-server (GET /errors is read-only, relay-agent has no error_log table, cell_log.py writes cell_log via cell_log_write with a silent SQLite fallback); the real writeError client in aave-keeper-base has no production call site, so the exact reason is a missing call site. Update README, POLICY gate count to 19 checks and CHANGELOG."
+        }
+      ],
+      "closed": "2026-12-22T14:08:32Z",
+      "proof": "Trace and exact missing-call-site evidence recorded; relay-worker/test/error-path.test.mjs proves real writeError sends project/kind/severity/subject/detail/source to fake Supabase and reports FAILED on error; red exit 1, green exit 0, gate exit 0"
+    },
+    {
       "id": "gate-ruff-clear-the-1018-ruff-findings",
       "title": "Gate ruff: clear the 1018 ruff findings",
       "state": "open",
@@ -666,32 +691,6 @@
         "branch": "main",
         "at": "2026-12-22T03:10:17Z",
         "expires": "2026-12-22T07:10:17Z"
-      }
-    },
-    {
-      "id": "trace-error-log-write-path-and-prove-error-path-",
-      "title": "Trace error_log write path and prove error-path test (m289)",
-      "state": "open",
-      "opened": "2026-12-22T14:08:17Z",
-      "next": "Record the trace and exact missing-call-site reason in README and CHANGELOG, close the item and push.",
-      "route": "not started",
-      "owner": "freebuff",
-      "progress": [
-        {
-          "at": "2026-12-22T14:08:31Z",
-          "note": "freebuff: Claim m289 to trace the error_log write path, prove the real client against a fake Supabase, and add a loud-failure guard test."
-        },
-        {
-          "at": "2026-12-22T14:08:32Z",
-          "note": "freebuff: Add relay-worker/test/error-path.test.mjs and test/helpers/error-log.mjs (verbatim writeError client from aave-keeper-base src/error-log.mjs at 0bea432): send one fake error to a fake Supabase fetch, assert project/kind/severity/subject/detail/source, row columns, dummy-key headers and California read time, and guard that failed writes answer FAILED, never ok:true. Wire into gate.sh and CI."
-        }
-      ],
-      "claim": {
-        "agent": "freebuff",
-        "device": "freebuff-cloud",
-        "branch": "main",
-        "at": "2026-12-22T14:08:32Z",
-        "expires": "2026-12-22T18:08:32Z"
       }
     }
   ]
