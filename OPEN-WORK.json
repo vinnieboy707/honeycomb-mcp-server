@@ -717,6 +717,28 @@
         "at": "2026-12-22T03:10:17Z",
         "expires": "2026-12-22T07:10:17Z"
       }
+    },
+    {
+      "id": "ready-report-every-relay-error-to-post-errors-m2",
+      "title": "Ready: report every relay error to POST /errors (m292)",
+      "state": "open",
+      "opened": "2026-12-22T14:43:44Z",
+      "next": "Add reportError, call it from every catch, test red/green, update DEPLOY docs, run gate and push.",
+      "route": "not started",
+      "owner": "freebuff",
+      "progress": [
+        {
+          "at": "2026-12-22T14:43:50Z",
+          "note": "freebuff: Claim ready-report-every-relay-error-to-post-errors-m2 (m292): report every relay error to the relay's own POST /errors route."
+        }
+      ],
+      "claim": {
+        "agent": "freebuff",
+        "device": "freebuff-cloud",
+        "branch": "main",
+        "at": "2026-12-22T14:43:50Z",
+        "expires": "2026-12-22T18:43:50Z"
+      }
     }
   ]
 }
