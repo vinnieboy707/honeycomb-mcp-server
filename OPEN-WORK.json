@@ -317,6 +317,39 @@
       "proof": "Offline POST /errors guard test added, red/green proved: token check red exit 1 (5 fail), bad-JSON status red exit 1 (4 fail), green exit 0 (12 pass, 0 fail). Gate exit 0."
     },
     {
+      "id": "add-offline-proof-that-post-errors-answers-5xx-o",
+      "title": "Add offline proof that POST /errors answers 5xx on a failed Supabase write (m304)",
+      "state": "done",
+      "opened": "2026-12-22T18:01:22Z",
+      "next": "None. Await the next fleet task.",
+      "route": "not started",
+      "owner": "freebuff",
+      "progress": [
+        {
+          "at": "2026-12-22T18:01:32Z",
+          "note": "freebuff: Claimed m304 to add an offline guard for a failed Supabase write on POST /errors."
+        },
+        {
+          "at": "2026-12-22T18:02:23Z",
+          "note": "freebuff: Added relay-worker/test/errors-write-fail.test.mjs: offline guard that POST /errors with a valid token and body answers a loud 5xx naming the write failure when Supabase refuses (non-2xx) or throws, never 200. Red proof on a scratch copy that returned 200: exit 1, 5 pass 7 fail. Restored: exit 0, 12 pass 0 fail."
+        },
+        {
+          "at": "2026-12-22T18:02:42Z",
+          "note": "freebuff: Wired test/errors-write-fail.test.mjs into relay-worker/scripts/gate.sh (syntax pass and run list) and .github/workflows/relay.yml (syntax pass and new run step), same way as m302. Fixed gate header step count to 27 checks."
+        },
+        {
+          "at": "2026-12-22T18:04:00Z",
+          "note": "freebuff: Updated POLICY.md (R7 list, twenty-five checks, table row), COMPONENTS.md and README.md (failed-write guard section, twenty-five checks) and added the m304 CHANGELOG entry."
+        },
+        {
+          "at": "2026-12-22T18:04:40Z",
+          "note": "freebuff: Closed m304: failed-write guard test added, wired into gate and CI, docs and CHANGELOG updated, gate and wrapup green."
+        }
+      ],
+      "closed": "2026-12-22T18:04:40Z",
+      "proof": "node test/errors-write-fail.test.mjs -> exit 0, 12 pass 0 fail; scratch red copy -> exit 1, 5 pass 7 fail; sh scripts/gate.sh -> exit 0, 27 checks passed (21 of 21 routes, 24 probes, 25 test checks); node .agents/handoff.mjs wrapup -> ALL CHECKS PASS"
+    },
+    {
       "id": "gate-ruff-clear-the-1018-ruff-findings",
       "title": "Gate ruff: clear the 1018 ruff findings",
       "state": "open",
@@ -824,40 +857,6 @@
         "branch": "main",
         "at": "2026-12-22T03:10:17Z",
         "expires": "2026-12-22T07:10:17Z"
-      }
-    },
-    {
-      "id": "add-offline-proof-that-post-errors-answers-5xx-o",
-      "title": "Add offline proof that POST /errors answers 5xx on a failed Supabase write (m304)",
-      "state": "open",
-      "opened": "2026-12-22T18:01:22Z",
-      "next": "Push main, run wrapup, report result.",
-      "route": "not started",
-      "owner": "freebuff",
-      "progress": [
-        {
-          "at": "2026-12-22T18:01:32Z",
-          "note": "freebuff: Claimed m304 to add an offline guard for a failed Supabase write on POST /errors."
-        },
-        {
-          "at": "2026-12-22T18:02:23Z",
-          "note": "freebuff: Added relay-worker/test/errors-write-fail.test.mjs: offline guard that POST /errors with a valid token and body answers a loud 5xx naming the write failure when Supabase refuses (non-2xx) or throws, never 200. Red proof on a scratch copy that returned 200: exit 1, 5 pass 7 fail. Restored: exit 0, 12 pass 0 fail."
-        },
-        {
-          "at": "2026-12-22T18:02:42Z",
-          "note": "freebuff: Wired test/errors-write-fail.test.mjs into relay-worker/scripts/gate.sh (syntax pass and run list) and .github/workflows/relay.yml (syntax pass and new run step), same way as m302. Fixed gate header step count to 27 checks."
-        },
-        {
-          "at": "2026-12-22T18:04:00Z",
-          "note": "freebuff: Updated POLICY.md (R7 list, twenty-five checks, table row), COMPONENTS.md and README.md (failed-write guard section, twenty-five checks) and added the m304 CHANGELOG entry."
-        }
-      ],
-      "claim": {
-        "agent": "freebuff",
-        "device": "freebuff-cloud",
-        "branch": "main",
-        "at": "2026-12-22T18:04:00Z",
-        "expires": "2026-12-22T22:04:00Z"
       }
     }
   ]
