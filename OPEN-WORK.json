@@ -858,6 +858,28 @@
         "at": "2026-12-22T03:10:17Z",
         "expires": "2026-12-22T07:10:17Z"
       }
+    },
+    {
+      "id": "offline-guard-errors-5xx-names-failing-step-and-",
+      "title": "Offline guard: /errors 5xx names failing step and no 200 on silent write (m297)",
+      "state": "open",
+      "opened": "2026-12-23T08:27:46Z",
+      "next": "Write relay-worker/test/errors-step-name-guard.test.mjs, prove red on a scratch copy then green.",
+      "route": "not started",
+      "owner": "freebuff",
+      "progress": [
+        {
+          "at": "2026-12-23T08:27:52Z",
+          "note": "freebuff: Claimed m297: offline guard that /errors 5xx names the failing step and never answers 200 on a silent Supabase write."
+        }
+      ],
+      "claim": {
+        "agent": "freebuff",
+        "device": "freebuff-cloud",
+        "branch": "main",
+        "at": "2026-12-23T08:27:52Z",
+        "expires": "2026-12-23T12:27:52Z"
+      }
     }
   ]
 }
