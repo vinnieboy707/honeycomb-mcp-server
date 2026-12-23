@@ -412,6 +412,28 @@
       "proof": "token test red exit 1 (2 pass, 4 fail) then green exit 0 (6 pass); write-error test red exit 1 (1 pass, 5 fail) then green exit 0 (6 pass)"
     },
     {
+      "id": "get-pr-6-ready-without-ci-and-close-the-relay-re",
+      "title": "get PR 6 ready without CI and close the relay refusal and failed-read reporting gap",
+      "state": "done",
+      "opened": "2026-12-23T13:49:20Z",
+      "next": "none; Chenzo must clear the GitHub Actions billing lock so PR #6 CI can start",
+      "route": "not started",
+      "owner": "freebuff",
+      "progress": [
+        {
+          "at": "2026-12-23T13:49:24Z",
+          "note": "freebuff: claim get-pr-6-ready-without-ci-and-close-the-relay-re"
+        },
+        {
+          "at": "2026-12-23T13:53:09Z",
+          "note": "freebuff: add loud console.error on refused POST /errors, add relay-refused-write-loud.test.mjs (8 checks) and relay-refusal-not-success.test.mjs (14 checks), wire both into gate.sh and relay.yml, record full suite exit codes and PT times in docs/PROOFS.md and CHANGELOG"
+        }
+      ],
+      "estimateMin": 45,
+      "closed": "2026-12-23T13:53:09Z",
+      "proof": "red/green: loud test 8 pass 0 fail exit 0, red without console.error 6 pass 2 fail exit 1; refusal test 14 pass 0 fail exit 0, red on refused write 201 ok:true id:0 12 pass 2 fail exit 1, red on failed read 200 ok:true count:0 errors:[] 8 pass 6 fail exit 1; main already ancestor of branch, 0 conflicts; all 10 local checks exit 0 at 05:52:27-05:52:59 PST"
+    },
+    {
       "id": "gate-ruff-clear-the-1018-ruff-findings",
       "title": "Gate ruff: clear the 1018 ruff findings",
       "state": "open",
@@ -919,29 +941,6 @@
         "branch": "main",
         "at": "2026-12-22T03:10:17Z",
         "expires": "2026-12-22T07:10:17Z"
-      }
-    },
-    {
-      "id": "get-pr-6-ready-without-ci-and-close-the-relay-re",
-      "title": "get PR 6 ready without CI and close the relay refusal and failed-read reporting gap",
-      "state": "open",
-      "opened": "2026-12-23T13:49:20Z",
-      "next": "add refused-write loud log test and refusal-not-success test, prove red then green",
-      "route": "not started",
-      "owner": "freebuff",
-      "progress": [
-        {
-          "at": "2026-12-23T13:49:24Z",
-          "note": "freebuff: claim get-pr-6-ready-without-ci-and-close-the-relay-re"
-        }
-      ],
-      "estimateMin": 45,
-      "claim": {
-        "agent": "freebuff",
-        "device": "freebuff-cloud",
-        "branch": "claude/ready-fixes-1",
-        "at": "2026-12-23T13:49:24Z",
-        "expires": "2026-12-23T17:49:24Z"
       }
     }
   ]

@@ -317,6 +317,26 @@ empty array, a row without an id, or a body that is not JSON) answers 200, and t
 the route never reports ok when the write did not land. It is wired into `gate.sh`
 and the relay CI workflow.
 
+## Refused-write loud guard (fleet)
+
+`test/relay-refused-write-loud.test.mjs` runs offline with dummy env strings and a
+fetch stub. It proves that `POST /errors` with no token and with a wrong token
+answers 401 `bad or missing token`, sends no request to Supabase, logs one loud
+`console.error` line (`errors write refused: bad or missing token`), and never
+echoes the token or the service key in the answer or the log. It is wired into
+`gate.sh` and the relay CI workflow.
+
+## Refusal-not-success guard (fleet)
+
+`test/relay-refusal-not-success.test.mjs` runs offline with dummy env strings and a
+fetch stub. It proves that a refused or failed write (`POST /errors` with no token,
+a wrong token, a Supabase 500, or a thrown fetch error) is never a 2xx, never
+`ok:true`, and never carries an id or count. It also proves that a refused or
+failed read (`GET /errors` with no token, a Supabase 500, a thrown fetch error, a
+failed `cell_log` fallback, a non-array answer, or a non-JSON answer) is never
+`ok:true`, never reports `count: 0`, and never reports an empty `errors` list. It is
+wired into `gate.sh` and the relay CI workflow.
+
 ## Error reporting (m292)
 
 `src/report.js` exports `reportError(err, context)`. Every Worker catch block calls
