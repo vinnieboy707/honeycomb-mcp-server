@@ -913,6 +913,28 @@
         "at": "2026-12-22T03:10:17Z",
         "expires": "2026-12-22T07:10:17Z"
       }
+    },
+    {
+      "id": "environment-variable-name-canon-and-drift-check-",
+      "title": "Environment variable name canon and drift check (m323)",
+      "state": "open",
+      "opened": "2026-12-23T22:35:20Z",
+      "next": "Build config/env-names.txt, the check, docs blocks, red/green proofs, lint and full run.",
+      "route": "not started",
+      "owner": "freebuff",
+      "progress": [
+        {
+          "at": "2026-12-23T22:35:25Z",
+          "note": "freebuff: Claim m323: one canonical environment variable name list and a drift check for code and docs."
+        }
+      ],
+      "claim": {
+        "agent": "freebuff",
+        "device": "freebuff-cloud",
+        "branch": "main",
+        "at": "2026-12-23T22:35:25Z",
+        "expires": "2026-12-24T02:35:25Z"
+      }
     }
   ]
 }
