@@ -429,32 +429,67 @@ After deploy, run `sh scripts/prove-live.sh`. It requires `/health` 200 and
 is still live. An authenticated smoke test is still needed for HMAC, dedupe, push, mail,
 history, replay, and pause.
 
-## Environment variable name canon (m323)
+## Environment variable name canon (m338)
 
 `config/env-names.txt` is the one canonical list of every environment variable
-name that the relay worker, the Python server and the deploy scripts read. It
-holds names only, never a value. `tests/test_env_canon.py` fails when scoped code
-reads a name that is not on the list, when a listed name is no longer read, or
-when this block or the block in `docs/DEPLOY.md` disagrees with
-`config/env-names.txt`. The Worker bindings `RELAY` and `AI` are not environment
-names; they live in `wrangler.toml`. `HONEYCOMB_TOKEN_<CELL>` is the one family:
-one token per cell, built as `HONEYCOMB_TOKEN_` plus the normalized cell name
-(for example `HONEYCOMB_TOKEN_CELL_BASE_EXEC`).
+name read anywhere in this repository: code, tests, workflows, `wrangler.toml`,
+Dockerfile, docker-compose.yml, systemd units, SQL seed files, manifests, docs,
+CHANGELOG, handoff records and archives. It holds names only, never a value.
+`tests/test_env_canon.py` fails when any scanned file reads a name that is not
+on the list, when a listed name is no longer read, or when this block or the
+block in `docs/DEPLOY.md` disagrees with `config/env-names.txt`. The Worker bindings
+`RELAY` and `AI` are not environment names; they live in `relay-worker/wrangler.toml`.
+`HONEYCOMB_TOKEN_<CELL>` is the one family: one token per cell, built as
+`HONEYCOMB_TOKEN_` plus the normalized cell name (for example
+`HONEYCOMB_TOKEN_CELL_BASE_EXEC`).
 
 <!-- env-name-canon:start -->
 ```
+AIRTABLE_API_KEY
+ARB_MAX_GAS_PRICE_WEI
+ARB_MIN_PROFIT_WEI
+ARB_RPC_URL
+BRAVE_API_KEY
+BROWSERBASE_API_KEY
+BROWSERBASE_PROJECT_ID
+CF_ACCOUNT_ID
 CHRONOS_DEVICE_KEY
 CHRONOS_RELEASE_BASE
+CLAUDE_PROJECT_DIR
 CLOUDFLARE_ACCOUNT_ID
+CLOUDFLARE_ACC_ID
 CLOUDFLARE_API_TOKEN
+CLOUDFLARE_TOKEN
 DRPC_KEYS_TOKEN
 DRPC_NODECORE_OWNER_ID
 DRPC_NODECORE_TOKEN
 DRPC_STATISTICS_TOKEN
+E2B_API_KEY
+EXA_API_KEY
+FAKE_CERT
+FAKE_KEY
+FAKE_PORT
+FIGMA_API_KEY
+FIRECRAWL_API_KEY
+GDRIVE_CREDENTIALS_PATH
 GITHUB_OWNER
+GITHUB_PERSONAL_ACCESS_TOKEN
 GITHUB_REPO
 GITHUB_TOKEN
+GITLAB_PERSONAL_ACCESS_TOKEN
+GIT_AUTHOR_EMAIL
+GIT_AUTHOR_NAME
+GIT_COMMITTER_EMAIL
+GIT_COMMITTER_NAME
+GIT_DIR
+GIT_INDEX_FILE
 GIT_TERMINAL_PROMPT
+GOOGLE_MAPS_API_KEY
+GRAFANA_API_KEY
+GRAFANA_URL
+HANDOFF_AGENT
+HANDOFF_DEVICE
+HANDOFF_ROOT
 HOME
 HONEYCOMB_BRANCH
 HONEYCOMB_CELL_LOG_DB
@@ -471,13 +506,28 @@ HONEYCOMB_SECRET_AUDIT_DB
 HONEYCOMB_TOKEN_<CELL>
 HONEYCOMB_URL
 HONEYCOMB_VAULT
+KEEPER_DRY_RUN
 KEEPER_HMAC_SECRET
+KEEPER_MAX_GAS_PRICE_WEI
+KEEPER_MIN_PROFIT_WEI
 KEEPER_TOKEN
+KEEPER_WEBHOOK_TOKEN
+KEEPER_WEBHOOK_URL
 LOGNAME
 MAIN_VP_RELEASE_FILE
 MAIN_VP_RELEASE_JSON
+NEON_API_KEY
+NEXT_PUBLIC_SUPABASE_URL
+NODE_TEST_CONTEXT
+NOTION_API_KEY
 NTFY_TOPIC
+PATH
+PIP_DISABLE_PIP_VERSION_CHECK
+PIP_NO_CACHE_DIR
+POSTGRES_URL
+PYTHONDONTWRITEBYTECODE
 PYTHONIOENCODING
+PYTHONUNBUFFERED
 RELAY_AGENT_URL
 RELAY_DEVICE_KEY
 RELAY_DEVICE_PUB
@@ -490,9 +540,19 @@ RELAY_WORKER_DEVICE_KEY
 REPORT_FROM
 REPORT_TO
 RESEND_API_KEY
+SENTRY_ACCESS_TOKEN
 SERVICE_ROLE_KEY
+SLACK_BOT_TOKEN
+SLACK_TEAM_ID
+SOL_COMPUTE_UNIT_PRICE
+SOL_MIN_LAMPORTS
+SSL_CERT_FILE
+STRIPE_SECRET_KEY
+STUB_ARGS_FILE
+SUPABASE_ACCESS_TOKEN
 SUPABASE_ANON_KEY
 SUPABASE_KEY
+SUPABASE_PROJECT_REF
 SUPABASE_SECRET_KEY
 SUPABASE_SERVICE_KEY
 SUPABASE_SERVICE_ROLE_KEY

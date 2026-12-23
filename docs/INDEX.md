@@ -36,6 +36,8 @@ This file lists the documents under `docs/` and the relay docs that live in
 - [REPO-PROOFS-2026-12-18.md](REPO-PROOFS-2026-12-18.md)
 - [CONNECTIONS-2026-12-18.md](CONNECTIONS-2026-12-18.md) — connection map for relay, MCP server, cells and ledger callers, with the swallowed errors fixed and the tests that guard them. — `g-repo-*` queue slice: 78 rows checked against fresh GitHub heads and local gates; 66 marked done, 12 left queued with blockers (10 not listed in proof sheet, 2 release gates red).
 
+- [canon/env-cross-repo-2026-12-23.md](canon/env-cross-repo-2026-12-23.md) — environment variable names present in this repo's files for the other two relied-on repos (`aave-keeper-base`, `honeycomb-cells`); m338.
+
 ## Skills
 
 - [skills/](skills/) — relay and Honeycomb working rules: money-safe coding, Honeycomb ops, doc-to-policy, accuracy, and cloud resources.

@@ -430,6 +430,27 @@
       "proof": "python3 -X dev -W error -m unittest tests.test_env_canon -> exit 0, 4 tests OK; red code env.RELAY_TOKN -> exit 1 (RELAY_TOKN at relay-worker/src/index.js:1467); red docs missing TMPDIR -> exit 1; restored -> exit 0; npm run lint in relay-worker -> exit 0; default run python unittest && sh relay-worker/scripts/gate.sh -> exit 0, 319 Python tests OK in 10.417 s, relay gate 29 checks passed"
     },
     {
+      "id": "environment-variable-name-canon-complete-repo-wi",
+      "title": "Environment variable name canon complete repo-wide scan (m338)",
+      "state": "done",
+      "opened": "2026-12-23T22:58:21Z",
+      "next": "Scan every repo file and add missing env names to config/env-names.txt.",
+      "route": "not started",
+      "owner": "freebuff",
+      "progress": [
+        {
+          "at": "2026-12-23T22:58:29Z",
+          "note": "freebuff: Claim m338: repo-wide environment variable name canon scan and drift check."
+        },
+        {
+          "at": "2026-12-23T23:04:25Z",
+          "note": "freebuff: Closed m338: widened env name canon from 56 to 114 entries (58 added) from a repo-wide scan, added cross-repo doc, widened drift test to 7 tests, updated both doc blocks and CHANGELOG."
+        }
+      ],
+      "closed": "2026-12-23T23:04:25Z",
+      "proof": "canon 56 -> 114 (113 exact names plus HONEYCOMB_TOKEN_<CELL>); 58 added names with file:line recorded in CHANGELOG; 313 files scanned, 0 skipped files, skipped dirs .git, relay-worker/node_modules, __pycache__, tests/__pycache__, relay-worker/.wrangler (absent .venv, dist, build); no .env.example exists in repo; tests.test_env_canon 7 tests baseline exit 0 at 15:02:11 PST; red proof temp .env.example, JS probe and workflow env key -> exit 1 at 15:02:12 PST reporting M338_FAKE_ENV_EXAMPLE (.env.example:1), M338_FAKE_CODE (m338_probe.js:1), M338_FAKE_WORKFLOW (.github/workflows/m338_probe.yml:4); removed -> exit 0 at 15:02:13 PST; npm run lint exit 0 at 15:02:29 PST; default run unittest discover 322 tests OK in 10.757 s started 15:02:29 PST and gate.sh exit 0 29 checks passed at 15:02:55 PST; no deploy, no secret value read or printed"
+    },
+    {
       "id": "gate-ruff-clear-the-1018-ruff-findings",
       "title": "Gate ruff: clear the 1018 ruff findings",
       "state": "open",
@@ -937,28 +958,6 @@
         "branch": "main",
         "at": "2026-12-22T03:10:17Z",
         "expires": "2026-12-22T07:10:17Z"
-      }
-    },
-    {
-      "id": "environment-variable-name-canon-complete-repo-wi",
-      "title": "Environment variable name canon complete repo-wide scan (m338)",
-      "state": "open",
-      "opened": "2026-12-23T22:58:21Z",
-      "next": "Scan every repo file and add missing env names to config/env-names.txt.",
-      "route": "not started",
-      "owner": "freebuff",
-      "progress": [
-        {
-          "at": "2026-12-23T22:58:29Z",
-          "note": "freebuff: Claim m338: repo-wide environment variable name canon scan and drift check."
-        }
-      ],
-      "claim": {
-        "agent": "freebuff",
-        "device": "freebuff-cloud",
-        "branch": "main",
-        "at": "2026-12-23T22:58:29Z",
-        "expires": "2026-12-24T02:58:29Z"
       }
     }
   ]

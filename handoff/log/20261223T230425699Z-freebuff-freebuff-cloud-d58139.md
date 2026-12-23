@@ -1,0 +1,6 @@
+## 2026-12-23T23:04:25Z · agent: freebuff · device: freebuff-cloud · item: environment-variable-name-canon-complete-repo-wi · branch: main
+
+- did: Closed m338: widened env name canon from 56 to 114 entries (58 added) from a repo-wide scan, added cross-repo doc, widened drift test to 7 tests, updated both doc blocks and CHANGELOG.
+- next: none
+- done: canon 56 -> 114 (113 exact names plus HONEYCOMB_TOKEN_<CELL>); 58 added names with file:line recorded in CHANGELOG; 313 files scanned, 0 skipped files, skipped dirs .git, relay-worker/node_modules, __pycache__, tests/__pycache__, relay-worker/.wrangler (absent .venv, dist, build); no .env.example exists in repo; tests.test_env_canon 7 tests baseline exit 0 at 15:02:11 PST; red proof temp .env.example, JS probe and workflow env key -> exit 1 at 15:02:12 PST reporting M338_FAKE_ENV_EXAMPLE (.env.example:1), M338_FAKE_CODE (m338_probe.js:1), M338_FAKE_WORKFLOW (.github/workflows/m338_probe.yml:4); removed -> exit 0 at 15:02:13 PST; npm run lint exit 0 at 15:02:29 PST; default run unittest discover 322 tests OK in 10.757 s started 15:02:29 PST and gate.sh exit 0 29 checks passed at 15:02:55 PST; no deploy, no secret value read or printed
+- workspace: v? · kit 1.2.1 · node v24.22.1 · python 3.12.3 · linux · hooks on · env none
