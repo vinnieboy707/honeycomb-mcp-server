@@ -8,7 +8,6 @@
  * the cursor to see every message.
  */
 
-import { readFile } from 'node:fs/promises';
 
 const TOKEN = 'test-token-not-real';
 const AI_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
@@ -89,11 +88,8 @@ const fakeAI = {
   },
 };
 
-// Load the Worker source as an ES module without a package.json.
-const source = await readFile(new URL('../src/index.js', import.meta.url), 'utf8');
-const worker = (
-  await import('data:text/javascript;base64,' + Buffer.from(source, 'utf8').toString('base64'))
-).default;
+// Load the real Worker module so its report.js import resolves.
+const worker = (await import(new URL('../src/index.js', import.meta.url).href + '?m292=1')).default;
 
 const kv = new FakeKV(3);
 const env = { RELAY: kv, RELAY_TOKEN: TOKEN, AI: fakeAI };
@@ -236,7 +232,7 @@ check(
   page.status === 200 && page.type.includes('text/html') && page.body.includes('<title>Honeycomb relay</title>'),
   String(page.status)
 );
-check('GET / page posts to /reply and /note', page.body.includes('\"/reply\"') && page.body.includes('\"/note\"'));
+check('GET / page posts to /reply and /note', page.body.includes('"/reply"') && page.body.includes('"/note"'));
 const pageNoToken = await call('/');
 check('GET / without a token is 401', pageNoToken.status === 401, String(pageNoToken.status));
 

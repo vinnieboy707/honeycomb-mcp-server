@@ -28,10 +28,13 @@ windows are frozen. `test/regression.test.mjs` reads both Worker source files. (
 IV.4.1)
 
 R3. No wallet key, no transaction signing, no send. The Worker holds no wallet or
-transaction key and no Supabase key, and it never signs or sends a transaction. Its one
-key is the Ed25519 device key `RELAY_DEVICE_KEY` of the approved device `relay-worker`,
-a Worker secret that only signs project loop copies to `relay-agent`; the owner revokes it
-in the portal. (III.3.1, IX.9.1)
+transaction key, and it never signs or sends a transaction. It holds the Ed25519 device
+key `RELAY_DEVICE_KEY` of the approved device `relay-worker`, a Worker secret that only
+signs project loop copies to `relay-agent`; the owner revokes it in the portal. It also
+holds one Supabase key for the `/errors` pair only: `GET /errors` reads
+`public.error_log` (fallback `public.cell_log`), `POST /errors` writes one validated
+row to `public.error_log`, and the key is never logged or echoed. Every other route
+holds no Supabase key. (III.3.1, IX.9.1)
 
 R4. One secret, one place. `RELAY_TOKEN` and `RELAY_DEVICE_KEY` are Worker secrets.
 `relay-agent` reads neither: it checks device signatures. A secret is never in a file of
@@ -44,14 +47,18 @@ and the relay kinds forced. A new column needs a line in `supabase/README.md` fi
 R6. A change is disclosed. A change to a frozen fact needs the reason in the commit
 message and a line in `README.md`. A silent change is a regression. (VIII.8.1)
 
-R7. The check runs before the deploy. All twelve checks must pass, and
-`sh scripts/gate.sh` runs the syntax pass and all twelve in one command:
-`node test/fake-kv.test.mjs`, `node test/keeper.test.mjs`,
-`node test/relay-agent.test.mjs`, `node test/regression.test.mjs`,
-`node test/components.test.mjs`, `node test/trading.test.mjs`,
-`node test/docs.test.mjs`, `node test/quoter-preflight.test.mjs`,
+R7. The check runs before the deploy. ESLint, the local all-route proof and all
+twenty-six checks must pass, and `sh scripts/gate.sh` runs the syntax pass, ESLint,
+the local all-route proof and all twenty-six in one command:
+`sh scripts/prove-all-routes.sh`, `node test/fake-kv.test.mjs`, `node test/keeper.test.mjs`,
+`node test/relay-agent.test.mjs`, `node test/relay-loop.test.mjs`,
+`node test/regression.test.mjs`, `node test/components.test.mjs`,
+`node test/trading.test.mjs`, `node test/docs.test.mjs`,
+`node test/rollback-doc.test.mjs`, `node test/executive-override-doc.test.mjs`,
+`node test/errors-route.test.mjs`, `node test/errors-route-guard.test.mjs`, `node test/errors-write.test.mjs`, `node test/errors-write-guard.test.mjs`, `node test/errors-write-fail.test.mjs`, `node test/errors-step-name-guard.test.mjs`, `node test/report-error.test.mjs`, `node test/error-path.test.mjs`, `node test/token-split.test.mjs`, `node test/quoter-preflight.test.mjs`,
 `node test/intent-gate.test.mjs`, `node skills/check.mjs`,
-`node test/intent-preflight.test.mjs`, and `node test/main-vp-release.test.mjs`. A
+`node test/intent-preflight.test.mjs`, `node test/main-vp-release.test.mjs`,
+`node test/deploy-live-proof-guard.test.mjs`, and `node test/deploy-preflight-guard.test.mjs`. A
 deploy with a red check is not allowed. (V.5.1, VIII.8.2)
 
 R8. Documentation is part of the product. A route with no README line is an
@@ -92,7 +99,7 @@ signs no transaction. (III.3.1, X.10.1)
 | R4 | review, plus the token scrub in `src/core.js` and `src/index.js`; `test/relay-loop.test.mjs` checks no KV value holds the token or the device key | a token or the device key could reach a log, KV or an error body |
 | R5 | `supabase/functions/relay-agent/index.ts` allowlist, and its loop door with project `relay`, mode `live` and the relay kinds forced; `test/relay-agent.test.mjs`, `test/regression.test.mjs` checks `loop:*` | a column outside the list is sent, or a loop row could name another project, mode or kind |
 | R6 | this file and the commit rule | a frozen fact changes with no reason |
-| R7 | `scripts/gate.sh`, the syntax pass and twelve checks, run before the deploy | a check is red |
+| R7 | `scripts/gate.sh`, the syntax pass and twenty-six checks, run before the deploy | a check is red |
 | R8 | `test/regression.test.mjs`, check `docs:*`; `test/docs.test.mjs` | README lost a route, or a route, cron, key, config value, or deploy command is missing |
 | R9 | review of `src/core.js`, plus the known-price check in `test/fake-kv.test.mjs` | a USD number is invented, or the candle price stops matching the square root it reads |
 | R10 | `src/core.js` and `src/index.js` guards and logs, the loop copy under `ctx.waitUntil`, review, `test/relay-agent.test.mjs` | a missing binding or RPC stops the mailbox silently, or a slow or failing loop copy changes an answer |

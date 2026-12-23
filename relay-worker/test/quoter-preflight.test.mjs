@@ -181,13 +181,6 @@ const sqrtFromPrice = (price0, price1, dec0, dec1) => {
   const rawRatio = (price0 / price1) * 10 ** (dec1 - dec0);
   return BigInt(Math.floor(Math.sqrt(rawRatio) * 2 ** 96));
 };
-const BASE_WETH = "0x4200000000000000000000000000000000000006";
-const BASE_USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
-const BASE_CBBTC = "0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf";
-const BASE_CBZEC = "0xB2000000000000000000008501b13360000cb2EC";
-const ARB_WETH = "0x82aF49447D8a07e3bd95BD0d56f35241523fBab1";
-const ARB_USDC = "0xaf88d065e77c8cC2239327C5EDb3A432268e5831";
-
 function mockFetch(opts) {
   const sqrtByPool = {};
   for (const [pool, sqrt] of Object.entries(opts.sqrtByPool || {})) sqrtByPool[pool.toLowerCase()] = sqrt;

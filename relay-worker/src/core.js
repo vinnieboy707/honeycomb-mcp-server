@@ -35,7 +35,6 @@ import {
   loopTarget,
   raiseAlert,
   readBody,
-  same,
   sendReport,
   toLoop,
   tokenOk,
@@ -51,6 +50,7 @@ import {
 } from "./core-candles.js";
 
 import { page } from "./core-page.js";
+import { reportError } from "./report.js";
 /* ----------------------------------------------------------------- page */
 
 
@@ -71,7 +71,7 @@ async function route(req, env, ctx) {
 
     if (path === "/note" && req.method === "POST") {
       if (await tokenOk(req, env, false) !== true) return json({ ok: false, error: "bad or missing token" }, 401);
-      const body = await readBody(req);
+      const body = await readBody(req, env);
       if (!body) return json({ ok: false, error: "body must be JSON" }, 400);
       const project = body.project == null ? PROJECT_DEFAULT : body.project;
       if (typeof project !== "string" || !PROJECT_PATTERN.test(project)) {
@@ -95,7 +95,7 @@ async function route(req, env, ctx) {
 
     if (path === "/reply" && req.method === "POST") {
       if (await tokenOk(req, env, false) !== true) return json({ ok: false, error: "bad or missing token" }, 401);
-      const body = await readBody(req);
+      const body = await readBody(req, env);
       if (!body) return json({ ok: false, error: "body must be JSON" }, 400);
       const r = await addNote(env, "buffy", body.text, undefined, deviceOf(req));
       if (r.error) return json(r, 400);
@@ -108,7 +108,7 @@ async function route(req, env, ctx) {
     // The short alert channel: a red message, with optional one-hour dedup by key.
     if (path === "/alert" && req.method === "POST") {
       if (await tokenOk(req, env, false) !== true) return json({ ok: false, error: "bad or missing token" }, 401);
-      const body = await readBody(req);
+      const body = await readBody(req, env);
       if (!body) return json({ ok: false, error: "body must be JSON" }, 400);
       const text = String(body.text == null ? "" : body.text).trim();
       if (!text) return json({ ok: false, error: "text is empty" }, 400);
@@ -133,7 +133,7 @@ async function route(req, env, ctx) {
     // The keeper says it is alive. The 5 minute cron checks this.
     if (path === "/heartbeat" && req.method === "POST") {
       if (await tokenOk(req, env, false) !== true) return json({ ok: false, error: "bad or missing token" }, 401);
-      const body = await readBody(req);
+      const body = await readBody(req, env);
       const note = body && typeof body.note === "string" ? body.note.trim().slice(0, 200) : "";
       const ts = Date.now();
       const device = deviceOf(req);
@@ -192,6 +192,7 @@ async function route(req, env, ctx) {
         try {
           records.push(JSON.parse(raw));
         } catch (e) {
+          await reportError(e, { env: env, route: "route", source: "src/core.js:193" });
           const why = "damaged day record skipped: " + names[i] + ": " + (e && e.message ? e.message : String(e));
           console.log(why);
           warnings.push(why);
@@ -207,6 +208,7 @@ async function route(req, env, ctx) {
         try {
           failures.push(JSON.parse(raw));
         } catch (e) {
+          await reportError(e, { env: env, route: "route", source: "src/core.js:208" });
           const why = "damaged loop failure record skipped: " + failNames[i] + ": " + (e && e.message ? e.message : String(e));
           console.log(why);
           warnings.push(why);
@@ -235,6 +237,7 @@ async function route(req, env, ctx) {
         try {
           rec = JSON.parse(raw);
         } catch (e) {
+          await reportError(e, { env: env, route: "route", source: "src/core.js:236" });
           console.log("newest day record damaged: " + newestKey + ": " + (e && e.message ? e.message : String(e)));
           rec = null;
         }
@@ -271,6 +274,7 @@ async function route(req, env, ctx) {
         try {
           rec = JSON.parse(raw);
         } catch (e) {
+          await reportError(e, { env: env, route: "route", source: "src/core.js:272" });
           const why = "damaged candle row skipped: " + names[i] + ": " + (e && e.message ? e.message : String(e));
           console.log(why);
           warnings.push(why);
@@ -307,7 +311,7 @@ async function route(req, env, ctx) {
 
     if (path === "/ai" && req.method === "POST") {
       if (await tokenOk(req, env, false) !== true) return json({ ok: false, error: "bad or missing token" }, 401);
-      const body = await readBody(req);
+      const body = await readBody(req, env);
       if (!body) return json({ ok: false, error: "body must be JSON" }, 400);
       const prompt = String(body.prompt == null ? "" : body.prompt).trim().slice(0, MAX_PROMPT);
       if (!prompt) return json({ ok: false, error: "prompt is empty" }, 400);
@@ -318,6 +322,7 @@ async function route(req, env, ctx) {
         const text = await askAI(env, model, system, prompt);
         return json({ ok: true, model: model, text: text });
       } catch (error) {
+        await reportError(error, { env: env, route: "route", source: "src/core.js:319" });
         const why = hideToken(error && error.message ? error.message : error, env.RELAY_TOKEN);
         return json({ ok: false, error: "AI call failed: " + why }, 502);
       }
@@ -325,7 +330,7 @@ async function route(req, env, ctx) {
 
     if (path === "/embed" && req.method === "POST") {
       if (await tokenOk(req, env, false) !== true) return json({ ok: false, error: "bad or missing token" }, 401);
-      const body = await readBody(req);
+      const body = await readBody(req, env);
       if (!body) return json({ ok: false, error: "body must be JSON" }, 400);
       let list;
       if (Array.isArray(body.texts)) list = body.texts.map(function (t) { return String(t == null ? "" : t); });
@@ -343,6 +348,7 @@ async function route(req, env, ctx) {
         if (vectors.length === 0) throw new Error("no vectors came back");
         return json({ ok: true, model: EMBED_MODEL, width: vectors[0].length, count: vectors.length, vectors: vectors });
       } catch (error) {
+        await reportError(error, { env: env, route: "route", source: "src/core.js:344" });
         const why = hideToken(error && error.message ? error.message : error, env.RELAY_TOKEN);
         return json({ ok: false, error: "embedding call failed: " + why }, 502);
       }
@@ -362,6 +368,7 @@ export default {
     try {
       res = await route(req, env, ctx);
     } catch (error) {
+      await reportError(error, { env: env, route: "callback", source: "src/core.js:363" });
       const why = hideToken(error && error.message ? error.message : error, env && env.RELAY_TOKEN);
       console.log("relay route error: " + why);
       res = json({ ok: false, error: "relay error: " + why }, 500);
@@ -378,6 +385,7 @@ export default {
         })
       );
     } catch (error) {
+      await reportError(error, { env: env, route: "callback", source: "src/core.js:379" });
       console.error("request log line failed: " + (error && error.message ? error.message : String(error)));
     }
     return res;

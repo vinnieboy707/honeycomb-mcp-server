@@ -19,24 +19,24 @@ import {
   RPC_URLS,
   addNote,
   buildReport,
-  json,
   raiseAlert,
-  same,
   sendReport,
 } from "./core-base.js";
+import { reportError } from "./report.js";
 /* ------------------------------------------------------------- keeper */
 
-export function hostOf(url) {
+export function hostOf(url, env) {
   try {
     return new URL(url).host;
   } catch (e) {
+    void reportError(e, { env: env, route: "hostOf", source: "src/core-keeper.js:30" });
     console.log("URL host lookup failed: " + (e && e.message ? e.message : String(e)));
     return url;
   }
 }
 
 // Ask each endpoint in turn. Throw with every reason when all of them fail.
-export async function rpc(method, params) {
+export async function rpc(method, params, env) {
   const failures = [];
   for (let i = 0; i < RPC_URLS.length; i = i + 1) {
     try {
@@ -47,21 +47,22 @@ export async function rpc(method, params) {
         signal: AbortSignal.timeout(OUTBOUND_TIMEOUT_MS),
       });
       if (!res.ok) {
-        const why = method + " -> HTTP " + res.status + " at " + hostOf(RPC_URLS[i]);
+        const why = method + " -> HTTP " + res.status + " at " + hostOf(RPC_URLS[i], env);
         failures.push(why);
         console.log("RPC host failed: " + why);
         continue;
       }
       const data = await res.json();
       if (!data || data.error) {
-        const why = method + " -> " + ((data && data.error && data.error.message) || "RPC error") + " at " + hostOf(RPC_URLS[i]);
+        const why = method + " -> " + ((data && data.error && data.error.message) || "RPC error") + " at " + hostOf(RPC_URLS[i], env);
         failures.push(why);
         console.log("RPC host failed: " + why);
         continue;
       }
       return data.result;
     } catch (error) {
-      const why = method + " -> " + (error && error.message ? error.message : error) + " at " + hostOf(RPC_URLS[i]);
+      await reportError(error, { env: env, route: "rpc", source: "src/core-keeper.js:61" });
+      const why = method + " -> " + (error && error.message ? error.message : error) + " at " + hostOf(RPC_URLS[i], env);
       failures.push(why);
       console.log("RPC host failed: " + why);
     }
@@ -92,7 +93,7 @@ function liquidatorOf(log) {
 
 // Count this operator's Liquidations on the Aave V3 Pool over the last day.
 // A chunk that fails is skipped and counted, so one bad range does not hide the rest.
-async function scanLiquidations(block) {
+async function scanLiquidations(block, env) {
   const from = Math.max(0, block - DAY_BLOCKS + 1);
   let liquidations = 0;
   let failed = 0;
@@ -109,9 +110,10 @@ async function scanLiquidations(block) {
           toBlock: "0x" + end.toString(16),
           topics: [LIQ_TOPIC],
         },
-      ]);
+      ], env);
       if (!Array.isArray(logs)) throw new Error("eth_getLogs returned no log list");
     } catch (error) {
+      await reportError(error, { env: env, route: "scanLiquidations", source: "src/core-keeper.js:112" });
       failed = failed + 1;
       const why = error && error.message ? error.message : String(error);
       reasons.push(why);
@@ -135,7 +137,7 @@ export async function keeperCheck(env) {
   let text;
   let rec = null;
   try {
-    block = Number(BigInt(await rpc("eth_blockNumber", [])));
+    block = Number(BigInt(await rpc("eth_blockNumber", [], env)));
     step = "eth_getLogs";
     const from = block - KEEPER_DEPTH + 1;
     const logs = await rpc("eth_getLogs", [
@@ -144,26 +146,27 @@ export async function keeperCheck(env) {
         fromBlock: "0x" + from.toString(16),
         toBlock: "0x" + block.toString(16),
       },
-    ]);
+    ], env);
     if (!Array.isArray(logs)) throw new Error("eth_getLogs returned no log list");
     const count = logs.length;
     step = "eth_getBalance";
-    const operatorWei = await rpc("eth_getBalance", [KEEPER_OPERATOR, "latest"]);
-    const ownerWei = await rpc("eth_getBalance", [KEEPER_OWNER, "latest"]);
+    const operatorWei = await rpc("eth_getBalance", [KEEPER_OPERATOR, "latest"], env);
+    const ownerWei = await rpc("eth_getBalance", [KEEPER_OWNER, "latest"], env);
     step = "eth_getTransactionCount";
-    const nonce = Number(BigInt(await rpc("eth_getTransactionCount", [KEEPER_OPERATOR, "latest"])));
+    const nonce = Number(BigInt(await rpc("eth_getTransactionCount", [KEEPER_OPERATOR, "latest"], env)));
 
     // These two are nice to have, so a failure here does not fail the whole check.
     let gasGwei = "unknown";
     let gasError = "";
     try {
-      gasGwei = gwei(await rpc("eth_gasPrice", []));
+      gasGwei = gwei(await rpc("eth_gasPrice", [], env));
     } catch (error) {
+      await reportError(error, { env: env, route: "keeperCheck", source: "src/core-keeper.js:159" });
       gasGwei = "unknown";
       gasError = error && error.message ? error.message : String(error);
       console.log("keeper gas price read failed: " + gasError);
     }
-    const scan = await scanLiquidations(block);
+    const scan = await scanLiquidations(block, env);
 
     text =
       "keeper check: block " +
@@ -201,6 +204,7 @@ export async function keeperCheck(env) {
       };
       await env.RELAY.put(DAY_KEY_PREFIX + rec.day, JSON.stringify(rec), { expirationTtl: 7776000 });
     } catch (error) {
+      await reportError(error, { env: env, route: "keeperCheck", source: "src/core-keeper.js:201" });
       const why = error && error.message ? error.message : String(error);
       const line = "day record not saved: " + why;
       console.log(line);
@@ -233,6 +237,7 @@ export async function keeperCheck(env) {
       );
     }
   } catch (error) {
+    await reportError(error, { env: env, route: "keeperCheck", source: "src/core-keeper.js:233" });
     const why = error && error.message ? error.message : String(error);
     text = "keeper check failed at " + step + (block ? " (block " + block + ")" : "") + ": " + why;
     rec = null;
@@ -253,6 +258,7 @@ export async function keeperCheck(env) {
       console.log(noteError);
     }
   } catch (error) {
+    await reportError(error, { env: env, route: "keeperCheck", source: "src/core-keeper.js:253" });
     noteError = "keeper note not saved: " + (error && error.message ? error.message : String(error));
     console.log(noteError);
   }
@@ -272,6 +278,7 @@ export async function watchdog(env) {
       last = Number(beat.ts || 0);
       note = String(beat.note || "");
     } catch (e) {
+      await reportError(e, { env: env, route: "watchdog", source: "src/core-keeper.js:272" });
       damage = e && e.message ? e.message : String(e);
       console.log("heartbeat record damaged, treating as no heartbeat: " + damage);
     }

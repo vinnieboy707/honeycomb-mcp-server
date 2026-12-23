@@ -20,92 +20,367 @@
       "proof": "kit 1.1.1 tests rerun 2026-12-19 03:05Z: all 35 canaries went red (21 of 21 tests/test_*.py, 14 of 14 relay-worker tests); python-unittest caught 28 of 60 mutants (47%), relay-worker 21 of 37 (57%)"
     },
     {
-      "id": "final-pass-chaos-suite-tool-cannot-break",
-      "title": "Final pass: chaos-suite tool cannot break",
-      "state": "done",
-      "opened": "2026-12-19T01:28:31Z",
-      "next": "write a failing test that a missing chaos scenario script fails the suite",
-      "route": "not started",
-      "owner": "claude",
-      "progress": [
-        {
-          "at": "2026-12-19T04:43:35Z",
-          "note": "claude: chore: claim"
-        },
-        {
-          "at": "2026-12-19T04:45:29Z",
-          "note": "claude: run_chaos_suite fails a missing or crashing scenario; SKIP only on exit 2 with RESULT: SKIP"
-        }
-      ],
-      "estimateMin": 30,
-      "closed": "2026-12-19T04:45:29Z",
-      "proof": "red 2026-12-19T04:43:52Z (2 failures), green 04:44:02Z; deleted-scenario copy exits 1 at 04:44:08Z"
-    },
-    {
-      "id": "ready-relay-test-that-a-token-prefix-is-refused",
-      "title": "Ready: relay test that a token prefix is refused",
-      "state": "done",
-      "opened": "2026-12-19T04:33:50Z",
-      "next": "add relay checks that a token prefix and a longer token are 401; prove the length-check mutant dies",
-      "route": "READINESS.md R-SEC-3",
-      "owner": "claude",
-      "progress": [
-        {
-          "at": "2026-12-19T04:46:02Z",
-          "note": "claude: chore: claim"
-        },
-        {
-          "at": "2026-12-19T04:46:55Z",
-          "note": "claude: relay tests refuse a token prefix and a longer token; length-check mutant of same() now dies"
-        }
-      ],
-      "estimateMin": 20,
-      "closed": "2026-12-19T04:46:55Z",
-      "proof": "mutant red 2026-12-19T04:46:10Z (4 FAIL, gate exit 2); old test survived it 04:46:11Z; real gate green 04:46:15Z"
-    },
-    {
-      "id": "ready-token-auth-on-mcp-chat-sse-beyond-loopback",
-      "title": "Ready: token auth on /mcp /chat /sse beyond loopback",
-      "state": "done",
-      "opened": "2026-12-19T04:33:50Z",
-      "next": "none; Chenzo decides LAN exposure via HONEYCOMB_HOST + HONEYCOMB_HTTP_TOKEN, and the Docker token",
-      "route": "READINESS.md R-SEC-1",
-      "owner": "claude",
-      "progress": [
-        {
-          "at": "2026-12-19T04:49:09Z",
-          "note": "claude: chore: claim"
-        },
-        {
-          "at": "2026-12-19T04:59:45Z",
-          "note": "claude: HTTP safe by default: 127.0.0.1 bind, non-loopback refused without token, bearer token on /mcp /chat /messages /sse, CORS allow-list"
-        }
-      ],
-      "estimateMin": 120,
-      "closed": "2026-12-19T04:59:45Z",
-      "proof": "red 2026-12-19T04:55:04Z (5 fail, 16 error), green 04:56:06Z; CLI probe 04:58:34Z: no token exit 2, 401 without / 200 with token"
-    },
-    {
-      "id": "ready-relay-gate-syntax-pass-must-catch-esm-erro",
-      "title": "Ready: relay gate syntax pass must catch ESM errors",
+      "id": "ready-pin-a-javascript-linter-for-relay-worker",
+      "title": "Ready: pin a JavaScript linter for relay-worker",
       "state": "done",
       "opened": "2026-12-19T04:33:52Z",
-      "next": "test that a planted ESM syntax error fails gate step 1, then check src .js as modules",
-      "route": "READINESS.md R-MAIN-1",
+      "next": "Wire npm run lint into relay-worker/scripts/gate.sh and the relay CI workflow, record the m285 docs and CHANGELOG, close the item and push.",
+      "route": "READINESS.md R-COR-11",
       "owner": "claude",
       "progress": [
         {
-          "at": "2026-12-19T04:47:09Z",
-          "note": "claude: chore: claim"
+          "at": "2026-12-22T13:33:18Z",
+          "note": "freebuff: Claim ready-pin-a-javascript-linter-for-relay-worker (m285): pin ESLint for relay-worker and run it inside the gate."
         },
         {
-          "at": "2026-12-19T04:48:17Z",
-          "note": "claude: relay gate step 1 checks src .js as ES modules and exits 1 on a syntax error"
+          "at": "2026-12-22T13:33:27Z",
+          "note": "freebuff: Pin eslint 10.17.0 and @eslint/js 10.0.1 in relay-worker/package.json with a lockfile, add eslint.config.js with Worker/Node globals and commented rule choices, and fix all 67 lint findings."
+        },
+        {
+          "at": "2026-12-22T13:33:27Z",
+          "note": "freebuff: Run pinned ESLint inside relay-worker/scripts/gate.sh as step 2 and in the relay CI workflow; record the m285 lint rules, red/green proof and counts in README, POLICY and CHANGELOG."
         }
       ],
-      "estimateMin": 20,
-      "closed": "2026-12-19T04:48:17Z",
-      "proof": "red 2026-12-19T04:47:43Z (planted errors passed step 1), green 04:47:55Z; planted copy fails at step 1 exit 1 at 04:48:06Z"
+      "estimateMin": 60,
+      "closed": "2026-12-22T13:33:27Z",
+      "proof": "ESLint 10.17.0 pinned with @eslint/js 10.0.1 and lockfile; npm run lint exit 0 with 0 findings; gate step 2 runs lint and exits 2 on a finding; gate exit 0; 315 Python tests OK"
+    },
+    {
+      "id": "prove-relay-token-split-for-keeper-routes-and-co",
+      "title": "prove relay token split for keeper routes and core routes (m256)",
+      "state": "done",
+      "opened": "2026-12-22T05:52:11Z",
+      "next": "Chenzo confirms no deploy is needed; aave-keeper-base docs updated separately for m256.",
+      "route": "not started",
+      "owner": "freebuff",
+      "progress": [
+        {
+          "at": "2026-12-22T05:52:16Z",
+          "note": "freebuff: Claim m256 token split proof."
+        },
+        {
+          "at": "2026-12-22T05:52:36Z",
+          "note": "freebuff: Add token-split.test.mjs proving /keeper* refuses RELAY_TOKEN and accepts KEEPER_TOKEN, /note and /errors refuse KEEPER_TOKEN and accept RELAY_TOKEN, and no code or doc names the missing token env var; add gate entry and m256 docs line with source dd2004f1 and read time 2026-12-21 15:17 PT."
+        }
+      ],
+      "closed": "2026-12-22T05:52:36Z",
+      "proof": "gate 17 checks exit 0; token-split 16 pass exit 0"
+    },
+    {
+      "id": "prove-errors-is-wired-and-ready-to-deploy-m268",
+      "title": "Prove /errors is wired and ready to deploy (m268)",
+      "state": "done",
+      "opened": "2026-12-22T09:05:37Z",
+      "next": "Chenzo sets Worker secrets SUPABASE_URL, a Supabase service key and RELAY_TOKEN, sets project secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, runs sh relay-worker/scripts/gate.sh, deploys honeycomb-relay and proves /errors 401/401/200.",
+      "route": "not started",
+      "owner": "freebuff",
+      "progress": [
+        {
+          "at": "2026-12-22T09:05:44Z",
+          "note": "freebuff: Claim m268 to prove /errors wiring and deploy readiness."
+        },
+        {
+          "at": "2026-12-22T09:08:25Z",
+          "note": "freebuff: Proved GET /errors is wired with RELAY_TOKEN only and the public.error_log read; strengthened errors-route.test.mjs to fail on route removal or loosened auth; added m268 deploy steps with exact secret names to README and docs/CHANGELOG."
+        }
+      ],
+      "closed": "2026-12-22T09:08:25Z",
+      "proof": "route in relay-worker/src/index.js reads RELAY_TOKEN and public.error_log via GET; red/green proofs captured; no deploy run"
+    },
+    {
+      "id": "check-relay-secret-names-in-workspace-env-and-re",
+      "title": "Check relay secret names in workspace env and record m271 table",
+      "state": "done",
+      "opened": "2026-12-22T09:39:24Z",
+      "next": "Chenzo sets the missing names in project Secrets and the Worker env, then the m262 deploy can proceed",
+      "route": "not started",
+      "owner": "freebuff",
+      "progress": [
+        {
+          "at": "2026-12-22T09:40:42Z",
+          "note": "freebuff: Checked workspace env names for relay secrets, added m271 presence table to relay-worker/README.md and CHANGELOG; no relay, Supabase, Cloudflare or keeper name was present, so no alias change and no deploy."
+        }
+      ],
+      "closed": "2026-12-22T09:40:42Z",
+      "proof": "m271 table records none of the relay names set in the workspace env at 2026-12-22 01:38 PST"
+    },
+    {
+      "id": "prove-get-errors-guard-locally-with-fake-binding",
+      "title": "Prove GET /errors guard locally with fake bindings (m280)",
+      "state": "done",
+      "opened": "2026-12-22T13:17:47Z",
+      "next": "Chenzo sets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in project Secrets and RELAY_TOKEN, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY as Worker secrets, then deploys honeycomb-relay and proves /errors live 401/401/200.",
+      "route": "not started",
+      "owner": "freebuff",
+      "progress": [
+        {
+          "at": "2026-12-22T13:17:53Z",
+          "note": "freebuff: Claim m280 to prove the GET /errors guard locally with dummy env bindings, no deploy."
+        },
+        {
+          "at": "2026-12-22T13:19:01Z",
+          "note": "freebuff: Add relay-worker/test/errors-route-guard.test.mjs proving GET /errors 401 no token, 401 wrong token, and dummy-token upstream reach with the body naming the result; wire it into gate.sh as check 18."
+        },
+        {
+          "at": "2026-12-22T13:19:01Z",
+          "note": "freebuff: Record the m280 local guard proof, live /errors 404 read time, the 18-check gate count, and the one remaining deploy step in README, POLICY, RELAY-LIVE-VS-MAIN and CHANGELOG."
+        },
+        {
+          "at": "2026-12-22T13:19:55Z",
+          "note": "freebuff: Close m280 after pushing the local guard test, 18-check gate wiring, docs and CHANGELOG on main."
+        }
+      ],
+      "closed": "2026-12-22T13:19:55Z",
+      "proof": "node test/errors-route-guard.test.mjs tokenless/wrong-token/upstream exit 0/0/0; red proof exit 1; sh relay-worker/scripts/gate.sh exit 0 (18 checks); python unittest 315 tests OK exit 0; remote main 0c154ff"
+    },
+    {
+      "id": "add-deploy-and-prove-script-for-honeycomb-relay-",
+      "title": "Add deploy-and-prove script for honeycomb-relay (m287)",
+      "state": "done",
+      "opened": "2026-12-22T13:49:27Z",
+      "next": "Add docs/DEPLOY.md with the one-line command, link it from docs/INDEX.md and README, record CHANGELOG, close the item and push.",
+      "route": "not started",
+      "owner": "freebuff",
+      "progress": [
+        {
+          "at": "2026-12-22T13:49:32Z",
+          "note": "freebuff: Claim m287 to add relay-worker/scripts/deploy-and-prove.sh with a --dry-run mode and the one-line docs/DEPLOY.md command."
+        },
+        {
+          "at": "2026-12-22T13:49:42Z",
+          "note": "freebuff: Add relay-worker/scripts/deploy-and-prove.sh: deploy with pinned wrangler@4 then prove GET /errors live (401 no token, 401 wrong token, 200 right RELAY_TOKEN), read the three names from env only, refuse with exit 1 if any is missing, never print a secret; --dry-run skips the deploy. Add sh -n checks to gate.sh and CI."
+        },
+        {
+          "at": "2026-12-22T13:49:43Z",
+          "note": "freebuff: Add docs/DEPLOY.md with the one-line deploy-and-prove command and --dry-run mode, link it from docs/INDEX.md and relay-worker/README.md, and record the m287 proof in CHANGELOG."
+        }
+      ],
+      "closed": "2026-12-22T13:49:43Z",
+      "proof": "deploy-and-prove.sh added with env-only inputs, --dry-run and secret-safe output; dry-run against live reported HTTP 404 on all three checks and exited 1; missing CLOUDFLARE_API_TOKEN exited 1 with names-only message; gate exit 0"
+    },
+    {
+      "id": "trace-error-log-write-path-and-prove-error-path-",
+      "title": "Trace error_log write path and prove error-path test (m289)",
+      "state": "done",
+      "opened": "2026-12-22T14:08:17Z",
+      "next": "Record the trace and exact missing-call-site reason in README and CHANGELOG, close the item and push.",
+      "route": "not started",
+      "owner": "freebuff",
+      "progress": [
+        {
+          "at": "2026-12-22T14:08:31Z",
+          "note": "freebuff: Claim m289 to trace the error_log write path, prove the real client against a fake Supabase, and add a loud-failure guard test."
+        },
+        {
+          "at": "2026-12-22T14:08:32Z",
+          "note": "freebuff: Add relay-worker/test/error-path.test.mjs and test/helpers/error-log.mjs (verbatim writeError client from aave-keeper-base src/error-log.mjs at 0bea432): send one fake error to a fake Supabase fetch, assert project/kind/severity/subject/detail/source, row columns, dummy-key headers and California read time, and guard that failed writes answer FAILED, never ok:true. Wire into gate.sh and CI."
+        },
+        {
+          "at": "2026-12-22T14:08:32Z",
+          "note": "freebuff: Record the m289 trace: no public.error_log writer exists in honeycomb-mcp-server (GET /errors is read-only, relay-agent has no error_log table, cell_log.py writes cell_log via cell_log_write with a silent SQLite fallback); the real writeError client in aave-keeper-base has no production call site, so the exact reason is a missing call site. Update README, POLICY gate count to 19 checks and CHANGELOG."
+        }
+      ],
+      "closed": "2026-12-22T14:08:32Z",
+      "proof": "Trace and exact missing-call-site evidence recorded; relay-worker/test/error-path.test.mjs proves real writeError sends project/kind/severity/subject/detail/source to fake Supabase and reports FAILED on error; red exit 1, green exit 0, gate exit 0"
+    },
+    {
+      "id": "ready-add-post-errors-write-door-to-relay-worker",
+      "title": "Ready: add POST /errors write door to relay Worker (m290)",
+      "state": "done",
+      "opened": "2026-12-22T14:22:46Z",
+      "next": "Push main and wrap up.",
+      "route": "not started",
+      "owner": "freebuff",
+      "progress": [
+        {
+          "at": "2026-12-22T14:22:50Z",
+          "note": "freebuff: Claim ready-add-post-errors-write-door-to-relay-worker (m290): add the POST /errors write door to the relay Worker."
+        },
+        {
+          "at": "2026-12-22T14:22:58Z",
+          "note": "freebuff: Document the POST /errors write door in README, COMPONENTS, RELAY-LIVE-VS-MAIN, DEPLOY, POLICY and AGENTS, and widen the contract errors row and no_service_role rule to allow the validated error_log write only; deploy still waits on Chenzo's secrets."
+        },
+        {
+          "at": "2026-12-22T14:23:10Z",
+          "note": "freebuff: Add POST /errors to relay-worker/src/index.js with the RELAY_TOKEN bearer guard, six-field validation (400 names the missing field), 16384-byte body cap (413), Supabase POST to public.error_log, 201 with row id and 502 with the reason on failure; add test/errors-write.test.mjs with dummy bindings and a recording fake fetch, wire it into gate.sh and CI, and update route-count and token tests."
+        }
+      ],
+      "closed": "2026-12-22T14:23:10Z",
+      "proof": "Red proof: making the write path return 201 on failure made errors-write.test.mjs exit 1 (26 pass, 5 fail); restored, exit 0 (31 pass, 0 fail); gate exit 0."
+    },
+    {
+      "id": "ready-report-every-relay-error-to-post-errors-m2",
+      "title": "Ready: report every relay error to POST /errors (m292)",
+      "state": "done",
+      "opened": "2026-12-22T14:43:44Z",
+      "next": "Push main and wrap up.",
+      "route": "not started",
+      "owner": "freebuff",
+      "progress": [
+        {
+          "at": "2026-12-22T14:43:50Z",
+          "note": "freebuff: Claim ready-report-every-relay-error-to-post-errors-m2 (m292): report every relay error to the relay's own POST /errors route."
+        },
+        {
+          "at": "2026-12-22T14:43:51Z",
+          "note": "freebuff: Document reportError and the m292 reporting in DEPLOY, README, POLICY, COMPONENTS and CHANGELOG; state that reporting goes live only after the deploy and the rows stay local until then, and update the gate count to twenty-one checks."
+        },
+        {
+          "at": "2026-12-22T14:44:02Z",
+          "note": "freebuff: Add relay-worker/src/report.js with reportError (RELAY_TOKEN bearer, required row fields, 2000 ms hard timeout, true only on 201, loud stderr line and false on any failure, never throws). Call it from all 88 Worker catch handlers across index.js (45), core-base.js (11 including the toLoop .catch), core-candles.js (16), core-keeper.js (8) and core.js (8); the 3 inline page UI catches in core-page.js post to /errors from the client script. Thread env through the helpers that lacked it, and load index.js by file URL in tests so its report.js import resolves."
+        }
+      ],
+      "closed": "2026-12-22T14:44:02Z",
+      "proof": "Red proof: making reportError return true on a 500 made report-error.test.mjs exit 1 (15 pass, 3 fail); restored, exit 0 (18 pass, 0 fail); gate exit 0."
+    },
+    {
+      "id": "ready-prove-all-routes-locally-with-wrangler-dev",
+      "title": "Ready: prove all routes locally with wrangler dev (m294)",
+      "state": "done",
+      "opened": "2026-12-22T14:54:33Z",
+      "next": "Push main and wrap up.",
+      "route": "not started",
+      "owner": "freebuff",
+      "progress": [
+        {
+          "at": "2026-12-22T14:55:15Z",
+          "note": "freebuff: Claim ready-prove-all-routes-locally-with-wrangler-dev (m294): prove every route locally with wrangler dev before deploy."
+        },
+        {
+          "at": "2026-12-22T14:55:15Z",
+          "note": "freebuff: Name sh relay-worker/scripts/prove-all-routes.sh in DEPLOY as the step right before the deploy, update README, POLICY, COMPONENTS and CHANGELOG for the local route proof and the gate count."
+        },
+        {
+          "at": "2026-12-22T14:55:25Z",
+          "note": "freebuff: Add relay-worker/scripts/prove-all-routes.sh: starts the real Worker with wrangler dev --local and dummy bindings, starts a local fake Supabase over HTTPS with a throwaway CA and dummy strings, reads all 21 routes from src/index.js and src/core.js, checks GET /health 200, GET /errors 401 no token and wrong token, POST /errors 201 with row id, missing detail 400 naming detail, fake Supabase 500 as 502 with reason, and every other route 401 with no token; prints routes checked 21 of 21, prints NOT COVERED and exits non-zero if uncovered, names a failed route, and stops the local Worker on exit. Wire it into gate.sh as step 3 and add the sh -n line to CI."
+        }
+      ],
+      "closed": "2026-12-22T14:55:25Z",
+      "proof": "Red proof: making the missing-field case expect 201 made prove-all-routes.sh exit 1 (FAIL POST /errors (missing detail): expected 400 naming detail, got HTTP 400 {\"ok\":false,\"error\":\"missing detail\"}); restored, exit 0."
+    },
+    {
+      "id": "ready-guard-tests-for-deploy-and-prove-live-proo",
+      "title": "Ready: guard tests for deploy-and-prove live proof and pre-deploy proof (m297)",
+      "state": "done",
+      "opened": "2026-12-22T16:04:10Z",
+      "next": "Run gate after docs, push main and wrap up.",
+      "route": "not started",
+      "owner": "freebuff",
+      "progress": [
+        {
+          "at": "2026-12-22T16:04:22Z",
+          "note": "freebuff: Claim m297: guard tests for deploy-and-prove.sh live proof and pre-deploy prove-all-routes call."
+        },
+        {
+          "at": "2026-12-22T16:08:25Z",
+          "note": "freebuff: Add two test-only seam names to deploy-and-prove.sh (RELAY_TEST_DEPLOY=1 stub deploy, RELAY_PROVE_ALL_ROUTES alternate prove script) and wire the pre-deploy prove-all-routes call with a clear FAIL line and exit 1 before the deploy."
+        },
+        {
+          "at": "2026-12-22T16:08:40Z",
+          "note": "freebuff: Add test/deploy-live-proof-guard.test.mjs and test/deploy-preflight-guard.test.mjs; both run deploy-and-prove.sh with --dry-run or RELAY_TEST_DEPLOY=1 against a local stub HTTP server with dummy values only. Wire both into gate.sh (steps 25 and 26, 25 checks total) and the relay CI workflow."
+        },
+        {
+          "at": "2026-12-22T16:08:40Z",
+          "note": "freebuff: Record the m297 seam, pre-deploy proof call and both guard tests in docs/DEPLOY.md, relay-worker/README.md, POLICY.md, COMPONENTS.md and CHANGELOG.md, including both red proofs and the green counts."
+        }
+      ],
+      "closed": "2026-12-22T16:08:40Z",
+      "proof": "Red proof 1: removing probe right-token made deploy-live-proof-guard exit 1 (FAIL three live checks reached the server -> saw 2 request(s); FAIL prints ok for the right-token check). Red proof 2: removing the pre-deploy prove call made deploy-preflight-guard exit 1 (FAIL pre-deploy prove-all-routes call ran -> stub prove script was not run; FAIL run exits 1 when the prove script fails -> exit 0). Restored, both exit 0."
+    },
+    {
+      "id": "add-offline-post-errors-auth-and-bad-body-guard-",
+      "title": "Add offline POST /errors auth and bad-body guard test",
+      "state": "done",
+      "opened": "2026-12-22T17:16:10Z",
+      "next": "Push main, run wrapup, report result.",
+      "route": "not started",
+      "owner": "freebuff",
+      "progress": [
+        {
+          "at": "2026-12-22T17:16:29Z",
+          "note": "freebuff: Claim add-offline-post-errors-auth-and-bad-body-guard- (m302): add an offline guard test for POST /errors token refusal and loud 400 bad-body refusal."
+        },
+        {
+          "at": "2026-12-22T17:17:48Z",
+          "note": "freebuff: Add test/errors-write-guard.test.mjs token refusal cases: POST /errors with no token header and with a wrong bearer token answers 401 and sends no request to Supabase. Red proof: weakening the errorsWriteRoute token check on a scratch copy made the test exit 1 (7 pass, 5 fail); restored, exit 0 (5 pass, 0 fail)."
+        },
+        {
+          "at": "2026-12-22T17:18:22Z",
+          "note": "freebuff: Add the bad-body cases to test/errors-write-guard.test.mjs: POST /errors with a valid token and a missing body or invalid JSON answers a loud 400 naming JSON, never 200 or 500, and writes no Supabase row. Wire the test into gate.sh syntax and run steps and the relay CI workflow. Red proof: weakening the bad-JSON reply from 400 to 200 on a scratch copy made the test exit 1 (8 pass, 4 fail); restored, exit 0 (12 pass, 0 fail)."
+        },
+        {
+          "at": "2026-12-22T17:19:13Z",
+          "note": "freebuff: Update relay-worker/POLICY.md, COMPONENTS.md and README.md counts to twenty-four test checks, name test/errors-write-guard.test.mjs, and add the m302 entry to CHANGELOG.md. Gate exits 0 with 26 checks passed."
+        }
+      ],
+      "closed": "2026-12-22T17:19:13Z",
+      "proof": "Offline POST /errors guard test added, red/green proved: token check red exit 1 (5 fail), bad-JSON status red exit 1 (4 fail), green exit 0 (12 pass, 0 fail). Gate exit 0."
+    },
+    {
+      "id": "add-offline-proof-that-post-errors-answers-5xx-o",
+      "title": "Add offline proof that POST /errors answers 5xx on a failed Supabase write (m304)",
+      "state": "done",
+      "opened": "2026-12-22T18:01:22Z",
+      "next": "None. Await the next fleet task.",
+      "route": "not started",
+      "owner": "freebuff",
+      "progress": [
+        {
+          "at": "2026-12-22T18:01:32Z",
+          "note": "freebuff: Claimed m304 to add an offline guard for a failed Supabase write on POST /errors."
+        },
+        {
+          "at": "2026-12-22T18:02:23Z",
+          "note": "freebuff: Added relay-worker/test/errors-write-fail.test.mjs: offline guard that POST /errors with a valid token and body answers a loud 5xx naming the write failure when Supabase refuses (non-2xx) or throws, never 200. Red proof on a scratch copy that returned 200: exit 1, 5 pass 7 fail. Restored: exit 0, 12 pass 0 fail."
+        },
+        {
+          "at": "2026-12-22T18:02:42Z",
+          "note": "freebuff: Wired test/errors-write-fail.test.mjs into relay-worker/scripts/gate.sh (syntax pass and run list) and .github/workflows/relay.yml (syntax pass and new run step), same way as m302. Fixed gate header step count to 27 checks."
+        },
+        {
+          "at": "2026-12-22T18:04:00Z",
+          "note": "freebuff: Updated POLICY.md (R7 list, twenty-five checks, table row), COMPONENTS.md and README.md (failed-write guard section, twenty-five checks) and added the m304 CHANGELOG entry."
+        },
+        {
+          "at": "2026-12-22T18:04:40Z",
+          "note": "freebuff: Closed m304: failed-write guard test added, wired into gate and CI, docs and CHANGELOG updated, gate and wrapup green."
+        }
+      ],
+      "closed": "2026-12-22T18:04:40Z",
+      "proof": "node test/errors-write-fail.test.mjs -> exit 0, 12 pass 0 fail; scratch red copy -> exit 1, 5 pass 7 fail; sh scripts/gate.sh -> exit 0, 27 checks passed (21 of 21 routes, 24 probes, 25 test checks); node .agents/handoff.mjs wrapup -> ALL CHECKS PASS"
+    },
+    {
+      "id": "offline-guard-errors-5xx-names-failing-step-and-",
+      "title": "Offline guard: /errors 5xx names failing step and no 200 on silent write (m297)",
+      "state": "done",
+      "opened": "2026-12-23T08:27:46Z",
+      "next": "None. Await the next fleet task.",
+      "route": "not started",
+      "owner": "freebuff",
+      "progress": [
+        {
+          "at": "2026-12-23T08:27:52Z",
+          "note": "freebuff: Claimed m297: offline guard that /errors 5xx names the failing step and never answers 200 on a silent Supabase write."
+        },
+        {
+          "at": "2026-12-23T08:30:15Z",
+          "note": "freebuff: Added relay-worker/test/errors-step-name-guard.test.mjs: offline guard that every /errors 5xx answer names the failing step (http <status>, unreachable, response is not JSON, response has no row id, response is not an array, or the missing env name), and that no silent Supabase write failure answers 200 or reports ok. Red proofs: failed-write branch returning 200 gave exit 1 (10 pass, 8 fail); dropping step names gave exit 1 (15 pass, 3 fail). Green exit 0 (18 pass, 0 fail)."
+        },
+        {
+          "at": "2026-12-23T08:30:23Z",
+          "note": "freebuff: Wired test/errors-step-name-guard.test.mjs into relay-worker/scripts/gate.sh (syntax pass and run list) and .github/workflows/relay.yml (syntax pass and run step); gate header now says steps 4 to 28, twenty-six test checks."
+        },
+        {
+          "at": "2026-12-23T08:30:30Z",
+          "note": "freebuff: Updated relay-worker/POLICY.md (R7 list, twenty-six checks, enforcement row), COMPONENTS.md and README.md (count and step-name guard section), and added the m297 fleet CHANGELOG entry with both red proofs and green counts."
+        },
+        {
+          "at": "2026-12-23T08:31:09Z",
+          "note": "freebuff: Closed m297 fleet item: offline /errors step-name and silent-write guard added, wired into gate and CI, docs and CHANGELOG updated, gate and Python unittest green."
+        }
+      ],
+      "closed": "2026-12-23T08:31:09Z",
+      "proof": "node test/errors-step-name-guard.test.mjs -> exit 0, 18 pass 0 fail; scratch red copies -> exit 1 (10 pass 8 fail; 15 pass 3 fail); sh scripts/gate.sh -> exit 0, 28 checks passed (21 of 21 routes, 24 probes, 26 test checks); python3 -m unittest discover -s tests -> exit 0 (315 tests, OK)"
     },
     {
       "id": "gate-ruff-clear-the-1018-ruff-findings",
@@ -128,6 +403,17 @@
       "owner": "claude",
       "progress": [],
       "estimateMin": 60
+    },
+    {
+      "id": "final-pass-chaos-suite-tool-cannot-break",
+      "title": "Final pass: chaos-suite tool cannot break",
+      "state": "open",
+      "opened": "2026-12-19T01:28:31Z",
+      "next": "scripts/run_chaos_suite.py counts exit 2 as SKIP, so a missing scenario script (python exits 2: can't open file) still passes: with scripts/chaos/rate_limit_flood.py removed the suite printed '0 scenario(s) failed' and exited 0. Make a missing or unrunnable scenario FAIL (check each script exists before running; keep SKIP only for a scenario that says it skipped), then rerun 'final-pass <v> --agent freebuff --dry --only tools'",
+      "route": "not started",
+      "owner": "claude",
+      "progress": [],
+      "estimateMin": 30
     },
     {
       "id": "final-pass-mutants-survive-in-python-and-relay-c",
@@ -163,6 +449,17 @@
       "estimateMin": 120
     },
     {
+      "id": "ready-token-auth-on-mcp-chat-sse-beyond-loopback",
+      "title": "Ready: token auth on /mcp /chat /sse beyond loopback",
+      "state": "open",
+      "opened": "2026-12-19T04:33:50Z",
+      "next": "verify: new test in tests/test_honeycomb.py: POST /mcp with no token on a 0.0.0.0 bind answers 401, with the token 200; `python3 -m unittest discover -s tests` exits 0 · first step: Require a bearer token on POST /mcp, /chat, /messages and GET /sse whenever the bind is not loopback, and narrow CORS from `*` to the /ui origin",
+      "route": "READINESS.md R-SEC-1",
+      "owner": "claude",
+      "progress": [],
+      "estimateMin": 120
+    },
+    {
       "id": "ready-confine-scan-audit-and-update-to-allowed-r",
       "title": "Ready: confine scan, audit and update to allowed roots",
       "state": "open",
@@ -172,6 +469,17 @@
       "owner": "claude",
       "progress": [],
       "estimateMin": 60
+    },
+    {
+      "id": "ready-relay-test-that-a-token-prefix-is-refused",
+      "title": "Ready: relay test that a token prefix is refused",
+      "state": "open",
+      "opened": "2026-12-19T04:33:50Z",
+      "next": "verify: rerun the mutant (drop `x.length !== y.length ||` in same()) on a copy: `sh relay-worker/scripts/gate.sh` must exit non-zero · first step: Add relay tests that a prefix of RELAY_TOKEN and a longer token are both refused (401)",
+      "route": "READINESS.md R-SEC-3",
+      "owner": "claude",
+      "progress": [],
+      "estimateMin": 20
     },
     {
       "id": "ready-build-the-fake-pem-in-test-cell-log-at-run",
@@ -295,15 +603,15 @@
       "estimateMin": 45
     },
     {
-      "id": "ready-pin-a-javascript-linter-for-relay-worker",
-      "title": "Ready: pin a JavaScript linter for relay-worker",
+      "id": "ready-relay-gate-syntax-pass-must-catch-esm-erro",
+      "title": "Ready: relay gate syntax pass must catch ESM errors",
       "state": "open",
       "opened": "2026-12-19T04:33:52Z",
-      "next": "verify: `sh relay-worker/scripts/gate.sh` runs the lint step and exits 0 · first step: Add a pinned linter for relay-worker JavaScript (package.json with a lockfile) and run it in the gate",
-      "route": "READINESS.md R-COR-11",
+      "next": "verify: write `export function evaluateIntent( {` into a copy's src/intent-gate.js: the gate must fail at step 1, not step 13 · first step: In relay-worker/scripts/gate.sh step 1, check ES module .js files with `node --input-type=module --check < file`",
+      "route": "READINESS.md R-MAIN-1",
       "owner": "claude",
       "progress": [],
-      "estimateMin": 60
+      "estimateMin": 20
     },
     {
       "id": "ready-chenzo-deploy-the-current-relay-tree",
@@ -559,25 +867,55 @@
       "estimateMin": 15
     },
     {
+      "id": "add-get-errors-to-the-live-relay-for-the-one-err",
+      "title": "Add GET /errors to the live relay for the one error path (m262)",
+      "state": "open",
+      "opened": "2026-12-22T03:09:40Z",
+      "next": "Chenzo adds CLOUDFLARE_API_TOKEN and Worker SUPABASE_URL plus a Supabase service key, deploys honeycomb-relay, and proves /errors 401/401/200.",
+      "route": "not started",
+      "owner": "freebuff",
+      "progress": [
+        {
+          "at": "2026-12-22T03:09:45Z",
+          "note": "freebuff: Claimed m262 to add GET /errors to the relay Worker source."
+        },
+        {
+          "at": "2026-12-22T03:10:17Z",
+          "note": "freebuff: Added read-only GET /errors?since=<ISO> to the relay Worker source, newest first from public.error_log with cell_log fallback, RELAY_TOKEN auth, SUPABASE_URL plus a Supabase service key, docs and policy disclosure, and test/errors-route.test.mjs in the gate."
+        }
+      ],
+      "claim": {
+        "agent": "freebuff",
+        "device": "freebuff-cloud",
+        "branch": "main",
+        "at": "2026-12-22T03:10:17Z",
+        "expires": "2026-12-22T07:10:17Z"
+      }
+    },
+    {
       "id": "settle-pr-6-state-and-harden-relay-token-and-sup",
       "title": "Settle PR #6 state and harden relay token and Supabase write-failure tests",
       "state": "open",
       "opened": "2026-12-23T11:49:12Z",
-      "next": "merge main into claude/ready-fixes-1 and resolve conflicts",
+      "next": "add fail-closed relay token test and Supabase failed-write test, prove red then green",
       "route": "not started",
       "owner": "freebuff",
       "progress": [
         {
           "at": "2026-12-23T11:49:18Z",
           "note": "freebuff: claim the PR #6 settle and relay hardening item"
+        },
+        {
+          "at": "2026-12-23T11:50:11Z",
+          "note": "freebuff: merge main into claude/ready-fixes-1 and resolve OPEN-WORK.json and gate.sh conflicts, keeping the ESM syntax check"
         }
       ],
       "claim": {
         "agent": "freebuff",
         "device": "freebuff-cloud",
         "branch": "claude/ready-fixes-1",
-        "at": "2026-12-23T11:49:18Z",
-        "expires": "2026-12-23T15:49:18Z"
+        "at": "2026-12-23T11:50:11Z",
+        "expires": "2026-12-23T15:50:11Z"
       }
     }
   ]

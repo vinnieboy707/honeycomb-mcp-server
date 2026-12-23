@@ -11,13 +11,10 @@
  * This test fails if the token check is removed from the route.
  */
 
-import { readFile } from 'node:fs/promises';
 import { createHmac } from 'node:crypto';
 
-const source = await readFile(new URL('../src/index.js', import.meta.url), 'utf8');
-const worker = (
-  await import('data:text/javascript;base64,' + Buffer.from(source, 'utf8').toString('base64'))
-).default;
+// Load the real module so its report.js import resolves.
+const worker = (await import(new URL('../src/index.js', import.meta.url).href + '?m292=1')).default;
 
 const KEEPER_TOKEN = 'keeper-test-token-not-real';
 const RELAY_TOKEN = 'relay-test-token-not-real';

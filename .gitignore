@@ -26,3 +26,6 @@ honeycomb.env
 *.swp
 .idea/
 .vscode/
+
+# node
+node_modules/

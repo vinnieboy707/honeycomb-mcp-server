@@ -84,7 +84,7 @@ const docsText = readFileSync(join(root, "..", "docs", "COMPONENTS.md"), "utf8")
 const routes = new Set();
 
 const indexSource = readFileSync(join(root, "src", "index.js"), "utf8");
-for (const m of indexSource.matchAll(/if \(path === "([^"]+)"\) \{([\s\S]*?)\n    \}/g)) {
+for (const m of indexSource.matchAll(/if \(path === "([^"]+)"\) \{([\s\S]*?)\n {4}\}/g)) {
   const routePath = m[1];
   const methods = [...m[2].matchAll(/if \(req\.method === "([A-Z]+)"\)/g)].map((x) => x[1]);
   for (const method of methods) routes.add(method + " " + routePath);

@@ -9,6 +9,7 @@
 // Worker secret), used only to sign its own copies to relay-agent as an approved
 // device; see "project loop" below.
 
+import { reportError } from "./report.js";
 const PREFIX = "msg:";
 const MAX_TEXT = 4000;
 export const MAX_LIST = 50;
@@ -154,11 +155,12 @@ function randomHex(bytes) {
   return out;
 }
 
-export async function readBody(req) {
+export async function readBody(req, env) {
   try {
     const body = await req.json();
     if (body && typeof body === "object" && !Array.isArray(body)) return body;
   } catch (e) {
+    await reportError(e, { env: env, route: "readBody", source: "src/core-base.js:161" });
     console.log("request body rejected: " + (e && e.message ? e.message : String(e)));
   }
   return null;
@@ -226,6 +228,7 @@ export async function allNotes(env) {
     try {
       out.push(JSON.parse(raw));
     } catch (e) {
+      await reportError(e, { env: env, route: "allNotes", source: "src/core-base.js:228" });
       const why = "damaged message skipped: " + names[i] + ": " + (e && e.message ? e.message : String(e));
       console.log(why);
       warnings.push(why);
@@ -251,6 +254,7 @@ export function loopTarget(env) {
     const u = new URL(raw);
     return u.protocol === "https:" ? u.toString() : "";
   } catch (e) {
+    void reportError(e, { env: env, route: "loopTarget", source: "src/core-base.js:253" });
     console.log("project loop URL invalid, loop is off");
     return "";
   }
@@ -300,6 +304,7 @@ async function deviceSigner(env) {
     key = await crypto.subtle.importKey("pkcs8", base64Bytes(body), { name: "Ed25519" }, false, ["sign"]);
     check = await crypto.subtle.importKey("spki", base64Bytes(pub), { name: "Ed25519" }, false, ["verify"]);
   } catch (e) {
+    await reportError(e, { env: env, route: "deviceSigner", source: "src/core-base.js:302" });
     throw loopFailure("device key unreadable");
   }
   const probe = LOOP_ENC.encode("relay-worker device check");
@@ -344,6 +349,7 @@ async function countLoopFailure(env, why) {
     try {
       rec = JSON.parse((await env.RELAY.get(store)) || "null");
     } catch (e) {
+      await reportError(e, { env: env, route: "countLoopFailure", source: "src/core-base.js:346" });
       console.log("loop failure counter damaged: " + (e && e.message ? e.message : String(e)));
       rec = null;
     }
@@ -352,6 +358,7 @@ async function countLoopFailure(env, why) {
       expirationTtl: LOOP_FAIL_TTL,
     });
   } catch (e) {
+    await reportError(e, { env: env, route: "countLoopFailure", source: "src/core-base.js:354" });
     console.log("loop failure counter not saved: " + (e && e.message ? e.message : String(e)));
   }
 }
@@ -382,6 +389,7 @@ async function sendLoop(env, target, row) {
       }
     }
   } catch (error) {
+    await reportError(error, { env: env, route: "sendLoop", source: "src/core-base.js:384" });
     why = error && error.loopWhy ? error.loopWhy : error && error.name === "AbortError" ? "timeout" : "error";
     console.log("project loop send failed: " + why);
   } finally {
@@ -398,7 +406,10 @@ export function toLoop(env, ctx, row) {
   if (!row) return "skipped";
   const target = loopTarget(env);
   if (!target) return "off";
-  const work = sendLoop(env, target, row).catch(function () { return "error"; });
+  const work = sendLoop(env, target, row).catch(function (error) {
+    void reportError(error, { env: env, route: "toLoop", source: "src/core-base.js:401" });
+    return "error";
+  });
   if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(work);
   return "queued";
 }
@@ -465,6 +476,7 @@ async function notify(env, text, level) {
     }
     return "sent";
   } catch (error) {
+    await reportError(error, { env: env, route: "notify", source: "src/core-base.js:467" });
     console.log("phone push failed: " + (error && error.message ? error.message : String(error)));
     return "error";
   }
@@ -491,6 +503,7 @@ function reportTo(env) {
 function reportFrom(env) {
   const f = env && typeof env.REPORT_FROM === "string" ? env.REPORT_FROM.trim() : "";
   if (f.length === 0 || f.length > 120) return REPORT_FROM_DEFAULT;
+  // eslint-disable-next-line no-control-regex -- control characters are stripped from a display name on purpose
   const m = /^[^<>"\x00-\x1f\x7f\u2028\u2029,;@]*<([^<>\s]+)>$/.exec(f);
   if (m && EMAIL_RE.test(m[1])) return f;
   return EMAIL_RE.test(f) ? f : REPORT_FROM_DEFAULT;
@@ -582,6 +595,7 @@ export async function sendReport(env, report, idempotencyKey) {
       const data = await res.json();
       detail = data && typeof data.message === "string" ? data.message : "";
     } catch (e) {
+      await reportError(e, { env: env, route: "sendReport", source: "src/core-base.js:585" });
       detail = "response body was not JSON: " + (e && e.message ? e.message : String(e));
       console.log("report send failed: " + hideToken(detail, key).slice(0, 300));
     }
@@ -589,6 +603,7 @@ export async function sendReport(env, report, idempotencyKey) {
     console.log("report send failed: HTTP " + res.status + (safeDetail ? ": " + safeDetail : ""));
     return { sent: "http " + res.status, detail: safeDetail };
   } catch (error) {
+    await reportError(error, { env: env, route: "sendReport", source: "src/core-base.js:592" });
     const why = hideToken(error && error.message ? error.message : String(error), key).slice(0, 300);
     console.log("report send failed: " + why);
     return { sent: "error", detail: why };

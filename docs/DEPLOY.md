@@ -1,0 +1,91 @@
+# Deploy honeycomb-relay and prove GET /errors (with POST /errors built on main)
+
+One step. The script reads these names from the environment only: `CLOUDFLARE_API_TOKEN`
+and `CLOUDFLARE_ACCOUNT_ID` (project Secrets) and `RELAY_TOKEN` (the Worker secret value).
+It refuses with exit 1 and a plain message if any name is missing. It never prints a
+secret and never echoes the token in a command line.
+
+The script is `relay-worker/scripts/deploy-and-prove.sh`. It runs the local all-route
+proof first (`relay-worker/scripts/prove-all-routes.sh`); if that proof fails it prints
+`FAIL pre-deploy proof: prove-all-routes.sh failed; no deploy ran.` and exits 1. When the
+proof passes it deploys the Worker with the pinned `wrangler@4`, then proves `GET /errors`
+live: no token must answer 401, a wrong token must answer 401, and the real `RELAY_TOKEN`
+must answer 200. Any other answer prints a `FAIL` line and exits 1.
+
+The new write door `POST /errors` (m290) is on main in `relay-worker/src/index.js`. It
+uses the same `RELAY_TOKEN` bearer guard, validates `project`, `kind`, `severity`,
+`subject`, `detail` and `source`, caps the body at 16384 bytes, writes one row to
+`public.error_log`, and answers `201 {ok:true,id}` or `502` with the reason. It is not
+live yet. After deploy, `POST /errors` with no token must answer 401.
+
+## Step right before the deploy: prove all routes locally
+
+Run this command from the repo root first. It is the step right before the deploy,
+and it must exit 0:
+
+```
+sh relay-worker/scripts/prove-all-routes.sh
+```
+
+It starts the real Worker with `wrangler dev --local` and dummy bindings, uses a
+local fake Supabase over HTTPS with dummy strings only, reads every route the Worker
+serves, and checks all of them. It prints how many routes were checked against how
+many exist. Any failed route or uncovered route prints a clear line naming it and
+exits non-zero. It stops the local Worker on exit. If it exits non-zero, do not
+deploy. The gate also runs this command as a step.
+
+## The one-line command for Chenzo
+
+```
+sh relay-worker/scripts/deploy-and-prove.sh
+```
+
+No secret goes on the command line. Set the three names in the environment first (or in
+Freebuff project Secrets), then paste the line above from the repo root.
+
+## Prove again later without deploying
+
+```
+sh relay-worker/scripts/deploy-and-prove.sh --dry-run
+```
+
+`--dry-run` runs the three live checks only. It needs the same three names in the
+environment because it still sends `RELAY_TOKEN` to `GET /errors`. It does not run the
+local all-route proof and does not run `wrangler`, so it never deploys.
+
+For tests only, `RELAY_TEST_DEPLOY=1` prints a stub deploy line instead of running
+`wrangler`, and `RELAY_PROVE_ALL_ROUTES` names another prove-all-routes script. Leave
+both unset in production; defaults do not change.
+
+## Red path
+
+If `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` or `RELAY_TOKEN` is unset, the script
+prints `missing required environment name(s): ...` and exits 1 before any deploy or check.
+
+## Waiting on Chenzo's secrets
+
+The deploy is still waiting on Chenzo's secrets. `CLOUDFLARE_API_TOKEN`,
+`CLOUDFLARE_ACCOUNT_ID`, `RELAY_TOKEN`, `SUPABASE_URL` and
+`SUPABASE_SERVICE_ROLE_KEY` are not set in the workspace, so the deploy did not run
+and the live Worker still answers 404 on `/errors`. No real secret was read or used,
+and no live Supabase write was made. Set the two Cloudflare names in project Secrets
+and the three Worker names in the Worker env, then run the one-line command above.
+
+
+## Error reporting (m292)
+
+`relay-worker/src/report.js` exports `reportError(err, context)`. Every Worker
+catch block calls it after its local log line, so a failure can reach
+`public.error_log` through the relay's own `POST /errors` route with the
+`RELAY_TOKEN` bearer and a hard 2000 ms timeout. It returns true only when that
+route answers 201. On any other answer, timeout or network error it prints one
+loud line to stderr naming the reason and the route, and returns false.
+
+This reporting goes live only after the deploy. Until then the live Worker does
+not have the new route, so the call answers 404 or another non-201 answer,
+`reportError` returns false and prints the loud line, and the rows stay local in
+the log only. No row is claimed to have landed unless `POST /errors` answered
+201. Deploy still waits on Chenzo's secrets (`CLOUDFLARE_API_TOKEN`,
+`CLOUDFLARE_ACCOUNT_ID`, `RELAY_TOKEN`, `SUPABASE_URL`,
+`SUPABASE_SERVICE_ROLE_KEY`). No deploy ran in m292 and no live Supabase write
+was made.

@@ -37,6 +37,13 @@ button{margin-top:8px;width:100%;padding:12px;border:0;border-radius:10px;backgr
 <script>
 var TOKEN = ${JSON.stringify(t)};
 var API = { note: "/note", reply: "/reply", notes: "/notes", latest: "/latest", ai: "/ai", alert: "/alert" };
+function reportClientError(e, where){
+  var why = e && e.message ? e.message : String(e);
+  var row = { project: "honeycomb-relay", kind: "relay_error", severity: "error", subject: (where + ": " + why).slice(0, 500), detail: { route: where, source: "src/core-page.js", message: why }, source: "src/core-page.js" };
+  fetch("/errors", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + TOKEN }, body: JSON.stringify(row) })
+    .then(function(r){ if (r.status !== 201) console.error("reportError: POST /errors failed: HTTP " + r.status + " (route " + where + ", source src/core-page.js)"); })
+    .catch(function(err){ console.error("reportError: POST /errors failed: " + (err && err.message ? err.message : String(err)) + " (route " + where + ", source src/core-page.js)"); });
+}
 var log = document.getElementById("log");
 var err = document.getElementById("err");
 var txt = document.getElementById("txt");
@@ -64,7 +71,8 @@ function load(){
     err.textContent = "";
     if (seenAlert > 0) document.title = "(!) Honeycomb relay";
     window.scrollTo(0, document.body.scrollHeight);
-  }).catch(function(){
+  }).catch(function(e){
+    reportClientError(e, "/latest");
     err.textContent = "Could not load. Check the token in the link.";
   });
 }
@@ -75,7 +83,7 @@ document.getElementById("send").addEventListener("click", function(){
   fetch(API.note, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + TOKEN }, body: JSON.stringify({ from: "chenzo", text: t }) })
     .then(function(r){ if (!r.ok) throw new Error("status " + r.status); return r.json(); })
     .then(function(){ txt.value = ""; load(); })
-    .catch(function(e){ err.textContent = "Send failed: " + e.message; });
+    .catch(function(e){ reportClientError(e, "/note"); err.textContent = "Send failed: " + e.message; });
 });
 document.getElementById("askbtn").addEventListener("click", function(){
   var q = ask.value.trim();
@@ -92,7 +100,7 @@ document.getElementById("askbtn").addEventListener("click", function(){
       }
       ans.textContent = res.data.text || "(no answer)";
     })
-    .catch(function(){ ans.textContent = "Cannot reach the relay. Check your connection."; });
+    .catch(function(e){ reportClientError(e, "/ai"); ans.textContent = "Cannot reach the relay. Check your connection."; });
 });
 load();
 setInterval(load, 15000);

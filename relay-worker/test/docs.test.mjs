@@ -57,7 +57,7 @@ const mainnet = read(join(root, "MAINNET.md"));
 
 // 1. Route list, read from the code.
 const routes = new Set();
-for (const m of indexSource.matchAll(/if \(path === "([^"]+)"\) \{([\s\S]*?)\n    \}/g)) {
+for (const m of indexSource.matchAll(/if \(path === "([^"]+)"\) \{([\s\S]*?)\n {4}\}/g)) {
   const routePath = m[1];
   const methods = [...m[2].matchAll(/if \(req\.method === "([A-Z]+)"\)/g)].map((x) => x[1]);
   for (const method of methods) routes.add(method + " " + routePath);
@@ -66,7 +66,7 @@ for (const m of coreSource.matchAll(/if \(path === "([^"]+)"(?: && req\.method =
   routes.add((m[2] || "GET") + " " + m[1]);
 }
 const routeList = [...routes].sort();
-check("routes:count", routeList.length === 19, "found " + routeList.length + " routes: " + routeList.join(", "));
+check("routes:count", routeList.length === 21, "found " + routeList.length + " routes: " + routeList.join(", "));
 
 function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -130,7 +130,7 @@ for (const source of [coreSource, indexSource]) {
   }
 }
 const envList = [...envNames].sort();
-check("config:env-count", envList.length === 12, "found " + envList.length + " env names: " + envList.join(", "));
+check("config:env-count", envList.length === 13, "found " + envList.length + " env names: " + envList.join(", "));
 const missingEnv = envList.filter((name) => !readme.includes(name));
 check("config:env-readme", missingEnv.length === 0, "missing env names in README: " + missingEnv.join(", "));
 

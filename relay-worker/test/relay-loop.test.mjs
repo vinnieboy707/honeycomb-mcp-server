@@ -358,8 +358,7 @@ check('the printed pairing code is the one the service gave', enrolled.stdout.in
 const pendingStatus = await runScript(['status']);
 check('status before approval says pending and exits 4', pendingStatus.code === 4 && /status pending/.test(pendingStatus.stdout), pendingStatus.stdout + pendingStatus.stderr);
 
-const source = await readFile(new URL('../src/index.js', import.meta.url), 'utf8');
-const worker = (await import('data:text/javascript;base64,' + Buffer.from(source, 'utf8').toString('base64'))).default;
+const worker = (await import(new URL('../src/index.js', import.meta.url).href + '?m292=1')).default;
 const { signLoopBody } = await import(new URL('../src/core-base.js', import.meta.url));
 
 // The Worker's call to RELAY_AGENT_URL is handed to the real function above. Every
