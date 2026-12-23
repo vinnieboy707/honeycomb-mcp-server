@@ -1,0 +1,77 @@
+# Canonical environment variable names read by the relay worker, the Python
+# server and the deploy scripts (m323). Names only. Never add a value here.
+#
+# One name per line, sorted. The check is tests/test_env_canon.py. It fails
+# when any scoped code reads a name that is not on this list, when a listed
+# name is no longer read, or when docs/DEPLOY.md or relay-worker/README.md
+# shows a different list.
+#
+# HONEYCOMB_TOKEN_<CELL> is the one family: one token per cell, built as
+# "HONEYCOMB_TOKEN_" plus the normalized cell name (for example
+# HONEYCOMB_TOKEN_CELL_BASE_EXEC).
+#
+# Scope:
+#   Python: honeycomb_mcp_server.py, pickle_rick_terminal.py, honeycomb/*.py,
+#           scripts/**/*.py
+#   Relay:  relay-worker/src/*.js, relay-worker/scripts/*.mjs, scripts/*.mjs,
+#           relay-worker/supabase/functions/**/*.ts
+#   Shell:  every *.sh in the repository
+# The Worker bindings RELAY and AI are not environment names; they live in
+# relay-worker/wrangler.toml.
+
+CHRONOS_DEVICE_KEY
+CHRONOS_RELEASE_BASE
+CLOUDFLARE_ACCOUNT_ID
+CLOUDFLARE_API_TOKEN
+DRPC_KEYS_TOKEN
+DRPC_NODECORE_OWNER_ID
+DRPC_NODECORE_TOKEN
+DRPC_STATISTICS_TOKEN
+GITHUB_OWNER
+GITHUB_REPO
+GITHUB_TOKEN
+GIT_TERMINAL_PROMPT
+HOME
+HONEYCOMB_BRANCH
+HONEYCOMB_CELL_LOG_DB
+HONEYCOMB_COUNCIL_CELLS
+HONEYCOMB_DIR
+HONEYCOMB_ENV_FILE
+HONEYCOMB_HOST
+HONEYCOMB_PORT
+HONEYCOMB_RATE_LIMIT
+HONEYCOMB_RATE_WINDOW
+HONEYCOMB_REPO
+HONEYCOMB_SECRETS_MASTER_KEY
+HONEYCOMB_SECRET_AUDIT_DB
+HONEYCOMB_TOKEN_<CELL>
+HONEYCOMB_URL
+HONEYCOMB_VAULT
+KEEPER_HMAC_SECRET
+KEEPER_TOKEN
+LOGNAME
+MAIN_VP_RELEASE_FILE
+MAIN_VP_RELEASE_JSON
+NTFY_TOPIC
+PYTHONIOENCODING
+RELAY_AGENT_URL
+RELAY_DEVICE_KEY
+RELAY_DEVICE_PUB
+RELAY_PREFLIGHT_WRANGLER
+RELAY_PROVE_ALL_ROUTES
+RELAY_TEST_DEPLOY
+RELAY_TOKEN
+RELAY_URL
+RELAY_WORKER_DEVICE_KEY
+REPORT_FROM
+REPORT_TO
+RESEND_API_KEY
+SERVICE_ROLE_KEY
+SUPABASE_ANON_KEY
+SUPABASE_KEY
+SUPABASE_SECRET_KEY
+SUPABASE_SERVICE_KEY
+SUPABASE_SERVICE_ROLE_KEY
+SUPABASE_URL
+TMPDIR
+USER

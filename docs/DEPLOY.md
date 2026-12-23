@@ -108,3 +108,76 @@ the log only. No row is claimed to have landed unless `POST /errors` answered
 `CLOUDFLARE_ACCOUNT_ID`, `RELAY_TOKEN`, `SUPABASE_URL`,
 `SUPABASE_SERVICE_ROLE_KEY`). No deploy ran in m292 and no live Supabase write
 was made.
+
+## Environment variable name canon (m323)
+
+`config/env-names.txt` is the one canonical list of every environment variable
+name that the relay worker, the Python server and the deploy scripts read. It
+holds names only, never a value. `tests/test_env_canon.py` fails when scoped code
+reads a name that is not on the list, when a listed name is no longer read, or
+when this block or the block in `relay-worker/README.md` disagrees with
+`config/env-names.txt`. The Worker bindings `RELAY` and `AI` are not environment
+names; they live in `relay-worker/wrangler.toml`. `HONEYCOMB_TOKEN_<CELL>` is
+the one family: one token per cell, built as `HONEYCOMB_TOKEN_` plus the
+normalized cell name (for example `HONEYCOMB_TOKEN_CELL_BASE_EXEC`).
+
+<!-- env-name-canon:start -->
+```
+CHRONOS_DEVICE_KEY
+CHRONOS_RELEASE_BASE
+CLOUDFLARE_ACCOUNT_ID
+CLOUDFLARE_API_TOKEN
+DRPC_KEYS_TOKEN
+DRPC_NODECORE_OWNER_ID
+DRPC_NODECORE_TOKEN
+DRPC_STATISTICS_TOKEN
+GITHUB_OWNER
+GITHUB_REPO
+GITHUB_TOKEN
+GIT_TERMINAL_PROMPT
+HOME
+HONEYCOMB_BRANCH
+HONEYCOMB_CELL_LOG_DB
+HONEYCOMB_COUNCIL_CELLS
+HONEYCOMB_DIR
+HONEYCOMB_ENV_FILE
+HONEYCOMB_HOST
+HONEYCOMB_PORT
+HONEYCOMB_RATE_LIMIT
+HONEYCOMB_RATE_WINDOW
+HONEYCOMB_REPO
+HONEYCOMB_SECRETS_MASTER_KEY
+HONEYCOMB_SECRET_AUDIT_DB
+HONEYCOMB_TOKEN_<CELL>
+HONEYCOMB_URL
+HONEYCOMB_VAULT
+KEEPER_HMAC_SECRET
+KEEPER_TOKEN
+LOGNAME
+MAIN_VP_RELEASE_FILE
+MAIN_VP_RELEASE_JSON
+NTFY_TOPIC
+PYTHONIOENCODING
+RELAY_AGENT_URL
+RELAY_DEVICE_KEY
+RELAY_DEVICE_PUB
+RELAY_PREFLIGHT_WRANGLER
+RELAY_PROVE_ALL_ROUTES
+RELAY_TEST_DEPLOY
+RELAY_TOKEN
+RELAY_URL
+RELAY_WORKER_DEVICE_KEY
+REPORT_FROM
+REPORT_TO
+RESEND_API_KEY
+SERVICE_ROLE_KEY
+SUPABASE_ANON_KEY
+SUPABASE_KEY
+SUPABASE_SECRET_KEY
+SUPABASE_SERVICE_KEY
+SUPABASE_SERVICE_ROLE_KEY
+SUPABASE_URL
+TMPDIR
+USER
+```
+<!-- env-name-canon:end -->
