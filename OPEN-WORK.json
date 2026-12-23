@@ -350,6 +350,39 @@
       "proof": "node test/errors-write-fail.test.mjs -> exit 0, 12 pass 0 fail; scratch red copy -> exit 1, 5 pass 7 fail; sh scripts/gate.sh -> exit 0, 27 checks passed (21 of 21 routes, 24 probes, 25 test checks); node .agents/handoff.mjs wrapup -> ALL CHECKS PASS"
     },
     {
+      "id": "offline-guard-errors-5xx-names-failing-step-and-",
+      "title": "Offline guard: /errors 5xx names failing step and no 200 on silent write (m297)",
+      "state": "done",
+      "opened": "2026-12-23T08:27:46Z",
+      "next": "None. Await the next fleet task.",
+      "route": "not started",
+      "owner": "freebuff",
+      "progress": [
+        {
+          "at": "2026-12-23T08:27:52Z",
+          "note": "freebuff: Claimed m297: offline guard that /errors 5xx names the failing step and never answers 200 on a silent Supabase write."
+        },
+        {
+          "at": "2026-12-23T08:30:15Z",
+          "note": "freebuff: Added relay-worker/test/errors-step-name-guard.test.mjs: offline guard that every /errors 5xx answer names the failing step (http <status>, unreachable, response is not JSON, response has no row id, response is not an array, or the missing env name), and that no silent Supabase write failure answers 200 or reports ok. Red proofs: failed-write branch returning 200 gave exit 1 (10 pass, 8 fail); dropping step names gave exit 1 (15 pass, 3 fail). Green exit 0 (18 pass, 0 fail)."
+        },
+        {
+          "at": "2026-12-23T08:30:23Z",
+          "note": "freebuff: Wired test/errors-step-name-guard.test.mjs into relay-worker/scripts/gate.sh (syntax pass and run list) and .github/workflows/relay.yml (syntax pass and run step); gate header now says steps 4 to 28, twenty-six test checks."
+        },
+        {
+          "at": "2026-12-23T08:30:30Z",
+          "note": "freebuff: Updated relay-worker/POLICY.md (R7 list, twenty-six checks, enforcement row), COMPONENTS.md and README.md (count and step-name guard section), and added the m297 fleet CHANGELOG entry with both red proofs and green counts."
+        },
+        {
+          "at": "2026-12-23T08:31:09Z",
+          "note": "freebuff: Closed m297 fleet item: offline /errors step-name and silent-write guard added, wired into gate and CI, docs and CHANGELOG updated, gate and Python unittest green."
+        }
+      ],
+      "closed": "2026-12-23T08:31:09Z",
+      "proof": "node test/errors-step-name-guard.test.mjs -> exit 0, 18 pass 0 fail; scratch red copies -> exit 1 (10 pass 8 fail; 15 pass 3 fail); sh scripts/gate.sh -> exit 0, 28 checks passed (21 of 21 routes, 24 probes, 26 test checks); python3 -m unittest discover -s tests -> exit 0 (315 tests, OK)"
+    },
+    {
       "id": "gate-ruff-clear-the-1018-ruff-findings",
       "title": "Gate ruff: clear the 1018 ruff findings",
       "state": "open",
@@ -857,40 +890,6 @@
         "branch": "main",
         "at": "2026-12-22T03:10:17Z",
         "expires": "2026-12-22T07:10:17Z"
-      }
-    },
-    {
-      "id": "offline-guard-errors-5xx-names-failing-step-and-",
-      "title": "Offline guard: /errors 5xx names failing step and no 200 on silent write (m297)",
-      "state": "open",
-      "opened": "2026-12-23T08:27:46Z",
-      "next": "Run the full relay gate and Python unittest on the final tree, then close the item and wrap up.",
-      "route": "not started",
-      "owner": "freebuff",
-      "progress": [
-        {
-          "at": "2026-12-23T08:27:52Z",
-          "note": "freebuff: Claimed m297: offline guard that /errors 5xx names the failing step and never answers 200 on a silent Supabase write."
-        },
-        {
-          "at": "2026-12-23T08:30:15Z",
-          "note": "freebuff: Added relay-worker/test/errors-step-name-guard.test.mjs: offline guard that every /errors 5xx answer names the failing step (http <status>, unreachable, response is not JSON, response has no row id, response is not an array, or the missing env name), and that no silent Supabase write failure answers 200 or reports ok. Red proofs: failed-write branch returning 200 gave exit 1 (10 pass, 8 fail); dropping step names gave exit 1 (15 pass, 3 fail). Green exit 0 (18 pass, 0 fail)."
-        },
-        {
-          "at": "2026-12-23T08:30:23Z",
-          "note": "freebuff: Wired test/errors-step-name-guard.test.mjs into relay-worker/scripts/gate.sh (syntax pass and run list) and .github/workflows/relay.yml (syntax pass and run step); gate header now says steps 4 to 28, twenty-six test checks."
-        },
-        {
-          "at": "2026-12-23T08:30:30Z",
-          "note": "freebuff: Updated relay-worker/POLICY.md (R7 list, twenty-six checks, enforcement row), COMPONENTS.md and README.md (count and step-name guard section), and added the m297 fleet CHANGELOG entry with both red proofs and green counts."
-        }
-      ],
-      "claim": {
-        "agent": "freebuff",
-        "device": "freebuff-cloud",
-        "branch": "main",
-        "at": "2026-12-23T08:30:30Z",
-        "expires": "2026-12-23T12:30:30Z"
       }
     }
   ]
