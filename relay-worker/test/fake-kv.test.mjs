@@ -144,6 +144,21 @@ const wrongToken = await call('/latest?token=nope');
 check('/latest with a wrong token is 401', wrongToken.status === 401, String(wrongToken.status));
 const wrongHeader = await call('/latest', { headers: { authorization: 'Bearer nope' } });
 check('/latest with a wrong bearer token is 401', wrongHeader.status === 401, String(wrongHeader.status));
+// R-SEC-3: same() must compare the whole token. Without its length check a
+// prefix of RELAY_TOKEN (even one character) would be accepted.
+for (const [label, bad] of [
+  ['a one-character prefix', TOKEN.slice(0, 1)],
+  ['the token minus its last character', TOKEN.slice(0, -1)],
+  ['the token plus one character', TOKEN + 'x'],
+  ['the token doubled', TOKEN + TOKEN],
+]) {
+  const viaHeader = await call('/latest', { headers: { authorization: 'Bearer ' + bad } });
+  check('/latest with ' + label + ' as bearer is 401', viaHeader.status === 401, String(viaHeader.status));
+  const viaQuery = await call('/latest?token=' + encodeURIComponent(bad));
+  check('/latest with ' + label + ' as ?token= is 401', viaQuery.status === 401, String(viaQuery.status));
+}
+const exactHeader = await call('/latest', { headers: { authorization: 'Bearer ' + TOKEN } });
+check('/latest with the exact bearer token is not 401', exactHeader.status !== 401, String(exactHeader.status));
 const queryWrite = await post('/note', { from: 'chenzo', text: 'no header' }, {});
 check('POST /note rejects a query token (writes need the header)', queryWrite.status === 401, String(queryWrite.status));
 const queryWriteWithToken = await call('/note?token=' + TOKEN, {

@@ -15,6 +15,9 @@ services:
     # The server reads that file itself, so both ways work.
     # env_file:
     #   - .env
+    # The container binds 0.0.0.0, so the server needs HONEYCOMB_HTTP_TOKEN (16+ characters)
+    # to start: put it in ./.env (mode 600) and enable env_file above. Clients send
+    # Authorization: Bearer <token> on /mcp, /chat, /messages and /sse.
     environment:
       HONEYCOMB_VAULT: /data/vault_store.db
       HONEYCOMB_RATE_LIMIT: "120"

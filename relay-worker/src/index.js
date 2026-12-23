@@ -226,7 +226,10 @@ async function writeErrorTable(url, key, row, env) {
 }
 
 async function errorsWriteRoute(req, env) {
-  if (!relayTokenOk(req, env)) return json({ ok: false, error: "bad or missing token" }, 401);
+  if (!relayTokenOk(req, env)) {
+    console.error("errors write refused: bad or missing token");
+    return json({ ok: false, error: "bad or missing token" }, 401);
+  }
   const declared = Number(req.headers.get("content-length") || "");
   if (Number.isFinite(declared) && declared > ERRORS_MAX_BODY) {
     return json({ ok: false, error: "body too large" }, 413);
