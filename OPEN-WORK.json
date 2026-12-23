@@ -383,6 +383,35 @@
       "proof": "node test/errors-step-name-guard.test.mjs -> exit 0, 18 pass 0 fail; scratch red copies -> exit 1 (10 pass 8 fail; 15 pass 3 fail); sh scripts/gate.sh -> exit 0, 28 checks passed (21 of 21 routes, 24 probes, 26 test checks); python3 -m unittest discover -s tests -> exit 0 (315 tests, OK)"
     },
     {
+      "id": "settle-pr-6-state-and-harden-relay-token-and-sup",
+      "title": "Settle PR #6 state and harden relay token and Supabase write-failure tests",
+      "state": "done",
+      "opened": "2026-12-23T11:49:12Z",
+      "next": "none; Chenzo must clear the GitHub Actions billing lock so PR #6 CI can run",
+      "route": "not started",
+      "owner": "freebuff",
+      "progress": [
+        {
+          "at": "2026-12-23T11:49:18Z",
+          "note": "freebuff: claim the PR #6 settle and relay hardening item"
+        },
+        {
+          "at": "2026-12-23T11:50:11Z",
+          "note": "freebuff: merge main into claude/ready-fixes-1 and resolve OPEN-WORK.json and gate.sh conflicts, keeping the ESM syntax check"
+        },
+        {
+          "at": "2026-12-23T11:53:00Z",
+          "note": "freebuff: add relay-token-fail-closed and relay-write-supabase-error tests, wire into gate.sh and relay.yml, record red/green proofs in docs/PROOFS.md and CHANGELOG.md; lint exit 0, gate exit 0 (30 checks), python 350 tests OK"
+        },
+        {
+          "at": "2026-12-23T11:53:00Z",
+          "note": "freebuff: merge main into the PR branch and add fail-closed relay token and Supabase failed-write tests, wire them into the gate and CI, record both proofs in docs/PROOFS.md"
+        }
+      ],
+      "closed": "2026-12-23T11:53:00Z",
+      "proof": "token test red exit 1 (2 pass, 4 fail) then green exit 0 (6 pass); write-error test red exit 1 (1 pass, 5 fail) then green exit 0 (6 pass)"
+    },
+    {
       "id": "gate-ruff-clear-the-1018-ruff-findings",
       "title": "Gate ruff: clear the 1018 ruff findings",
       "state": "open",
@@ -890,32 +919,6 @@
         "branch": "main",
         "at": "2026-12-22T03:10:17Z",
         "expires": "2026-12-22T07:10:17Z"
-      }
-    },
-    {
-      "id": "settle-pr-6-state-and-harden-relay-token-and-sup",
-      "title": "Settle PR #6 state and harden relay token and Supabase write-failure tests",
-      "state": "open",
-      "opened": "2026-12-23T11:49:12Z",
-      "next": "add fail-closed relay token test and Supabase failed-write test, prove red then green",
-      "route": "not started",
-      "owner": "freebuff",
-      "progress": [
-        {
-          "at": "2026-12-23T11:49:18Z",
-          "note": "freebuff: claim the PR #6 settle and relay hardening item"
-        },
-        {
-          "at": "2026-12-23T11:50:11Z",
-          "note": "freebuff: merge main into claude/ready-fixes-1 and resolve OPEN-WORK.json and gate.sh conflicts, keeping the ESM syntax check"
-        }
-      ],
-      "claim": {
-        "agent": "freebuff",
-        "device": "freebuff-cloud",
-        "branch": "claude/ready-fixes-1",
-        "at": "2026-12-23T11:50:11Z",
-        "expires": "2026-12-23T15:50:11Z"
       }
     }
   ]

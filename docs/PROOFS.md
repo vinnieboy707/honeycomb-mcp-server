@@ -24,6 +24,9 @@ Times are UTC, from runs on the docs-pass working tree based on
 | Relay gate | exit 0; syntax pass plus twelve checks: fake-kv 211, keeper 73, relay-agent 6, regression 150, components 198, trading 48, docs 29, quoter-preflight 26, intent-gate 44, skills 62, intent-preflight 23, main-vp-release 21; 891 checks pass, 0 fail | `relay-worker/scripts/gate.sh`, run with `sh scripts/gate.sh` from `relay-worker/` on the working tree based on `2f8e6faa4dd6add1d13823e9d9bf129843e2e56c` | 2026-12-17T17:32:50Z |
 | Live route probe | `/health` 200; 16 of 19 built method and path pairs answer with no token; `GET /keeper/history`, `POST /keeper/replay`, and `POST /keeper/pause` return 404 | Plain `GET` and `POST` requests with no token to `https://honeycomb-relay.chronos707.workers.dev`; see `docs/RELAY-LIVE-VS-MAIN.md` | 2026-12-17T06:45:22Z |
 
+| Relay token fail-closed guard, no token and wrong token refused | 6 pass, 0 fail, exit 0; red proof: making `relayTokenOk` return true without checking the bearer token made the tokenless and wrong-token checks fail, 2 pass, 4 fail, exit 1; restored, 6 pass, 0 fail, exit 0 | `relay-worker/test/relay-token-fail-closed.test.mjs`, run with `node test/relay-token-fail-closed.test.mjs` on the working tree based on `2f8e6faa4dd6add1d13823e9d9bf129843e2e56c` | 2026-12-23T11:50:59Z |
+| Relay Supabase write error guard, loud 5xx and never ok or zero | 6 pass, 0 fail, exit 0; red proof: making the failed-write branch answer `201 {"ok":true,"id":0}` made the test fail, 1 pass, 5 fail, exit 1; restored, 6 pass, 0 fail, exit 0 | `relay-worker/test/relay-write-supabase-error.test.mjs`, run with `node test/relay-write-supabase-error.test.mjs` on the working tree based on `2f8e6faa4dd6add1d13823e9d9bf129843e2e56c` | 2026-12-23T11:50:59Z |
+
 ## Gates read at the same time
 
 | Gate | Result | Source | Read time |
