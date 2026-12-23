@@ -864,7 +864,7 @@
       "title": "Offline guard: /errors 5xx names failing step and no 200 on silent write (m297)",
       "state": "open",
       "opened": "2026-12-23T08:27:46Z",
-      "next": "Wire test/errors-step-name-guard.test.mjs into gate.sh and the relay CI workflow and update counts.",
+      "next": "Update POLICY, COMPONENTS, README and CHANGELOG for the new check.",
       "route": "not started",
       "owner": "freebuff",
       "progress": [
@@ -875,14 +875,18 @@
         {
           "at": "2026-12-23T08:30:15Z",
           "note": "freebuff: Added relay-worker/test/errors-step-name-guard.test.mjs: offline guard that every /errors 5xx answer names the failing step (http <status>, unreachable, response is not JSON, response has no row id, response is not an array, or the missing env name), and that no silent Supabase write failure answers 200 or reports ok. Red proofs: failed-write branch returning 200 gave exit 1 (10 pass, 8 fail); dropping step names gave exit 1 (15 pass, 3 fail). Green exit 0 (18 pass, 0 fail)."
+        },
+        {
+          "at": "2026-12-23T08:30:23Z",
+          "note": "freebuff: Wired test/errors-step-name-guard.test.mjs into relay-worker/scripts/gate.sh (syntax pass and run list) and .github/workflows/relay.yml (syntax pass and run step); gate header now says steps 4 to 28, twenty-six test checks."
         }
       ],
       "claim": {
         "agent": "freebuff",
         "device": "freebuff-cloud",
         "branch": "main",
-        "at": "2026-12-23T08:30:15Z",
-        "expires": "2026-12-23T12:30:15Z"
+        "at": "2026-12-23T08:30:23Z",
+        "expires": "2026-12-23T12:30:23Z"
       }
     }
   ]
