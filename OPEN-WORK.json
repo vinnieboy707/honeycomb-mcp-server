@@ -891,6 +891,29 @@
         "at": "2026-12-22T03:10:17Z",
         "expires": "2026-12-22T07:10:17Z"
       }
+    },
+    {
+      "id": "relay-deploy-preflight-checks-five-env-names-and",
+      "title": "Relay deploy preflight checks five env names and dry-run (m319)",
+      "state": "open",
+      "opened": "2026-12-23T17:26:35Z",
+      "next": "Write relay-worker/scripts/deploy-preflight.sh and relay-worker/test/deploy-secret-preflight-guard.test.mjs, prove red then green.",
+      "route": "not started",
+      "owner": "freebuff",
+      "progress": [
+        {
+          "at": "2026-12-23T17:26:41Z",
+          "note": "freebuff: Claim m319: add the relay deploy preflight script and its missing-secret guard test, and add relay worker tests to the default run."
+        }
+      ],
+      "estimateMin": 45,
+      "claim": {
+        "agent": "freebuff",
+        "device": "freebuff-cloud",
+        "branch": "main",
+        "at": "2026-12-23T17:26:41Z",
+        "expires": "2026-12-23T21:26:41Z"
+      }
     }
   ]
 }
