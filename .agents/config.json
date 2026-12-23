@@ -1,7 +1,7 @@
 {
   "defaultBranch": "main",
   "versionFile": null,
-  "test": "python3 -X dev -W error -m unittest discover -s tests",
+  "test": "python3 -X dev -W error -m unittest discover -s tests && sh relay-worker/scripts/gate.sh",
   "gates": [
     { "name": "python-syntax", "run": "python3 -m compileall -q honeycomb scripts tests honeycomb_mcp_server.py pickle_rick_terminal.py" },
     { "name": "python-tests-strict", "run": "python3 -X dev -W error -m unittest discover -s tests" },

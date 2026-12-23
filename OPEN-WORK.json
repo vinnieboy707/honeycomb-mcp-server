@@ -383,6 +383,28 @@
       "proof": "node test/errors-step-name-guard.test.mjs -> exit 0, 18 pass 0 fail; scratch red copies -> exit 1 (10 pass 8 fail; 15 pass 3 fail); sh scripts/gate.sh -> exit 0, 28 checks passed (21 of 21 routes, 24 probes, 26 test checks); python3 -m unittest discover -s tests -> exit 0 (315 tests, OK)"
     },
     {
+      "id": "relay-deploy-preflight-checks-five-env-names-and",
+      "title": "Relay deploy preflight checks five env names and dry-run (m319)",
+      "state": "done",
+      "opened": "2026-12-23T17:26:35Z",
+      "next": "Chenzo sets the five deploy names in the environment, reruns sh relay-worker/scripts/deploy-preflight.sh (must print all SET and dry-run exit 0), then deploys.",
+      "route": "not started",
+      "owner": "freebuff",
+      "progress": [
+        {
+          "at": "2026-12-23T17:26:41Z",
+          "note": "freebuff: Claim m319: add the relay deploy preflight script and its missing-secret guard test, and add relay worker tests to the default run."
+        },
+        {
+          "at": "2026-12-23T17:32:21Z",
+          "note": "freebuff: Added relay-worker/scripts/deploy-preflight.sh (SET/MISSING by name only, never prints a value; runs wrangler deploy --dry-run when CLOUDFLARE_API_TOKEN is set and reports exit code and last lines; exits 1 naming the first missing variable) and relay-worker/test/deploy-secret-preflight-guard.test.mjs (65 checks, offline with dummy env and stub wrangler). Wired the test into gate.sh (check 29, 27 test checks) and relay CI; added the relay gate to the default wrapup test command in .agents/config.json; updated README, POLICY, COMPONENTS, DEPLOY, ship-it skill, RELEASING and CHANGELOG."
+        }
+      ],
+      "estimateMin": 45,
+      "closed": "2026-12-23T17:32:21Z",
+      "proof": "node test/deploy-secret-preflight-guard.test.mjs -> exit 0, 65 pass 0 fail; red proofs -> exit 1 (51 pass 14 fail; 59 pass 6 fail); real preflight run -> exit 1, all five MISSING, first missing CLOUDFLARE_API_TOKEN; npm run lint -> exit 0; Python unittest 315 tests OK; relay gate exit 0, 29 checks"
+    },
+    {
       "id": "gate-ruff-clear-the-1018-ruff-findings",
       "title": "Gate ruff: clear the 1018 ruff findings",
       "state": "open",
@@ -890,29 +912,6 @@
         "branch": "main",
         "at": "2026-12-22T03:10:17Z",
         "expires": "2026-12-22T07:10:17Z"
-      }
-    },
-    {
-      "id": "relay-deploy-preflight-checks-five-env-names-and",
-      "title": "Relay deploy preflight checks five env names and dry-run (m319)",
-      "state": "open",
-      "opened": "2026-12-23T17:26:35Z",
-      "next": "Write relay-worker/scripts/deploy-preflight.sh and relay-worker/test/deploy-secret-preflight-guard.test.mjs, prove red then green.",
-      "route": "not started",
-      "owner": "freebuff",
-      "progress": [
-        {
-          "at": "2026-12-23T17:26:41Z",
-          "note": "freebuff: Claim m319: add the relay deploy preflight script and its missing-secret guard test, and add relay worker tests to the default run."
-        }
-      ],
-      "estimateMin": 45,
-      "claim": {
-        "agent": "freebuff",
-        "device": "freebuff-cloud",
-        "branch": "main",
-        "at": "2026-12-23T17:26:41Z",
-        "expires": "2026-12-23T21:26:41Z"
       }
     }
   ]

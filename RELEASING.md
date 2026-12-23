@@ -136,7 +136,7 @@ levels, reproducible-builds.org):
 | handoff-selftest | `node --test .agents/test/handoff.test.mjs` | the handoff tool itself |
 | handoff-ledger | `node .agents/handoff.mjs check` | ledger, log entries and hooks are well formed |
 
-The test command `wrapup` runs is `python3 -X dev -W error -m unittest discover -s tests`.
+The test command `wrapup` runs is `python3 -X dev -W error -m unittest discover -s tests && sh relay-worker/scripts/gate.sh`: the Python suite, then the relay worker gate (syntax, ESLint, the local all-route proof and every relay worker test).
 
 GitHub Actions does not run on this account (the account is billing-locked), so these local commands are the gate.
 Passing `relay-gate` does not deploy the relay: the wrangler deploy line it prints stays Chenzo's. `ruff` must be

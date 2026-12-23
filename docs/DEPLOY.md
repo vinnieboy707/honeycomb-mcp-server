@@ -43,6 +43,25 @@ sh relay-worker/scripts/deploy-and-prove.sh
 No secret goes on the command line. Set the three names in the environment first (or in
 Freebuff project Secrets), then paste the line above from the repo root.
 
+## Preflight before the deploy (m319)
+
+Run this command from the repo root before a deploy:
+
+```
+sh relay-worker/scripts/deploy-preflight.sh
+```
+
+It reads these five names from the environment by name only and prints `SET` or
+`MISSING` for each: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `RELAY_TOKEN`,
+`SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`. It never prints a value, not even a
+shortened or masked one. When `CLOUDFLARE_API_TOKEN` is present it runs
+`wrangler deploy --dry-run` and reports the exit code and the last lines. A dry run
+uploads nothing. When any name is missing the script exits 1 and the FAIL line names
+the first missing variable in that order. A failed dry-run also exits 1 and names its
+exit code. `test/deploy-secret-preflight-guard.test.mjs` proves the script offline
+with dummy values and a stub wrangler; `RELAY_PREFLIGHT_WRANGLER` is a test-only
+name, unset in production.
+
 ## Prove again later without deploying
 
 ```

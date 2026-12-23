@@ -46,7 +46,7 @@ jobs:
         working-directory: relay-worker
         run: |
           set -eu
-          for f in src/index.js src/core.js src/intent-gate.js test/fake-kv.test.mjs test/keeper.test.mjs test/relay-agent.test.mjs test/regression.test.mjs test/components.test.mjs test/trading.test.mjs test/docs.test.mjs test/rollback-doc.test.mjs test/executive-override-doc.test.mjs test/quoter-preflight.test.mjs test/intent-gate.test.mjs ../scripts/main-vp-release.mjs ../scripts/intent-preflight.mjs test/intent-preflight.test.mjs test/main-vp-release.test.mjs test/deploy-live-proof-guard.test.mjs test/deploy-preflight-guard.test.mjs test/errors-write-guard.test.mjs test/errors-write-fail.test.mjs test/errors-step-name-guard.test.mjs scripts/report.mjs skills/check.mjs; do
+          for f in src/index.js src/core.js src/intent-gate.js test/fake-kv.test.mjs test/keeper.test.mjs test/relay-agent.test.mjs test/regression.test.mjs test/components.test.mjs test/trading.test.mjs test/docs.test.mjs test/rollback-doc.test.mjs test/executive-override-doc.test.mjs test/quoter-preflight.test.mjs test/intent-gate.test.mjs ../scripts/main-vp-release.mjs ../scripts/intent-preflight.mjs test/intent-preflight.test.mjs test/main-vp-release.test.mjs test/deploy-live-proof-guard.test.mjs test/deploy-preflight-guard.test.mjs test/deploy-secret-preflight-guard.test.mjs test/errors-write-guard.test.mjs test/errors-write-fail.test.mjs test/errors-step-name-guard.test.mjs scripts/report.mjs skills/check.mjs; do
             node --check "$f"
             echo "ok $f"
           done
@@ -54,8 +54,9 @@ jobs:
           sh -n scripts/gate.sh
           sh -n scripts/prove-live.sh
           sh -n scripts/deploy-and-prove.sh
+          sh -n scripts/deploy-preflight.sh
           sh -n scripts/prove-all-routes.sh
-          echo "ok scripts/termux-setup.sh scripts/gate.sh scripts/prove-live.sh scripts/deploy-and-prove.sh scripts/prove-all-routes.sh"
+          echo "ok scripts/termux-setup.sh scripts/gate.sh scripts/prove-live.sh scripts/deploy-and-prove.sh scripts/deploy-preflight.sh scripts/prove-all-routes.sh"
 
       - name: Behaviour test
         working-directory: relay-worker
@@ -144,3 +145,7 @@ jobs:
       - name: Deploy pre-deploy proof guard, local stub only
         working-directory: relay-worker
         run: node test/deploy-preflight-guard.test.mjs
+
+      - name: Deploy secret preflight guard, local stub only
+        working-directory: relay-worker
+        run: node test/deploy-secret-preflight-guard.test.mjs

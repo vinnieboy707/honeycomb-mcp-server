@@ -1,0 +1,8 @@
+## 2026-12-23T17:32:21Z · agent: freebuff · device: freebuff-cloud · item: relay-deploy-preflight-checks-five-env-names-and · branch: main
+
+- did: Added relay-worker/scripts/deploy-preflight.sh (SET/MISSING by name only, never prints a value; runs wrangler deploy --dry-run when CLOUDFLARE_API_TOKEN is set and reports exit code and last lines; exits 1 naming the first missing variable) and relay-worker/test/deploy-secret-preflight-guard.test.mjs (65 checks, offline with dummy env and stub wrangler). Wired the test into gate.sh (check 29, 27 test checks) and relay CI; added the relay gate to the default wrapup test command in .agents/config.json; updated README, POLICY, COMPONENTS, DEPLOY, ship-it skill, RELEASING and CHANGELOG.
+- next: Chenzo sets the five deploy names in the environment, reruns sh relay-worker/scripts/deploy-preflight.sh (must print all SET and dry-run exit 0), then deploys.
+- docs: docs/DEPLOY.md, RELEASING.md, CHANGELOG.md, relay-worker/README.md, relay-worker/POLICY.md, relay-worker/COMPONENTS.md, relay-worker/skills/ship-it/SKILL.md
+- verify: npm run lint -> exit 0; default run (python3 -X dev -W error -m unittest discover -s tests && sh relay-worker/scripts/gate.sh) -> exit 0, 315 tests OK, gate 29 checks; red proofs exit 1, green exit 0
+- done: node test/deploy-secret-preflight-guard.test.mjs -> exit 0, 65 pass 0 fail; red proofs -> exit 1 (51 pass 14 fail; 59 pass 6 fail); real preflight run -> exit 1, all five MISSING, first missing CLOUDFLARE_API_TOKEN; npm run lint -> exit 0; Python unittest 315 tests OK; relay gate exit 0, 29 checks
+- workspace: v? · kit 1.2.1 · node v24.22.1 · python 3.12.3 · linux · hooks on · env none

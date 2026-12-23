@@ -355,7 +355,7 @@ the reason in a comment; `no-control-regex` is disabled on one line in
 ## Deploy (run from the repo root, one line each)
 
 Run the gate first. A red check means no deploy (see [POLICY.md](POLICY.md)). One
-command runs the syntax pass, ESLint, the local all-route proof and twenty-six checks in order and stops at the first red. The local all-route proof is `sh relay-worker/scripts/prove-all-routes.sh`; `deploy-and-prove.sh` runs it before the deploy, and a failed proof exits 1 with no deploy.
+command runs the syntax pass, ESLint, the local all-route proof and twenty-seven checks in order and stops at the first red. The local all-route proof is `sh relay-worker/scripts/prove-all-routes.sh`; `deploy-and-prove.sh` runs it before the deploy, and a failed proof exits 1 with no deploy.
 ESLint is pinned to an exact version in `package.json`; install it once with
 `cd relay-worker && npm ci` before the gate (ESLint is the only dependency, and the
 tests themselves need no package).
@@ -409,6 +409,16 @@ the single-line command and `--dry-run`). Two guard tests run the script against
 stub with no deploy and no network: `test/deploy-live-proof-guard.test.mjs` and
 `test/deploy-preflight-guard.test.mjs`. The stub names `RELAY_TEST_DEPLOY=1` and
 `RELAY_PROVE_ALL_ROUTES` are for tests only; unset in production, behaviour is unchanged.
+
+Before a deploy, `sh relay-worker/scripts/deploy-preflight.sh` reads
+`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `RELAY_TOKEN`, `SUPABASE_URL` and
+`SUPABASE_SERVICE_ROLE_KEY` by name only and prints `SET` or `MISSING` for each. It
+never prints a value, not even a shortened or masked one. When `CLOUDFLARE_API_TOKEN`
+is set it runs `wrangler deploy --dry-run` and reports the exit code and last lines;
+the dry run uploads nothing. When any name is missing it exits 1 and the FAIL line
+names the first missing variable. `test/deploy-secret-preflight-guard.test.mjs`
+proves it offline with dummy env strings and a stub wrangler
+(`RELAY_PREFLIGHT_WRANGLER`, tests only).
 
 If wrangler asks for an account, set `CLOUDFLARE_ACCOUNT_ID` in the shell too. The KV
 id is in `wrangler.toml`. Secrets are not in the repo; set them once with wrangler

@@ -36,7 +36,10 @@ weaken a check to pass a deploy.
 
 ## 2. The bundle, with no upload
 
+Check the five deploy names first (SET or MISSING only, never a value), then run the dry run:
+
 ```
+sh scripts/deploy-preflight.sh
 npx --yes wrangler@4 deploy --dry-run
 ```
 
