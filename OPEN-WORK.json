@@ -864,7 +864,7 @@
       "title": "Offline guard: /errors 5xx names failing step and no 200 on silent write (m297)",
       "state": "open",
       "opened": "2026-12-23T08:27:46Z",
-      "next": "Update POLICY, COMPONENTS, README and CHANGELOG for the new check.",
+      "next": "Run the full relay gate and Python unittest on the final tree, then close the item and wrap up.",
       "route": "not started",
       "owner": "freebuff",
       "progress": [
@@ -879,14 +879,18 @@
         {
           "at": "2026-12-23T08:30:23Z",
           "note": "freebuff: Wired test/errors-step-name-guard.test.mjs into relay-worker/scripts/gate.sh (syntax pass and run list) and .github/workflows/relay.yml (syntax pass and run step); gate header now says steps 4 to 28, twenty-six test checks."
+        },
+        {
+          "at": "2026-12-23T08:30:30Z",
+          "note": "freebuff: Updated relay-worker/POLICY.md (R7 list, twenty-six checks, enforcement row), COMPONENTS.md and README.md (count and step-name guard section), and added the m297 fleet CHANGELOG entry with both red proofs and green counts."
         }
       ],
       "claim": {
         "agent": "freebuff",
         "device": "freebuff-cloud",
         "branch": "main",
-        "at": "2026-12-23T08:30:23Z",
-        "expires": "2026-12-23T12:30:23Z"
+        "at": "2026-12-23T08:30:30Z",
+        "expires": "2026-12-23T12:30:30Z"
       }
     }
   ]
