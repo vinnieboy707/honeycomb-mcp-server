@@ -920,6 +920,29 @@
         "at": "2026-12-22T03:10:17Z",
         "expires": "2026-12-22T07:10:17Z"
       }
+    },
+    {
+      "id": "get-pr-6-ready-without-ci-and-close-the-relay-re",
+      "title": "get PR 6 ready without CI and close the relay refusal and failed-read reporting gap",
+      "state": "open",
+      "opened": "2026-12-23T13:49:20Z",
+      "next": "add refused-write loud log test and refusal-not-success test, prove red then green",
+      "route": "not started",
+      "owner": "freebuff",
+      "progress": [
+        {
+          "at": "2026-12-23T13:49:24Z",
+          "note": "freebuff: claim get-pr-6-ready-without-ci-and-close-the-relay-re"
+        }
+      ],
+      "estimateMin": 45,
+      "claim": {
+        "agent": "freebuff",
+        "device": "freebuff-cloud",
+        "branch": "claude/ready-fixes-1",
+        "at": "2026-12-23T13:49:24Z",
+        "expires": "2026-12-23T17:49:24Z"
+      }
     }
   ]
 }
