@@ -557,6 +557,28 @@
       "owner": "claude",
       "progress": [],
       "estimateMin": 15
+    },
+    {
+      "id": "settle-pr-6-state-and-harden-relay-token-and-sup",
+      "title": "Settle PR #6 state and harden relay token and Supabase write-failure tests",
+      "state": "open",
+      "opened": "2026-12-23T11:49:12Z",
+      "next": "merge main into claude/ready-fixes-1 and resolve conflicts",
+      "route": "not started",
+      "owner": "freebuff",
+      "progress": [
+        {
+          "at": "2026-12-23T11:49:18Z",
+          "note": "freebuff: claim the PR #6 settle and relay hardening item"
+        }
+      ],
+      "claim": {
+        "agent": "freebuff",
+        "device": "freebuff-cloud",
+        "branch": "claude/ready-fixes-1",
+        "at": "2026-12-23T11:49:18Z",
+        "expires": "2026-12-23T15:49:18Z"
+      }
     }
   ]
 }
