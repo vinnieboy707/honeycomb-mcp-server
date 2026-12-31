@@ -1,4 +1,3 @@
-# PURPOSE: CELL XIII — SQLite Persistent Vault Engine & 10-Steps-Ahead Router.
 """CELL XIII — SQLite Persistent Vault Engine & 10-Steps-Ahead Router.
 
 Per the runbook: "Persistent SQLite vault (vault_store.db) for chat history,
@@ -114,7 +113,8 @@ class Vault:
             try:
                 self._conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
             except sqlite3.Error:
-                pass  # strict: best-effort cleanup; failure is intentionally ignored (reviewed 2026-12-31)
+                # strict: a failed checkpoint costs a slower next open, not data
+                pass
             self._conn.close()
 
     # -- chat history --------------------------------------------------------

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# PURPOSE: Honeycomb Cloud MCP Cluster Server — v22.0.0-real-execution.
 """Honeycomb Cloud MCP Cluster Server — v22.0.0-real-execution.
 
 Launch (mind state §3):
@@ -65,7 +64,8 @@ def harden_streams() -> None:
         try:
             stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
         except (AttributeError, ValueError, OSError):
-            pass  # strict: best-effort cleanup; failure is intentionally ignored (reviewed 2026-12-31)
+            # strict: a stream without reconfigure (StringIO, pipe) keeps its encoding
+            pass
     os.environ.setdefault("PYTHONIOENCODING", "utf-8")
 
 
@@ -77,7 +77,7 @@ def lan_addresses() -> list:
         probe.connect(("192.0.2.1", 9))  # TEST-NET-1: no packet is sent
         addresses.add(probe.getsockname()[0])
     except OSError:
-        pass  # strict: best-effort cleanup; failure is intentionally ignored (reviewed 2026-12-31)
+        pass
     finally:
         probe.close()
     try:
@@ -86,7 +86,8 @@ def lan_addresses() -> list:
             if not ip.startswith("127."):
                 addresses.add(ip)
     except OSError:
-        pass  # strict: best-effort cleanup; failure is intentionally ignored (reviewed 2026-12-31)
+        # strict: hostname lookup may fail offline; the probe address is enough
+        pass
     return sorted(addresses)
 
 
@@ -300,14 +301,16 @@ def main(argv=None) -> int:
             try:
                 channel.put(None)
             except Exception:
-                pass  # strict: best-effort cleanup; failure is intentionally ignored (reviewed 2026-12-31)
+                # strict: the client channel may already be closed during shutdown
+                pass
         threading.Thread(target=server.shutdown, daemon=True).start()
 
     for sig in (signal.SIGTERM, signal.SIGINT):
         try:
             signal.signal(sig, _stop)
         except (ValueError, OSError):
-            pass  # strict: best-effort cleanup; failure is intentionally ignored (reviewed 2026-12-31)
+            # strict: signal registration is refused off the main thread
+            pass
 
     try:
         server.serve_forever(poll_interval=0.25)
@@ -318,7 +321,8 @@ def main(argv=None) -> int:
         try:
             server.server_close()
         except Exception:
-            pass  # strict: best-effort cleanup; failure is intentionally ignored (reviewed 2026-12-31)
+            # strict: a socket already closed by the OS needs no second close
+            pass
         app.close()
         sys.stderr.write("honeycomb stopped cleanly\n")
     return 0

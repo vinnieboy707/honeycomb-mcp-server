@@ -1,4 +1,3 @@
-# PURPOSE: Operator script that runs harness for honeycomb-mcp-server.
 """Shared helpers for the chaos scripts: free ports, spawn, wait, stop."""
 
 from __future__ import annotations
@@ -90,7 +89,8 @@ class Server:
         try:
             self._log.close()
         except Exception:
-            pass  # strict: best-effort cleanup; failure is intentionally ignored (reviewed 2026-12-31)
+            # strict: closing a test log must not mask the test result
+            pass
 
 
 def post_json(url: str, payload: dict, timeout: float = 30.0):

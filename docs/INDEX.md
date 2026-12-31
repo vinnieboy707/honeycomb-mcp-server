@@ -41,3 +41,7 @@ This file lists the documents under `docs/` and the relay docs that live in
 ## Skills
 
 - [skills/](skills/) — relay and Honeycomb working rules: money-safe coding, Honeycomb ops, doc-to-policy, accuracy, and cloud resources.
+
+## Coverage
+
+- [COVERAGE_MAP.md](COVERAGE_MAP.md) — every exported function, service, workflow, schema and entry point with its test or gap.

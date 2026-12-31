@@ -1,4 +1,3 @@
-# PURPOSE: Read an env file into os.environ, and write a safe template when absent.
 """Read an env file into os.environ, and write a safe template when absent.
 
 The dRPC tokens are read from the environment by `honeycomb.drpc`. This module
@@ -222,7 +221,8 @@ def ensure_env_file(path: Optional[str] = None) -> Dict[str, Any]:
             try:
                 os.chmod(target, 0o600)
             except OSError:
-                pass  # strict: best-effort cleanup; failure is intentionally ignored (reviewed 2026-12-31)
+                # strict: a filesystem that refuses chmod cannot make the file more readable here
+                pass
     except OSError as exc:
         raise EnvFileError("cannot create {}: {}".format(target, exc)) from None
     mode_text, warnings = _mode_text(target)
