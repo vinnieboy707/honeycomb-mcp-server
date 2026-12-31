@@ -45,3 +45,7 @@ This file lists the documents under `docs/` and the relay docs that live in
 ## Coverage
 
 - [COVERAGE_MAP.md](COVERAGE_MAP.md) — every exported function, service, workflow, schema and entry point with its test or gap.
+
+## File purposes
+
+- [FILE_PURPOSES.md](FILE_PURPOSES.md) — what every file in this repo is for.

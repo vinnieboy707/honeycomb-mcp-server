@@ -965,21 +965,25 @@
       "title": "Conformance check, coverage tests and check-all gate",
       "state": "open",
       "opened": "2026-12-31T22:24:31Z",
-      "next": "replace RELAY_KEEPER_TOKEN with KEEPER_TOKEN in the six shared CLOUD-RESOURCES.md copies; relay token-split test fails on the shared copy",
+      "next": "run check_all.sh; fix shared RELAY_KEEPER_TOKEN line",
       "route": "not started",
       "owner": "freebuff",
       "progress": [
         {
           "at": "2026-12-31T22:24:41Z",
           "note": "freebuff: Added AGENTS.md conformance check (R01-R55), coverage-gap and vocabulary/policy tests, coverage map, docs index entry, check_all.sh; added # strict reasons to 11 pass handlers; synced shared CLOUD-RESOURCES.md"
+        },
+        {
+          "at": "2026-12-31T22:26:02Z",
+          "note": "freebuff: Linked the other chat's docs/FILE_PURPOSES.md from docs/INDEX.md and resolved the strict-comment conflict by keeping upstream comments"
         }
       ],
       "claim": {
         "agent": "freebuff",
         "device": "freebuff-cloud",
         "branch": "main",
-        "at": "2026-12-31T22:24:41Z",
-        "expires": "2027-01-01T02:24:41Z"
+        "at": "2026-12-31T22:26:02Z",
+        "expires": "2027-01-01T02:26:02Z"
       }
     }
   ]
