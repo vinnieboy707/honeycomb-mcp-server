@@ -276,7 +276,7 @@ Status key: active = referenced and used; unused = dead and archived under archi
 | `requirements.txt` | Data file requirements.txt read or kept by honeycomb-mcp-server. | active | used: referenced by the repository. |
 | `scripts/_harness.py` | Operator script that runs harness for honeycomb-mcp-server. | active | used: referenced by the repository. |
 | `scripts/accuracy.py` | Operator script that runs accuracy for honeycomb-mcp-server. | duplicate | Duplicate of the same shared file in honeycomb or honeycomb-cells; standalone copy kept for the MCP server deploy, canonical shared library lives in honeycomb-cells/honeycomb. |
-| `scripts/agents_rules.py` | Operator script that runs agents rules for honeycomb-mcp-server. | active | used: referenced by the repository. |
+| `scripts/agents_rules.py` | Check each repository against the machine-checkable rules in its root AGENTS.md and fail on any break. | active | used: referenced by the repository. |
 | `scripts/chaos/port_collision.py` | Operator script that runs port collision for honeycomb-mcp-server. | active | used: referenced by the repository. |
 | `scripts/chaos/rate_limit_flood.py` | Operator script that runs rate limit flood for honeycomb-mcp-server. | active | used: referenced by the repository. |
 | `scripts/chaos/sqlite_lock_storm.py` | Operator script that runs sqlite lock storm for honeycomb-mcp-server. | active | used: referenced by the repository. |
