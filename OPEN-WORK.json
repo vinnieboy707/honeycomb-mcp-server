@@ -965,7 +965,7 @@
       "title": "Conformance check, coverage tests and check-all gate",
       "state": "open",
       "opened": "2026-12-31T22:24:31Z",
-      "next": "copy honeycomb-mcp-server/docs/skills/CLOUD-RESOURCES.md to the five sibling copies to restore shared-file equality",
+      "next": "copy corrected CLOUD-RESOURCES.md to the five sibling copies",
       "route": "not started",
       "owner": "freebuff",
       "progress": [
@@ -984,14 +984,18 @@
         {
           "at": "2026-12-31T22:58:32Z",
           "note": "freebuff: Scope relay token-split scan to code and docs (skip append-only handoff logs and the OPEN-WORK ledger), drop dead token name from shared cloud resources, regenerate purpose headers"
+        },
+        {
+          "at": "2026-12-31T23:04:53Z",
+          "note": "freebuff: Regenerated FILE_PURPOSES.md after the handoff log set changed"
         }
       ],
       "claim": {
         "agent": "freebuff",
         "device": "freebuff-cloud",
         "branch": "main",
-        "at": "2026-12-31T22:58:32Z",
-        "expires": "2027-01-01T02:58:32Z"
+        "at": "2026-12-31T23:04:53Z",
+        "expires": "2027-01-01T03:04:53Z"
       }
     }
   ]
