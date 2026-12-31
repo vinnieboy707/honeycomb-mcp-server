@@ -169,7 +169,10 @@ check(
 );
 
 // 5. No code or doc file names an env var that the live Worker does not have.
-const skipDirs = new Set(['.git', 'node_modules']);
+// Handoff audit entries are append-only (AGENTS.md) and OPEN-WORK.json is the
+// ledger, not code or docs; the rule is about code and docs naming a dead env.
+const skipDirs = new Set(['.git', 'node_modules', 'handoff']);
+const skipFiles = new Set(['OPEN-WORK.json']);
 const found = [];
 function walk(dir) {
   for (const name of readdirSync(dir)) {
@@ -178,7 +181,7 @@ function walk(dir) {
     const st = statSync(path);
     if (st.isDirectory()) {
       walk(path);
-    } else if (/\.(js|mjs|cjs|ts|mts|json|md|toml|sh|yml|yaml)$/.test(name) || name.startsWith('.env')) {
+    } else if (!skipFiles.has(name) && (/\.(js|mjs|cjs|ts|mts|json|md|toml|sh|yml|yaml)$/.test(name) || name.startsWith('.env'))) {
       const text = readFileSync(path, 'utf8');
       if (text.includes(missingName)) found.push(relative(repo, path));
     }

@@ -1,3 +1,4 @@
+# PURPOSE: CELL LOGS — one writer for every log line, error and test result.
 """CELL LOGS — one writer for every log line, error and test result.
 
 Two jobs:

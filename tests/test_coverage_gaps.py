@@ -1,3 +1,4 @@
+# PURPOSE: Test file that checks test coverage gaps for honeycomb-mcp-server.
 """Coverage-gap tests for honeycomb-mcp-server entry points and wrappers."""
 
 from __future__ import annotations

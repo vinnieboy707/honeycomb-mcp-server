@@ -1,3 +1,4 @@
+# PURPOSE: Test file that checks test conformance for honeycomb-mcp-server.
 """Conformance check passes on this tree and fails on a broken AGENTS.md rule."""
 
 from __future__ import annotations

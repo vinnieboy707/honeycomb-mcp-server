@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PURPOSE: Operator script that runs conformance check for honeycomb-mcp-server.
 """AGENTS.md conformance check for honeycomb-mcp-server.
 
 Reads AGENTS.md, confirms its required rule tokens and facts, evaluates every

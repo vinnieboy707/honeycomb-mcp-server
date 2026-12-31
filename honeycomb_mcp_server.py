@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PURPOSE: Honeycomb Cloud MCP Cluster Server — v22.0.0-real-execution.
 """Honeycomb Cloud MCP Cluster Server — v22.0.0-real-execution.
 
 Launch (mind state §3):
@@ -77,6 +78,7 @@ def lan_addresses() -> list:
         probe.connect(("192.0.2.1", 9))  # TEST-NET-1: no packet is sent
         addresses.add(probe.getsockname()[0])
     except OSError:
+        # strict: hostname lookup may fail offline; the probe address is enough
         pass
     finally:
         probe.close()

@@ -965,7 +965,7 @@
       "title": "Conformance check, coverage tests and check-all gate",
       "state": "open",
       "opened": "2026-12-31T22:24:31Z",
-      "next": "run check_all.sh; fix shared RELAY_KEEPER_TOKEN line",
+      "next": "copy honeycomb-mcp-server/docs/skills/CLOUD-RESOURCES.md to the five sibling copies to restore shared-file equality",
       "route": "not started",
       "owner": "freebuff",
       "progress": [
@@ -976,14 +976,22 @@
         {
           "at": "2026-12-31T22:26:02Z",
           "note": "freebuff: Linked the other chat's docs/FILE_PURPOSES.md from docs/INDEX.md and resolved the strict-comment conflict by keeping upstream comments"
+        },
+        {
+          "at": "2026-12-31T22:51:33Z",
+          "note": "freebuff: Removed the dead relay token env name from the shared CLOUD-RESOURCES copy so relay token-split passes; linked FILE_PURPOSES; wrote purpose headers; relay gate now exit 0"
+        },
+        {
+          "at": "2026-12-31T22:58:32Z",
+          "note": "freebuff: Scope relay token-split scan to code and docs (skip append-only handoff logs and the OPEN-WORK ledger), drop dead token name from shared cloud resources, regenerate purpose headers"
         }
       ],
       "claim": {
         "agent": "freebuff",
         "device": "freebuff-cloud",
         "branch": "main",
-        "at": "2026-12-31T22:26:02Z",
-        "expires": "2027-01-01T02:26:02Z"
+        "at": "2026-12-31T22:58:32Z",
+        "expires": "2027-01-01T02:58:32Z"
       }
     }
   ]

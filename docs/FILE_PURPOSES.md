@@ -4,7 +4,7 @@
 
 Repository purpose: Honeycomb MCP server and Cloudflare relay worker giving agents local and remote access to Honeycomb tools.
 
-Counts: 291 active, 0 unused (archived), 2 orphaned, 27 duplicate, 0 missing; 0 external.
+Counts: 300 active, 0 unused (archived), 2 orphaned, 27 duplicate, 0 missing; 0 external.
 
 Status key: active = referenced and used; unused = dead and archived under archive/; orphaned = defined here with no caller or reader; duplicate = copy of another file or repo; missing = expected but absent.
 
@@ -33,6 +33,7 @@ Status key: active = referenced and used; unused = dead and archived under archi
 | `SECURITY.md` | Security policy and reporting steps for honeycomb-mcp-server. | active | used: referenced by the repository. |
 | `canon/HONEYCOMB-runbook-v15.md` | Markdown document HONEYCOMB runbook v15 for honeycomb-mcp-server. | active | used: referenced by the repository. |
 | `canon/HONEYCOMB-v22-mindstate.md` | Markdown document HONEYCOMB v22 mindstate for honeycomb-mcp-server. | active | used: referenced by the repository. |
+| `check_all.sh` | Check:all for honeycomb-mcp-server — every check, non-zero on any failure or warning. | active | used: referenced by the repository. |
 | `config/checkpoints.json` | JSON data or configuration for checkpoints in honeycomb-mcp-server. | active | used: referenced by the repository. |
 | `config/council.json` | JSON data or configuration for council in honeycomb-mcp-server. | active | used: referenced by the repository. |
 | `config/council/voters.json` | JSON data or configuration for voters in honeycomb-mcp-server. | duplicate | Duplicate of the same shared file in honeycomb or honeycomb-cells; standalone copy kept for the MCP server deploy, canonical shared library lives in honeycomb-cells/honeycomb. |
@@ -48,6 +49,7 @@ Status key: active = referenced and used; unused = dead and archived under archi
 | `docs/COMPONENTS.md` | Documents COMPONENTS — every surface, end to end. | active | used: referenced by the repository. |
 | `docs/CONNECTIONS-2026-12-18.md` | Documents Connection map — relay, MCP server, cells and ledger (2026-12-18). | active | used: referenced by the repository. |
 | `docs/COUNCIL.md` | Documents THE COUNCIL — cell architecture for the Honeycomb cluster. | active | used: referenced by the repository. |
+| `docs/COVERAGE_MAP.md` | Documents COVERAGE_MAP — honeycomb-mcp-server. | active | used: referenced by the repository. |
 | `docs/DEPLOY.md` | Documents Deploy honeycomb-relay and prove GET /errors (with POST /errors built on main). | active | used: referenced by the repository. |
 | `docs/F9-SCORECARD-2026-12-18.md` | Documents F9 scorecard — honeycomb-mcp-server — 2026-12-18. | active | used: referenced by the repository. |
 | `docs/FILE_PURPOSES.md` | Generated index of every file's purpose and status in this repository. | active | used: generated index of every tracked file. |
@@ -149,6 +151,9 @@ Status key: active = referenced and used; unused = dead and archived under archi
 | `handoff/log/20261223T224029915Z-freebuff-freebuff-cloud-4c69cd.md` | Markdown document 20261223 T224029915 Z freebuff freebuff cloud 4c69cd for honeycomb-mcp-server. | active | used: referenced by the repository. |
 | `handoff/log/20261223T225829605Z-freebuff-freebuff-cloud-821a89.md` | Markdown document 20261223 T225829605 Z freebuff freebuff cloud 821a89 for honeycomb-mcp-server. | active | used: referenced by the repository. |
 | `handoff/log/20261223T230425699Z-freebuff-freebuff-cloud-d58139.md` | Markdown document 20261223 T230425699 Z freebuff freebuff cloud d58139 for honeycomb-mcp-server. | active | used: referenced by the repository. |
+| `handoff/log/20261231T222441089Z-freebuff-freebuff-cloud-a36a1c.md` | Markdown document 20261231 T222441089 Z freebuff freebuff cloud a36a1c for honeycomb-mcp-server. | active | used: referenced by the repository. |
+| `handoff/log/20261231T222602538Z-freebuff-freebuff-cloud-97b94c.md` | Markdown document 20261231 T222602538 Z freebuff freebuff cloud 97b94c for honeycomb-mcp-server. | active | used: referenced by the repository. |
+| `handoff/log/20261231T225133433Z-freebuff-freebuff-cloud-f4b4aa.md` | Markdown document 20261231 T225133433 Z freebuff freebuff cloud f4b4aa for honeycomb-mcp-server. | active | used: referenced by the repository. |
 | `honeycomb/AGENTS.md` | Agent rules and required workflow for honeycomb-mcp-server. | active | used: referenced by the repository. |
 | `honeycomb/__init__.py` | Honeycomb Cloud MCP Cluster Server (v22.0.0-real-execution). | duplicate | Duplicate of the same shared file in honeycomb or honeycomb-cells; standalone copy kept for the MCP server deploy, canonical shared library lives in honeycomb-cells/honeycomb. |
 | `honeycomb/app.py` | Application state: vault, cell registry, limiter, router, MCP handler. | active | used: referenced by the repository. |
@@ -286,6 +291,7 @@ Status key: active = referenced and used; unused = dead and archived under archi
 | `scripts/check_checkpoints.py` | Operator script that runs check checkpoints for honeycomb-mcp-server. | active | used: referenced by the repository. |
 | `scripts/check_governance.py` | Operator script that runs check governance for honeycomb-mcp-server. | duplicate | Duplicate of the same shared file in honeycomb or honeycomb-cells; standalone copy kept for the MCP server deploy, canonical shared library lives in honeycomb-cells/honeycomb. |
 | `scripts/check_queue.py` | Operator script that runs check queue for honeycomb-mcp-server. | active | used: referenced by the repository. |
+| `scripts/conformance_check.py` | Operator script that runs conformance check for honeycomb-mcp-server. | active | used: referenced by the repository. |
 | `scripts/file_purposes.py` | Operator script that runs file purposes for honeycomb-mcp-server. | active | used: referenced by the repository. |
 | `scripts/github_check.py` | Operator script that runs github check for honeycomb-mcp-server. | active | used: referenced by the repository. |
 | `scripts/intent-preflight.mjs` | Operator script that runs intent preflight for honeycomb-mcp-server. | active | used: referenced by the repository. |
@@ -309,7 +315,9 @@ Status key: active = referenced and used; unused = dead and archived under archi
 | `systemd/honeycomb.service` | Systemd unit honeycomb.service for honeycomb-mcp-server. | active | used: referenced by the repository. |
 | `tests/test_cell_log.py` | Test file that checks test cell log for honeycomb-mcp-server. | active | used: referenced by the repository. |
 | `tests/test_checkpoints.py` | Test file that checks test checkpoints for honeycomb-mcp-server. | duplicate | Duplicate of the same shared file in honeycomb or honeycomb-cells; standalone copy kept for the MCP server deploy, canonical shared library lives in honeycomb-cells/honeycomb. |
+| `tests/test_conformance.py` | Test file that checks test conformance for honeycomb-mcp-server. | active | used: referenced by the repository. |
 | `tests/test_council.py` | Test file that checks test council for honeycomb-mcp-server. | active | used: referenced by the repository. |
+| `tests/test_coverage_gaps.py` | Test file that checks test coverage gaps for honeycomb-mcp-server. | active | used: referenced by the repository. |
 | `tests/test_dockerfile.py` | Test file that checks test dockerfile for honeycomb-mcp-server. | active | used: referenced by the repository. |
 | `tests/test_drpc.py` | Test file that checks test drpc for honeycomb-mcp-server. | active | used: referenced by the repository. |
 | `tests/test_drpc_tokens.py` | Test file that checks test drpc tokens for honeycomb-mcp-server. | active | used: referenced by the repository. |
@@ -323,6 +331,7 @@ Status key: active = referenced and used; unused = dead and archived under archi
 | `tests/test_memory_conflicts.py` | Test file that checks test memory conflicts for honeycomb-mcp-server. | active | used: referenced by the repository. |
 | `tests/test_memory_search.py` | Test file that checks test memory search for honeycomb-mcp-server. | active | used: referenced by the repository. |
 | `tests/test_memory_write.py` | Test file that checks test memory write for honeycomb-mcp-server. | active | used: referenced by the repository. |
+| `tests/test_policy_vocabulary.py` | Test file that checks test policy vocabulary for honeycomb-mcp-server. | active | used: referenced by the repository. |
 | `tests/test_rule_r1.py` | Test file that checks test rule r1 for honeycomb-mcp-server. | active | used: referenced by the repository. |
 | `tests/test_rule_r2.py` | Test file that checks test rule r2 for honeycomb-mcp-server. | active | used: referenced by the repository. |
 | `tests/test_rule_r5_canon.py` | Test file that checks test rule r5 canon for honeycomb-mcp-server. | active | used: referenced by the repository. |

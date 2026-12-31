@@ -1,3 +1,4 @@
+# PURPOSE: HTTP layer: POST /chat, POST /mcp, GET /sse, GET /ui, port failover.
 """HTTP layer: POST /chat, POST /mcp, GET /sse, GET /ui, port failover.
 
 Runbook §3: "Port 8080 in use -> fail over to 8081 automatically, log the

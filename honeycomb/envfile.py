@@ -1,3 +1,4 @@
+# PURPOSE: Read an env file into os.environ, and write a safe template when absent.
 """Read an env file into os.environ, and write a safe template when absent.
 
 The dRPC tokens are read from the environment by `honeycomb.drpc`. This module

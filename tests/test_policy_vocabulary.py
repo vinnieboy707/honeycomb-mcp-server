@@ -1,3 +1,4 @@
+# PURPOSE: Test file that checks test policy vocabulary for honeycomb-mcp-server.
 """Vocabulary and policy enforcement tests for honeycomb-mcp-server.
 
 Every docs/VOCABULARY.md term must carry a plain meaning and an enforcer; every

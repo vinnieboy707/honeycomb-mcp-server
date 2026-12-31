@@ -1,3 +1,4 @@
+# PURPOSE: CELL XIII — SQLite Persistent Vault Engine & 10-Steps-Ahead Router.
 """CELL XIII — SQLite Persistent Vault Engine & 10-Steps-Ahead Router.
 
 Per the runbook: "Persistent SQLite vault (vault_store.db) for chat history,

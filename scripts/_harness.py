@@ -1,3 +1,4 @@
+# PURPOSE: Operator script that runs harness for honeycomb-mcp-server.
 """Shared helpers for the chaos scripts: free ports, spawn, wait, stop."""
 
 from __future__ import annotations
