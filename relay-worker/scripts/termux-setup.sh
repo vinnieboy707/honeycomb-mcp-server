@@ -1,4 +1,5 @@
 #!/data/data/com.termux/files/usr/bin/sh
+# PURPOSE: Termux setup for one phone.
 # Termux setup for one phone.
 #
 #   sh scripts/termux-setup.sh phone-a

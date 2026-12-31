@@ -1,3 +1,4 @@
+// PURPOSE: ReportError (m292). Sends one row to the relay's own POST /errors route with.
 // reportError (m292). Sends one row to the relay's own POST /errors route with
 // the RELAY_TOKEN bearer and a hard timeout. It never throws. It returns true
 // only when the route answers 201. On any failure it prints one loud line to

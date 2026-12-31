@@ -1,4 +1,5 @@
 #!/bin/sh
+# PURPOSE: Deploy-preflight.sh - check the five deploy names before any deploy (m319).
 # deploy-preflight.sh - check the five deploy names before any deploy (m319).
 #
 #   sh relay-worker/scripts/deploy-preflight.sh

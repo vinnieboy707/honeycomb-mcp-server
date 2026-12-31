@@ -1,3 +1,4 @@
+-- PURPOSE: Supabase schema or function secrets seed for honeycomb-mcp-server.
 -- CELL CORE-SECRETS — the inventory of secret names the cluster needs.
 --
 -- Project: cgahfflzotplqsanetbb (Chronos)

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PURPOSE: Operator script that runs check environment for honeycomb-mcp-server.
 """TROUBLESHOOTING: environment check for the runbook's pre-resolved errors.
 
 Covers: python3 present and new enough, sqlite WAL support, utf-8 stdout (the

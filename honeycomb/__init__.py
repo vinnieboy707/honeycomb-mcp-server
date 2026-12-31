@@ -1,3 +1,4 @@
+# PURPOSE: Honeycomb Cloud MCP Cluster Server (v22.0.0-real-execution).
 """Honeycomb Cloud MCP Cluster Server (v22.0.0-real-execution).
 
 Built to the two surviving canon documents:

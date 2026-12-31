@@ -1,3 +1,4 @@
+// PURPOSE: Checks that the component map is complete.
 // Checks that the component map is complete.
 //
 //   node test/components.test.mjs

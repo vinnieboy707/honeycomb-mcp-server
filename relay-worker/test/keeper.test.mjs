@@ -1,3 +1,4 @@
+// PURPOSE: GET and POST /keeper must refuse with 401 when the KEEPER_TOKEN header,.
 /**
  * GET and POST /keeper must refuse with 401 when the KEEPER_TOKEN header,
  * x-keeper-token header or bearer token is missing or wrong, and POST must

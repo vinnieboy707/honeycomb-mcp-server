@@ -1,3 +1,4 @@
+// PURPOSE: Version in package.json because the Worker is plain ESM JavaScript with no.
 // ESLint flat config for the relay Worker (m285). ESLint is pinned to an exact
 // version in package.json because the Worker is plain ESM JavaScript with no
 // build step: ESLint reads the same files the Worker and tests run.

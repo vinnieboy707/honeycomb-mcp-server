@@ -1,3 +1,4 @@
+# PURPOSE: Read-only clients for the three dRPC / NodeCloud APIs.
 """Read-only clients for the three dRPC / NodeCloud APIs.
 
 Tokens live in the dashboard at drpc.org -> Dashboard -> Settings -> API Tokens:

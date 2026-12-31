@@ -1,3 +1,4 @@
+// PURPOSE: Keeper check and watchdog. Imported by core.js and core-candles.js.
 // Keeper check and watchdog. Imported by core.js and core-candles.js.
 import {
   AAVE_POOL,

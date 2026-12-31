@@ -1,3 +1,4 @@
+# PURPOSE: Startup heartbeat through the public.heartbeat_write PostgREST RPC.
 """Startup heartbeat through the public.heartbeat_write PostgREST RPC.
 
 The heartbeats table has one row per service (service is the primary key), so

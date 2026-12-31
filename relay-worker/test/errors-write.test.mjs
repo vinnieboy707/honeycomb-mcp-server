@@ -1,3 +1,4 @@
+// PURPOSE: POST /errors write door (m290). Runs the Worker from source with dummy env.
 // POST /errors write door (m290). Runs the Worker from source with dummy env
 // strings and a fake fetch that records each request. It proves the RELAY_TOKEN
 // guard, required-field validation, the 413 body cap, the 201 row id, the row

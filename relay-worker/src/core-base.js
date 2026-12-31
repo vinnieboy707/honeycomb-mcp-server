@@ -1,3 +1,4 @@
+// PURPOSE: Honeycomb relay: a small message mailbox on Cloudflare Workers.
 // Honeycomb relay: a small message mailbox on Cloudflare Workers.
 // Two readers (Chenzo on the phone page, buffy from the cloud) share one KV namespace.
 // It also has Workers AI helpers (/ai, /embed), an alert channel (/alert, /heartbeat),

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PURPOSE: Operator script that runs free port for honeycomb-mcp-server.
 """TROUBLESHOOTING: free a TCP port (report first, kill only with --kill).
 
     python3 scripts/troubleshooting/free_port.py 8080

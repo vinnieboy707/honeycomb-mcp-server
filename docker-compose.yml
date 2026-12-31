@@ -1,3 +1,4 @@
+# PURPOSE: CELL XVIII — containerised production deployment.
 # CELL XVIII — containerised production deployment.
 #   ./deploy_production.sh          # build + up + health check
 #   docker compose up -d --build    # the runbook's raw command

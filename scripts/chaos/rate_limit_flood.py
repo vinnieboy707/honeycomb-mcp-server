@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PURPOSE: Operator script that runs rate limit flood for honeycomb-mcp-server.
 """CHAOS: rate-limit flood.
 
 Starts the real server with a tiny limit and proves the sliding window returns

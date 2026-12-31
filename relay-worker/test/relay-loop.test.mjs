@@ -1,3 +1,4 @@
+// PURPOSE: The project loop, both halves, with one fake: the database door.
 /**
  * The project loop, both halves, with one fake: the database door.
  *

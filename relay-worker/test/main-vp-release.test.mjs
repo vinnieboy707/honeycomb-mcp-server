@@ -1,3 +1,4 @@
+// PURPOSE: Checks for the read-only main VP release loader and its use by the real.
 // Checks for the read-only main VP release loader and its use by the real
 // intent preflight.
 //

@@ -1,3 +1,4 @@
+// PURPOSE: Boundary check: recording must not become moving money.
 // Boundary check: recording must not become moving money.
 //
 //   node test/trading.test.mjs

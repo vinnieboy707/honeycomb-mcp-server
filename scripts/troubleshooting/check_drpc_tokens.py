@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PURPOSE: Operator script that runs check drpc tokens for honeycomb-mcp-server.
 """Which of the four dRPC credentials are set. Names only — never a value.
 
     python3 scripts/troubleshooting/check_drpc_tokens.py

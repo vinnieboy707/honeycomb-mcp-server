@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PURPOSE: Operator script that runs check canon for honeycomb-mcp-server.
 """Check a canon folder against R5: a claim carries its URL and its date.
 
 Rule this file enforces (docs/skills/R5-doc-to-policy.md):

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// PURPOSE: Check the skills folder. Four questions.
 // Check the skills folder. Four questions:
 //
 //   1. Is each skill well formed: a folder, a name, a description with a trigger?

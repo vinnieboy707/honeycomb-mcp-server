@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PURPOSE: Operator script that runs repair vault for honeycomb-mcp-server.
 """TROUBLESHOOTING: repair the SQLite vault.
 
 Runbook §3: "SQLite WAL lock error -> PRAGMA journal_mode=WAL, timeout=10.0".

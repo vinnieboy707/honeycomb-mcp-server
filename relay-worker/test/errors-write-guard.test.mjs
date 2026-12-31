@@ -1,3 +1,4 @@
+// PURPOSE: Guard test for the POST /errors write door (m302). It runs offline from source.
 // Guard test for the POST /errors write door (m302). It runs offline from source
 // with dummy env strings and a fetch stub. It proves two rules:
 //   1. A caller with no token header or a wrong token gets 401 and writes nothing.

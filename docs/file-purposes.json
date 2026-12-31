@@ -1,0 +1,108 @@
+{
+ "repo": "honeycomb-mcp-server",
+ "purpose": "Honeycomb MCP server and Cloudflare relay worker giving agents local and remote access to Honeycomb tools.",
+ "headerExclude": [],
+ "activePrefixes": [
+  "docs/skills/",
+  "canon/"
+ ],
+ "duplicatePrefixes": {},
+ "duplicateGroups": [
+  {
+   "paths": [
+    "Dockerfile",
+    "config/council/voters.json",
+    "config/honeycomb_mcp_manifest.json",
+    "config/repo_files.txt",
+    "docs/VOCABULARY.md",
+    "honeycomb/__init__.py",
+    "honeycomb/audit.py",
+    "honeycomb/cell_log.py",
+    "honeycomb/geodesic.py",
+    "honeycomb/maintenance.py",
+    "honeycomb/ratelimit.py",
+    "honeycomb/scanner.py",
+    "honeycomb/secrets.py",
+    "honeycomb/ui.py",
+    "honeycomb/updater.py",
+    "honeycomb/vault.py",
+    "honeycomb/vp.py",
+    "pickle_rick_terminal.py",
+    "scripts/accuracy.py",
+    "scripts/check-rule-tests.mjs",
+    "scripts/check_governance.py",
+    "scripts/run_chaos_suite.py",
+    "supabase/sql/cell_log.sql",
+    "supabase/sql/secrets.sql",
+    "tests/test_checkpoints.py",
+    "tests/test_rule_r8.py",
+    "tests/test_secrets.py"
+   ],
+   "reason": "Duplicate of the same shared file in honeycomb or honeycomb-cells; standalone copy kept for the MCP server deploy, canonical shared library lives in honeycomb-cells/honeycomb."
+  }
+ ],
+ "overrides": {
+  "archive/supabase-recovered/scripts/mirror-workspace.mjs": {
+   "status": "unused",
+   "verdict": "dead: recovered from Supabase workspace_files (path scripts/mirror-workspace.mjs); no caller or reader in the repo; archived and kept, not deleted."
+  },
+  "archive/supabase-recovered/hc/srv.py": {
+   "status": "unused",
+   "verdict": "dead: recovered from Supabase workspace_files (path hc/srv.py); no caller or reader in the repo; archived and kept, not deleted."
+  },
+  "archive/supabase-recovered/jobs/queue-immediate.json": {
+   "status": "unused",
+   "verdict": "dead: recovered from Supabase workspace_files (path jobs/queue-immediate.json); no caller or reader in the repo; archived and kept, not deleted."
+  },
+  "archive/supabase-recovered/scripts/bites-1219b.mjs": {
+   "status": "unused",
+   "verdict": "dead: recovered from Supabase workspace_files (path scripts/bites-1219b.mjs); no caller or reader in the repo; archived and kept, not deleted."
+  },
+  "archive/supabase-recovered/jobs/queue-main.json": {
+   "status": "unused",
+   "verdict": "dead: recovered from Supabase workspace_files (path jobs/queue-main.json); no caller or reader in the repo; archived and kept, not deleted."
+  },
+  "archive/supabase-recovered/hc/mcp.py": {
+   "status": "unused",
+   "verdict": "dead: recovered from Supabase workspace_files (path hc/mcp.py); no caller or reader in the repo; archived and kept, not deleted."
+  },
+  "archive/supabase-recovered/scripts/db-backup.mjs": {
+   "status": "unused",
+   "verdict": "dead: recovered from Supabase workspace_files (path scripts/db-backup.mjs); no caller or reader in the repo; archived and kept, not deleted."
+  },
+  "archive/supabase-recovered/hc/README.md": {
+   "status": "unused",
+   "verdict": "dead: recovered from Supabase workspace_files (path hc/README.md); no caller or reader in the repo; archived and kept, not deleted."
+  },
+  "archive/supabase-recovered/jobs/send-queue-next.json": {
+   "status": "unused",
+   "verdict": "dead: recovered from Supabase workspace_files (path jobs/send-queue-next.json); no caller or reader in the repo; archived and kept, not deleted."
+  },
+  "archive/supabase-recovered/hc/httpd.py": {
+   "status": "unused",
+   "verdict": "dead: recovered from Supabase workspace_files (path hc/httpd.py); no caller or reader in the repo; archived and kept, not deleted."
+  },
+  "archive/supabase-recovered/scripts/bites-1219a.mjs": {
+   "status": "unused",
+   "verdict": "dead: recovered from Supabase workspace_files (path scripts/bites-1219a.mjs); no caller or reader in the repo; archived and kept, not deleted."
+  },
+  "archive/supabase-recovered/jobs/account-predictions.json": {
+   "status": "unused",
+   "verdict": "dead: recovered from Supabase workspace_files (path jobs/account-predictions.json); no caller or reader in the repo; archived and kept, not deleted."
+  },
+  "archive/supabase-recovered/scripts/bites-1219d.mjs": {
+   "status": "unused",
+   "verdict": "dead: recovered from Supabase workspace_files (path scripts/bites-1219d.mjs); no caller or reader in the repo; archived and kept, not deleted."
+  },
+  "archive/supabase-recovered/hc/prt.py": {
+   "status": "unused",
+   "verdict": "dead: recovered from Supabase workspace_files (path hc/prt.py); no caller or reader in the repo; archived and kept, not deleted."
+  },
+  "archive/supabase-recovered/scripts/bites-1219c.mjs": {
+   "status": "unused",
+   "verdict": "dead: recovered from Supabase workspace_files (path scripts/bites-1219c.mjs); no caller or reader in the repo; archived and kept, not deleted."
+  }
+ },
+ "missing": {},
+ "external": []
+}

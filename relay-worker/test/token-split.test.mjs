@@ -1,3 +1,4 @@
+// PURPOSE: Token split (m256). Checks that the /keeper* routes read only KEEPER_TOKEN,.
 // Token split (m256). Checks that the /keeper* routes read only KEEPER_TOKEN,
 // that every other route reads only RELAY_TOKEN, and that no code or doc names
 // an env var that the live Worker does not have.

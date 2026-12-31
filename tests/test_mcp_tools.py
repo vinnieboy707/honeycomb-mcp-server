@@ -1,3 +1,4 @@
+# PURPOSE: Test file that checks test mcp tools for honeycomb-mcp-server.
 """MCP tool contract tests: every advertised tool answers, every argument is
 checked, a failure is not an empty result, and no tool prints a credential.
 

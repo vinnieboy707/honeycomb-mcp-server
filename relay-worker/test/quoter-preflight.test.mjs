@@ -1,3 +1,4 @@
+// PURPOSE: Small check for the read-only Quoter preflight pass, refuse, mocked quote,.
 // Small check for the read-only Quoter preflight pass, refuse, mocked quote,
 // SKIPPED and FAILED paths.
 //

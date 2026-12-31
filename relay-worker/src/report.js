@@ -1,3 +1,4 @@
+// PURPOSE: Error reporter for the relay Worker: sends one row to this relay's own.
 // Error reporter for the relay Worker: sends one row to this relay's own
 // POST /errors route with the RELAY_TOKEN bearer. The call site keeps its
 // local log line; this is the ledger record.

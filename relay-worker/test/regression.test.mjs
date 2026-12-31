@@ -1,3 +1,4 @@
+// PURPOSE: Anti-regression check for the relay.
 // Anti-regression check for the relay.
 //
 // It reads contract.json and compares the frozen facts with src/index.js and

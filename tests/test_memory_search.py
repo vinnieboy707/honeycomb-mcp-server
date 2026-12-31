@@ -1,3 +1,4 @@
+# PURPOSE: Test file that checks test memory search for honeycomb-mcp-server.
 """Test for the memory_search MCP tool against a fake PostgREST RPC."""
 
 from __future__ import annotations

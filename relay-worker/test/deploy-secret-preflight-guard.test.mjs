@@ -1,3 +1,4 @@
+// PURPOSE: Guard proof for scripts/deploy-preflight.sh (m319). Runs the real script with.
 // Guard proof for scripts/deploy-preflight.sh (m319). Runs the real script with
 // dummy env values and a stub wrangler script, so no deploy and no network run.
 // It proves:

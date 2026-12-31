@@ -1,3 +1,4 @@
+// PURPOSE: Error path proof (m289). honeycomb-mcp-server has no public.error_log writer.
 // Error path proof (m289). honeycomb-mcp-server has no public.error_log writer:
 // relay-worker/src/index.js only GETs error_log and relay-agent does not allow
 // the table. The one real error_log client is writeError in aave-keeper-base

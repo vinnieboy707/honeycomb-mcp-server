@@ -1,3 +1,4 @@
+// PURPOSE: Pure checks for the trade-intent gate.
 // Pure checks for the trade-intent gate.
 //
 //   node test/intent-gate.test.mjs

@@ -1,3 +1,4 @@
+-- PURPOSE: Relay_devices: which device owns which workspace.
 -- relay_devices: which device owns which workspace.
 -- relay_report_queue: reports that must be emailed, and their state.
 --

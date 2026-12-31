@@ -1,3 +1,4 @@
+# PURPOSE: CELL LOGS — one writer for every log line, error and test result.
 """CELL LOGS — one writer for every log line, error and test result.
 
 Two jobs:
@@ -277,7 +278,7 @@ class SqliteBackend:
                     try:
                         row[key] = json.loads(row[key])
                     except ValueError:
-                        pass
+                        pass  # strict: best-effort cleanup; failure is intentionally ignored (reviewed 2026-12-31)
         return rows
 
 

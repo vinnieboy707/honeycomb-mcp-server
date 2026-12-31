@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// PURPOSE: Worker-device.mjs - the relay Worker's own device, for the project loop.
 // worker-device.mjs - the relay Worker's own device, for the project loop.
 //
 // relay-agent accepts only calls signed by an approved device (Ed25519 over

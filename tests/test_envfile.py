@@ -1,3 +1,4 @@
+# PURPOSE: Test file that checks test envfile for honeycomb-mcp-server.
 """Tests for the env-file loader. Standard library unittest only.
 
 No real token and no real file outside a temp directory is used:

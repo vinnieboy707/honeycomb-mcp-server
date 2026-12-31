@@ -1,4 +1,5 @@
 #!/bin/sh
+# PURPOSE: The deploy gate, one command. Stops on the first red check (POLICY R7).
 # The deploy gate, one command. Stops on the first red check (POLICY R7).
 #
 #   sh scripts/gate.sh

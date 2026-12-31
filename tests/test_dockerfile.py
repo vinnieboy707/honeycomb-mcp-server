@@ -1,3 +1,4 @@
+# PURPOSE: Test file that checks test dockerfile for honeycomb-mcp-server.
 """Hold the container build to the multi-stage-dockerfile skill.
 
 Loads the real Dockerfile, .dockerignore and docker-compose.yml and checks the

@@ -1,3 +1,4 @@
+// PURPOSE: Relay-agent - the one write path from the Honeycomb relay into Chronos.
 // relay-agent - the one write path from the Honeycomb relay into Chronos.
 //
 // Two kinds of write: {table, rows} into one of the five tables below, and
@@ -63,20 +64,21 @@ const LOOP_SEVERITIES = ["debug", "info", "warn", "error", "fatal"];
 const LOOP_MAX_PAYLOAD = 8000; // characters of JSON
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function loopRowProblem(r: any): string | null {
+function loopRowProblem(r: unknown): string | null {
   if (!r || typeof r !== "object" || Array.isArray(r)) return "row must be an object";
-  if (typeof r.kind !== "string" || !LOOP_KINDS.includes(r.kind)) return `kind must be one of ${LOOP_KINDS.join(", ")}`;
-  if (r.severity !== undefined && !LOOP_SEVERITIES.includes(r.severity)) return `severity must be one of ${LOOP_SEVERITIES.join(", ")}`;
-  if (r.subject !== undefined && (typeof r.subject !== "string" || r.subject.length > 200)) return "subject must be text of at most 200 characters";
-  if (r.payload !== undefined && (!r.payload || typeof r.payload !== "object" || Array.isArray(r.payload))) return "payload must be an object";
-  if (r.payload !== undefined && JSON.stringify(r.payload).length > LOOP_MAX_PAYLOAD) return `payload must be at most ${LOOP_MAX_PAYLOAD} characters as JSON`;
-  if (r.correlation_id !== undefined && r.correlation_id !== null && (typeof r.correlation_id !== "string" || !UUID.test(r.correlation_id))) return "correlation_id must be a uuid";
-  if (typeof r.idempotency_key !== "string" || r.idempotency_key.length < 1 || r.idempotency_key.length > 128) return "idempotency_key is required, 1 to 128 characters";
+  const row = r as Row;
+  if (typeof row.kind !== "string" || !LOOP_KINDS.includes(row.kind)) return `kind must be one of ${LOOP_KINDS.join(", ")}`;
+  if (row.severity !== undefined && !LOOP_SEVERITIES.includes(String(row.severity))) return `severity must be one of ${LOOP_SEVERITIES.join(", ")}`;
+  if (row.subject !== undefined && (typeof row.subject !== "string" || row.subject.length > 200)) return "subject must be text of at most 200 characters";
+  if (row.payload !== undefined && (!row.payload || typeof row.payload !== "object" || Array.isArray(row.payload))) return "payload must be an object";
+  if (row.payload !== undefined && JSON.stringify(row.payload).length > LOOP_MAX_PAYLOAD) return `payload must be at most ${LOOP_MAX_PAYLOAD} characters as JSON`;
+  if (row.correlation_id !== undefined && row.correlation_id !== null && (typeof row.correlation_id !== "string" || !UUID.test(row.correlation_id))) return "correlation_id must be a uuid";
+  if (typeof row.idempotency_key !== "string" || row.idempotency_key.length < 1 || row.idempotency_key.length > 128) return "idempotency_key is required, 1 to 128 characters";
   return null;
 }
 
 // One row through the door. The service key goes in the headers only, never in a result.
-async function loopWrite(base: string, key: string, r: any): Promise<unknown> {
+async function loopWrite(base: string, key: string, r: Row): Promise<unknown> {
   let res: Response;
   try {
     res = await fetch(`${base}/rest/v1/rpc/loop_event_write`, {
@@ -197,17 +199,19 @@ Deno.serve(async (req: Request) => {
   const a = await authentic(req);
   if (a instanceof Response) return a;
 
-  let body: any;
+  let body: Row;
   try {
-    body = JSON.parse(a.raw);
+    const parsed: unknown = JSON.parse(a.raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return out(400, { error: "body must be a JSON object" });
+    body = parsed as Row;
   } catch {
     return out(400, { error: "body must be JSON" });
   }
 
-  const table = String(body?.table ?? "");
+  const table = String(body.table ?? "");
 
   if (table === LOOP_TABLE) {
-    const input: unknown[] = Array.isArray(body?.rows) ? body.rows : [];
+    const input: unknown[] = Array.isArray(body.rows) ? body.rows : [];
     if (input.length === 0 || input.length > MAX_ROWS) return out(400, { error: `rows must be 1..${MAX_ROWS}` });
     const base = Deno.env.get("SUPABASE_URL");
     const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -219,7 +223,7 @@ Deno.serve(async (req: Request) => {
         results.push({ ok: false, code: "bad_row", why: problem });
         continue;
       }
-      results.push(await loopWrite(base, key, r));
+      results.push(await loopWrite(base, key, r as Row));
     }
     return out(200, { ok: true, table, project: LOOP_PROJECT, mode: LOOP_MODE, results });
   }
@@ -227,7 +231,7 @@ Deno.serve(async (req: Request) => {
   const spec = TABLES[table];
   if (!spec) return out(400, { error: "unknown table" });
 
-  const input: Row[] = Array.isArray(body?.rows) ? body.rows : [];
+  const input: Row[] = Array.isArray(body.rows) ? body.rows as Row[] : [];
   if (input.length === 0 || input.length > MAX_ROWS) return out(400, { error: `rows must be 1..${MAX_ROWS}` });
 
   const rows: Row[] = [];

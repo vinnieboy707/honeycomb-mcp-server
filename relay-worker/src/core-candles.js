@@ -1,3 +1,4 @@
+// PURPOSE: Hourly candle pipeline. Imported by core.js.
 // Hourly candle pipeline. Imported by core.js.
 import {
   BLOCK_SECONDS,

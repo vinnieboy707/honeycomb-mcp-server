@@ -1,3 +1,4 @@
+// PURPOSE: GET /errors guard proof (m280). Runs the Worker from source with the repo's.
 // GET /errors guard proof (m280). Runs the Worker from source with the repo's
 // own harness and three dummy env strings, never a real secret. It proves:
 //   a. no Authorization header answers 401, never 200;

@@ -1,3 +1,4 @@
+// PURPOSE: Operator script that runs intent preflight for honeycomb-mcp-server.
 // Read-only trade-intent preflight. No Supabase write, no signer, no send.
 //
 // Run:

@@ -1,3 +1,4 @@
+// PURPOSE: The phone page HTML and its inline script, served at GET /.
 // The phone page HTML and its inline script, served at GET /.
 
 export function page(token) {

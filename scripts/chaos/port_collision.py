@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PURPOSE: Operator script that runs port collision for honeycomb-mcp-server.
 """CHAOS: port collision -> automatic failover.
 
 Occupies a port for real, starts the real server on it, and proves the runbook

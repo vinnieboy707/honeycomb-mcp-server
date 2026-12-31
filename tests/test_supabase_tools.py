@@ -1,3 +1,4 @@
+# PURPOSE: Test file that checks test supabase tools for honeycomb-mcp-server.
 """Tests for the two CELL SUPABASE tools.
 
 What ran where: these tests run against a temporary sqlite file or a saved

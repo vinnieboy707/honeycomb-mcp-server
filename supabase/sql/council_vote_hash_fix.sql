@@ -1,3 +1,4 @@
+-- PURPOSE: Supabase schema or function council vote hash fix for honeycomb-mcp-server.
 -- The two hash functions with the right call. Run after council_vote.sql.
 --
 -- council_vote.sql used digest(convert_to(...), 'sha256'). pgcrypto lives in

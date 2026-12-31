@@ -1,3 +1,4 @@
+// PURPOSE: Proof runner for the hourly candle cron.
 // Proof runner for the hourly candle cron.
 //
 //   node scripts/prove-candle.mjs

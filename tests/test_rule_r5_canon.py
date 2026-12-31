@@ -1,3 +1,4 @@
+# PURPOSE: Test file that checks test rule r5 canon for honeycomb-mcp-server.
 """R5-doc-to-policy, proved by tests that can fail.
 
 scripts/check_canon.py is the checker these tests drive. It refuses:

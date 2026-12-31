@@ -1,4 +1,5 @@
 #!/bin/sh
+# PURPOSE: Prove the live Worker has the current keeper history route.
 # Prove the live Worker has the current keeper history route.
 # No token is needed and none is stored. Read only.
 #

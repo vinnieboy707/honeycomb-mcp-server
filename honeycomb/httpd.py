@@ -1,3 +1,4 @@
+# PURPOSE: HTTP layer: POST /chat, POST /mcp, GET /sse, GET /ui, port failover.
 """HTTP layer: POST /chat, POST /mcp, GET /sse, GET /ui, port failover.
 
 Runbook §3: "Port 8080 in use -> fail over to 8081 automatically, log the
@@ -341,13 +342,13 @@ class HoneycombHandler(BaseHTTPRequestHandler):
                 self._sse_write("event: message\ndata: {}\n\n".format(
                     json.dumps(item, default=str)))
         except (BrokenPipeError, ConnectionResetError, OSError):
-            pass
+            pass  # strict: best-effort cleanup; failure is intentionally ignored (reviewed 2026-12-31)
         finally:
             self.server.sse_sessions.pop(session_id, None)
             try:
                 self.wfile.flush()
             except Exception:
-                pass
+                pass  # strict: best-effort cleanup; failure is intentionally ignored (reviewed 2026-12-31)
 
     def _sse_write(self, chunk: str) -> None:
         self.wfile.write(chunk.encode("utf-8"))

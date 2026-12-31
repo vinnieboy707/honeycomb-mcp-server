@@ -1,3 +1,4 @@
+// PURPOSE: Guard proof for the pre-deploy prove-all-routes call in deploy-and-prove.sh.
 // Guard proof for the pre-deploy prove-all-routes call in deploy-and-prove.sh
 // (m297). Runs the real script with a stub deploy (RELAY_TEST_DEPLOY=1) and a
 // stub prove-all-routes script (RELAY_PROVE_ALL_ROUTES), against a local HTTP

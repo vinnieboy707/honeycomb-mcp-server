@@ -1,3 +1,4 @@
+# PURPOSE: Test file that checks test rule r2 for honeycomb-mcp-server.
 """R2-honeycomb-ops, proved by tests that can fail.
 
 The vote half of R2 is already proved in tests/test_council.py (a trade needs a

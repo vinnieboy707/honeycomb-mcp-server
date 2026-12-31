@@ -1,3 +1,4 @@
+// PURPOSE: Guard test for a failed Supabase write on POST /errors (m304). It runs offline.
 // Guard test for a failed Supabase write on POST /errors (m304). It runs offline
 // from source with dummy env strings and a fetch stub. It proves one rule:
 // with the right token and a valid body, a Supabase write that fails (non-2xx

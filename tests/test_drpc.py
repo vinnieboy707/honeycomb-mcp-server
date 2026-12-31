@@ -1,3 +1,4 @@
+# PURPOSE: Test file that checks test drpc for honeycomb-mcp-server.
 """Tests for the three dRPC clients. Standard library unittest only.
 
 A local stub server stands in for drpc.org, so no real token and no real

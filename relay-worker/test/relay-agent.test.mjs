@@ -1,3 +1,4 @@
+// PURPOSE: Relay-agent must accept POST calls only from an approved device whose Ed25519.
 /**
  * relay-agent must accept POST calls only from an approved device whose Ed25519
  * signature over `${ts}.${body}` is valid, and write only the tables in its

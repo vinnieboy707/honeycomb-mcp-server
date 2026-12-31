@@ -1,3 +1,4 @@
+# PURPOSE: Test file that checks test heartbeat for honeycomb-mcp-server.
 """Test for the startup heartbeat through the heartbeat_write RPC."""
 
 from __future__ import annotations

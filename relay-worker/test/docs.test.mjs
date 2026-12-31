@@ -1,3 +1,4 @@
+// PURPOSE: Checks that the relay docs match the code and the live route document.
 // Checks that the relay docs match the code and the live route document.
 //
 //   node test/docs.test.mjs

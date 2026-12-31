@@ -1,3 +1,4 @@
+// PURPOSE: Checks for the read-only intent preflight script.
 // Checks for the read-only intent preflight script.
 //
 //   node test/intent-preflight.test.mjs

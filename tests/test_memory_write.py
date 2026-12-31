@@ -1,3 +1,4 @@
+# PURPOSE: Test file that checks test memory write for honeycomb-mcp-server.
 """Tests for the memory_write MCP tool against a fake PostgREST RPC server.
 
 No network. No real Supabase key. The fake implements the return contract of

@@ -1,3 +1,4 @@
+// PURPOSE: Guard proof for deploy-and-prove.sh live checks (m297). Runs the real script.
 // Guard proof for deploy-and-prove.sh live checks (m297). Runs the real script
 // with --dry-run against a local HTTP server, so no Cloudflare deploy runs and
 // no network is used. Dummy values only; no real secret.

@@ -1,3 +1,4 @@
+// PURPOSE: Honeycomb relay core entry: page, routes, and the default Worker export.
 // Honeycomb relay core entry: page, routes, and the default Worker export.
 // Shared helpers live in core-base.js, keeper checks in core-keeper.js, and the
 // candle pipeline in core-candles.js. Behavior is unchanged from the one-file core.

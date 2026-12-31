@@ -1,4 +1,5 @@
 #!/bin/sh
+# PURPOSE: Prove-all-routes.sh - prove every relay route locally before any deploy.
 # prove-all-routes.sh - prove every relay route locally before any deploy.
 #
 # Starts the real Worker with `wrangler dev --local` and dummy bindings, starts

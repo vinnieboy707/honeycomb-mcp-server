@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PURPOSE: Operator script that runs verify manifest packages for honeycomb-mcp-server.
 """TROUBLESHOOTING: verify the 37-server manifest's npm packages resolve.
 
 The manifest is a wiring list, not code — so check it instead of trusting it.

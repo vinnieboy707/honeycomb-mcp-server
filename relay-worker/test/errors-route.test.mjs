@@ -1,3 +1,4 @@
+// PURPOSE: GET /errors?since=<ISO>. Checks the RELAY_TOKEN bearer guard, the newest-first.
 // GET /errors?since=<ISO>. Checks the RELAY_TOKEN bearer guard, the newest-first
 // read from public.error_log, the cell_log fallback, and that no key leaks.
 // The fake fetch stands in for Supabase REST. It fails if the route is removed,

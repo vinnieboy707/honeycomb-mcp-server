@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PURPOSE: Operator script that runs sqlite lock storm for honeycomb-mcp-server.
 """CHAOS: sqlite lock storm.
 
 Hammers the WAL vault from N concurrent connections and reports how many

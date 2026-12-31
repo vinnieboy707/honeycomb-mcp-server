@@ -1,3 +1,4 @@
+// PURPOSE: Verbatim copy of the one error_log writer: aave-keeper-base src/error-log.mjs.
 // Verbatim copy of the one error_log writer: aave-keeper-base src/error-log.mjs
 // at commit 0bea432 (m260/m262), plus the pacificTime helper it imports from
 // aave-keeper-base src/ladders.mjs lines 48-64. honeycomb-mcp-server has no

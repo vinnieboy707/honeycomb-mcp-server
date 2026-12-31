@@ -1,3 +1,4 @@
+// PURPOSE: Read-only, no-key Quoter preflight for Base and Arbitrum routes.
 // Read-only, no-key Quoter preflight for Base and Arbitrum routes.
 //
 // Default (unchanged legacy output):

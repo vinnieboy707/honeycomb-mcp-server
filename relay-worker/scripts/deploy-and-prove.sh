@@ -1,4 +1,5 @@
 #!/bin/sh
+# PURPOSE: Deploy-and-prove.sh - one command deploys honeycomb-relay, then proves.
 # deploy-and-prove.sh - one command deploys honeycomb-relay, then proves
 # GET /errors live three ways: no token answers 401, a wrong token answers 401,
 # and the real RELAY_TOKEN answers 200.

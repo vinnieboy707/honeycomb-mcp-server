@@ -1,3 +1,4 @@
+# PURPOSE: GitHub Actions workflow that runs relay.
 name: relay checks
 
 # Runs the relay checks on every push and once a day.

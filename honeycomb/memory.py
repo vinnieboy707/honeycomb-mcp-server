@@ -1,3 +1,4 @@
+# PURPOSE: Write facts into Supabase public.memory_records.
 """Write facts into Supabase public.memory_records.
 
 Calls the public.memory_write PostgREST RPC with p_type, p_topic, p_text,

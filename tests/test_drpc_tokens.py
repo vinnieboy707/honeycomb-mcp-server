@@ -1,3 +1,4 @@
+# PURPOSE: Test file that checks test drpc tokens for honeycomb-mcp-server.
 """scripts/troubleshooting/check_drpc_tokens.py — names only, honest exit code."""
 
 import importlib.util

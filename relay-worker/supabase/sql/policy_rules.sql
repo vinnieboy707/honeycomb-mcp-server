@@ -1,3 +1,4 @@
+-- PURPOSE: Relay_policy_rules: the policy record for the relay, kept in Chronos.
 -- relay_policy_rules: the policy record for the relay, kept in Chronos.
 --
 -- The rule ids are the same ids that test/regression.test.mjs prints and that

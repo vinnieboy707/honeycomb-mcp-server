@@ -1,3 +1,4 @@
+-- PURPOSE: Table_labels: one chain label per table, so nobody mixes Arbitrum One with Base.
 -- table_labels: one chain label per table, so nobody mixes Arbitrum One with Base.
 --
 -- Why this file exists: a comment on a table lives in the database. A fresh

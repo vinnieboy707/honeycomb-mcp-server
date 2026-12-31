@@ -1,3 +1,4 @@
+// PURPOSE: Pure trade-intent gate. No I/O, no network, no key, no signer, no send.
 // Pure trade-intent gate. No I/O, no network, no key, no signer, no send.
 //
 // The gate answers one question: may a passed council proposal advance to a

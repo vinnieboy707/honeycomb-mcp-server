@@ -1,3 +1,4 @@
+// PURPOSE: Checks that docs/COUNCIL.md and relay-worker/POLICY.md keep Chenzo's voting.
 // Checks that docs/COUNCIL.md and relay-worker/POLICY.md keep Chenzo's voting
 // and executive override rule, the 13-seat vote rule, and the pending P-0001
 // vote record.

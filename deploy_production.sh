@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# PURPOSE: Honeycomb production deployment (runbook §2C).
 # Honeycomb production deployment (runbook §2C).
 #
 #   ./deploy_production.sh              build, start, wait for health, print URL

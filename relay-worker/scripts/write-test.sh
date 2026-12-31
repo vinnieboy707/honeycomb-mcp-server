@@ -1,4 +1,5 @@
 #!/bin/sh
+# PURPOSE: Write-test.sh - one write to the Chronos table through the relay-agent function.
 # write-test.sh - one write to the Chronos table through the relay-agent function.
 # It proves the Supabase write path end to end: an approved device signs the
 # request, the function checks the signature, the allowlist and the table.

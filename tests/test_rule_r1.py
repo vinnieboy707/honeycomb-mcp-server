@@ -1,3 +1,4 @@
+# PURPOSE: Test file that checks test rule r1 for honeycomb-mcp-server.
 """R1-money-safe-coding, proved by tests that can fail.
 
 Three parts of R1 have code behind them in this repo:

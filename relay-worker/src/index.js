@@ -1,3 +1,4 @@
+// PURPOSE: Honeycomb relay entry point. The original Worker stays in core.js. This file.
 // Honeycomb relay entry point. The original Worker stays in core.js. This file
 // adds GET and POST /keeper, GET /keeper/history, POST /keeper/replay and
 // POST /keeper/pause. They need the KEEPER_TOKEN header, the x-keeper-token

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# PURPOSE: Honeycomb Cloud MCP Cluster Server — one-command installer, no root required.
 # Honeycomb Cloud MCP Cluster Server — one-command installer, no root required.
 #
 #   gh api -H "Accept: application/vnd.github.raw" \

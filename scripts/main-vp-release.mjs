@@ -1,3 +1,4 @@
+// PURPOSE: Operator script that runs main vp release for honeycomb-mcp-server.
 // Read-only main VP release loader. No signing key, no send, no Supabase write.
 //
 // Sources:

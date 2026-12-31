@@ -1,3 +1,4 @@
+// PURPOSE: Guard test for the relay /errors pair (m297). It runs offline from source with.
 // Guard test for the relay /errors pair (m297). It runs offline from source with
 // dummy env strings and a fetch stub. It proves two rules:
 //   1. Every /errors 5xx answer names the failing step in its error text

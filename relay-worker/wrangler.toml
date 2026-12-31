@@ -1,3 +1,4 @@
+# PURPOSE: Wrangler module or file in honeycomb-mcp-server.
 name = "honeycomb-relay"
 main = "src/index.js"
 compatibility_date = "2025-01-01"

@@ -1,3 +1,4 @@
+// PURPOSE: Build one report from one day record.
 // Build one report from one day record.
 //
 //   node scripts/report.mjs day.json

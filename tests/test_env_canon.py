@@ -1,3 +1,4 @@
+# PURPOSE: Test file that checks test env canon for honeycomb-mcp-server.
 """Hold every environment variable name read anywhere in this repository to one
 canonical list, and hold the docs to it.
 

@@ -1,3 +1,4 @@
+// PURPOSE: Runs the Worker against a fake in-memory KV, a fake AI binding and a fake RPC.
 /**
  * Runs the Worker against a fake in-memory KV, a fake AI binding and a fake RPC.
  * No network, no Cloudflare account, no real token.

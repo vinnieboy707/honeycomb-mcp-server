@@ -1,3 +1,4 @@
+// PURPOSE: Checks that docs/INDEX.md keeps the relay deploy and rollback section, and.
 // Checks that docs/INDEX.md keeps the relay deploy and rollback section, and
 // that docs/RELAY-DEPLOY-ROLLBACK.md keeps the deploy, gate, rollback, KV backup,
 // secret, token scope, and post-rollback checks.
