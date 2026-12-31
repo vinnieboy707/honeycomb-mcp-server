@@ -1,5 +1,10 @@
 # Honeycomb Cloud MCP Server
 
+> **Purpose (plain words):** The Honeycomb MCP server and Cloudflare relay worker. The MCP server gives AI agents on Chenzo's phone and LAN the Honeycomb tools over a local HTTP address; the relay worker gives the same system fixed HTTP routes and a scheduled cron relay, so a phone or agent can reach it from anywhere.
+>
+> **Status, verified 2026-12-31:** **WORKING.** Checks: `python3 -X dev -W error -m unittest discover -s tests` exit 0, and the relay-worker suite `node --test test/*.test.mjs` 26/26 exit 0. Live relay: `https://honeycomb-relay.chronos707.workers.dev/health` returns `{"ok":true}` (HTTP 200); other routes answer 401 without a token, as designed. Included in the USB "works" folder.
+> **USB page:** https://vinnieboy707.github.io/chronos-docs/usb/out/INDEX.html
+
 The repo is private, so fetch the installer with your own `gh` login and run it — no root, no
 `apt`, no `python3-venv` needed:
 
