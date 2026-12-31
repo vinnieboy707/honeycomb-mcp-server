@@ -5,6 +5,13 @@
 > **Status, verified 2026-12-31:** **WORKING.** Checks: `python3 -X dev -W error -m unittest discover -s tests` exit 0, and the relay-worker suite `node --test test/*.test.mjs` 26/26 exit 0. Live relay: `https://honeycomb-relay.chronos707.workers.dev/health` returns `{"ok":true}` (HTTP 200); other routes answer 401 without a token, as designed. Included in the USB "works" folder.
 > **USB page:** https://vinnieboy707.github.io/chronos-docs/usb/out/INDEX.html
 
+## How to use (beginner)
+
+1. Install and start it on a Linux machine with one command: run the `gh api ... install.sh` line below, then `bash /tmp/hb-install.sh`.
+2. Open the local UI at `http://127.0.0.1:8080/ui` (or the LAN address the installer prints).
+3. To check the code on your computer, run `python3 -m unittest discover -s tests`. It must end with `OK` and exit 0.
+4. The live relay answers `GET https://honeycomb-relay.chronos707.workers.dev/health` with HTTP 200.
+
 The repo is private, so fetch the installer with your own `gh` login and run it — no root, no
 `apt`, no `python3-venv` needed:
 
