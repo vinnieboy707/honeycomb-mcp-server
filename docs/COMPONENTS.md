@@ -11,11 +11,11 @@ is left out on purpose. If a row is missing, the sweep in S-04 is not done.
 
 | Status | Means |
 | --- | --- |
-| `complete` | Deployed, answered one real request from outside the process, and carries a date and evidence. |
+| `complete` | Deployed, answered one real request from outside the process, carries a date and evidence, and its full check was run on the current code, exited 0, and showed every test passed, strict lint clean, strict TypeScript clean and strict Python clean (each where the project uses that language or tool). A check that was not run, was skipped, or did not exit 0 means not complete. A code change after the check makes the claim out of date until the check is run again. |
 | `partial` | The artifact exists, but no outside check was made, or one surface is missing. |
 | `absent` | It does not exist, and a session owns it. |
 
-**Read this first.** A `complete` row has a dated outside check. A `partial` row
+**Read this first.** A `complete` row has a dated outside check and its Verify cell names a check and its result; a check not run, skipped or not exit 0 is not complete. A `partial` row
 exists in the tree, but the stated live check was not done. On 2026-12-17T06:45:22Z
 plain HTTP probes with no token reached the live Worker. They found 16 of 19 built
 route method pairs answer and three return 404. See `docs/RELAY-LIVE-VS-MAIN.md`.

@@ -38,6 +38,25 @@ import sys
 REQUIRED_TERMS = ("finished", "complete", "verified", "session", "evidence",
                   "mainnet-class", "blocked", "trace id")
 
+# The strict meaning of "complete": the full check ran on the current code, exited 0,
+# every test passed, and strict lint, strict TypeScript and strict Python were clean
+# (each where the project uses it). A definition missing any clause is refused.
+STRICT_COMPLETE_CLAUSES = (
+    ("run on the current code", re.compile(r"run on the current code", re.I)),
+    ("exited 0", re.compile(r"exited 0", re.I)),
+    ("every test passed", re.compile(r"every test passed", re.I)),
+    ("strict lint", re.compile(r"strict lint", re.I)),
+    ("strict TypeScript", re.compile(r"strict TypeScript", re.I)),
+    ("strict Python", re.compile(r"strict Python", re.I)),
+)
+
+# A complete row's Verify cell must name a check and its result, not an opinion.
+CHECK_EVIDENCE = re.compile(
+    r"\b(?:pass|passed|passes|exit\s*0|fails?|failed|read\s+back|select|returns?|probes?|proof|"
+    r"checks?|checked|tests?|tested|runs?|ran)\b|`[^`]+\.(?:py|sh|mjs|js|ts)`",
+    re.I,
+)
+
 BANNED = ("should work", "looks good", "probably", "should be fine",
           "tbd", "minor issue", "quick fix")
 
@@ -95,6 +114,17 @@ def check_vocabulary(root: str, report: Report) -> str:
     for word in ("finished", "complete", "verified"):
         if "**{}**".format(word.capitalize()) not in text and word not in lowered:
             report.fail("VOCABULARY: {!r} is not defined".format(word))
+
+    complete_row = next((line for line in text.splitlines() if line.startswith("| **Complete** |")), None)
+    if complete_row is None:
+        report.fail("VOCABULARY: no **Complete** row")
+    else:
+        for label, pattern in STRICT_COMPLETE_CLAUSES:
+            if not pattern.search(complete_row):
+                report.fail(
+                    "VOCABULARY: **Complete** definition is missing the strict clause {!r} "
+                    "(full check run on the current code, exited 0, every test passed, "
+                    "strict lint, strict TypeScript and strict Python, each where used)".format(label))
 
     if "gem" not in lowered:
         report.fail("VOCABULARY: the undefined word 'gem' has no row")
@@ -196,6 +226,15 @@ def check_components(root: str, report: Report) -> None:
         return
     text = read(path)
 
+    complete_status_row = next((line for line in text.splitlines() if line.startswith("| `complete` |")), None)
+    if complete_status_row is None:
+        report.fail("COMPONENTS: no `complete` row in the three status words")
+    else:
+        for label, pattern in STRICT_COMPLETE_CLAUSES:
+            if not pattern.search(complete_status_row):
+                report.fail(
+                    "COMPONENTS: `complete` status definition is missing the strict clause {!r}".format(label))
+
     rows = table_rows(text, "C-")
     if not rows:
         report.fail("COMPONENTS: no component rows found")
@@ -226,8 +265,11 @@ def check_components(root: str, report: Report) -> None:
         if word not in STATUSES:
             report.fail("{}: status {!r} is not complete, partial, absent or live".format(
                 ident, word))
-        if word == "complete" and not DATE.search(status):
-            report.fail("{}: complete without a date".format(ident))
+        if word == "complete":
+            if not DATE.search(status):
+                report.fail("{}: complete without a date".format(ident))
+            if not CHECK_EVIDENCE.search(verify):
+                report.fail("{}: complete without check evidence in the Verify cell".format(ident))
 
     if len(seen) != len(set(seen)):
         report.fail("COMPONENTS: an id is repeated")

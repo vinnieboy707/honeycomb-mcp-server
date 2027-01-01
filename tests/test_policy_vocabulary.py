@@ -9,14 +9,36 @@ so they can themselves fail.
 
 from __future__ import annotations
 
+import contextlib
+import importlib.util
+import io
 import os
 import re
+import shutil
+import tempfile
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VOCAB = os.path.join(ROOT, "docs", "VOCABULARY.md")
 GLOSSARY = os.path.join(ROOT, "relay-worker", "GLOSSARY.md")
 POLICY = os.path.join(ROOT, "relay-worker", "POLICY.md")
+GOVERNANCE = os.path.join(ROOT, "scripts", "check_governance.py")
+
+
+def load_governance():
+    spec = importlib.util.spec_from_file_location("check_governance", GOVERNANCE)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def run_governance(root: str):
+    """Run the real governance checker against a root; return (exit code, output)."""
+    module = load_governance()
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = module.main(["--root", root])
+    return code, out.getvalue()
 
 
 def read_text(path: str) -> str:
@@ -111,6 +133,76 @@ class TestVocabularyAndPolicy(unittest.TestCase):
         missing = [name for name in sorted(os.listdir(os.path.join(ROOT, "docs")))
                    if name.endswith(".md") and name != "INDEX.md" and name not in linked]
         self.assertEqual(missing, [])
+
+
+
+class TestStrictCompleteRule(unittest.TestCase):
+    """A thing is complete only when its full check ran on the current code, exited 0,
+    every test passed, and strict lint, strict TypeScript and strict Python were clean
+    (each where used). Each test removes one clause from a scratch copy and proves the
+    real checker refuses the claim."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp(prefix="complete-rule-")
+        shutil.copytree(os.path.join(ROOT, "docs"), os.path.join(self.root, "docs"),
+                        ignore=shutil.ignore_patterns("*.json", "*.html"))
+
+    def tearDown(self):
+        shutil.rmtree(self.root)
+
+    def edit(self, name, old, new):
+        path = os.path.join(self.root, "docs", name)
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertIn(old, text, "fixture must contain the text it replaces")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(text.replace(old, new, 1))
+
+    def test_the_real_docs_pass_the_governance_check(self):
+        code, output = run_governance(self.root)
+        self.assertEqual(code, 0, output)
+
+    def test_complete_definition_without_strict_typescript_fails(self):
+        self.edit("VOCABULARY.md", "strict TypeScript clean", "types clean")
+        code, output = run_governance(self.root)
+        self.assertEqual(code, 1)
+        self.assertIn("**Complete** definition is missing the strict clause 'strict TypeScript'", output)
+
+    def test_complete_definition_without_exited_zero_fails(self):
+        self.edit("VOCABULARY.md", "exited 0, and showed every test passed", "finished, and showed every test passed")
+        code, output = run_governance(self.root)
+        self.assertEqual(code, 1)
+        self.assertIn("**Complete** definition is missing the strict clause 'exited 0'", output)
+
+    def test_complete_definition_without_strict_lint_fails(self):
+        self.edit("VOCABULARY.md", "strict lint clean, ", "")
+        code, output = run_governance(self.root)
+        self.assertEqual(code, 1)
+        self.assertIn("**Complete** definition is missing the strict clause 'strict lint'", output)
+
+    def test_complete_definition_without_strict_python_fails(self):
+        self.edit("VOCABULARY.md", "strict Python clean", "python clean")
+        code, output = run_governance(self.root)
+        self.assertEqual(code, 1)
+        self.assertIn("**Complete** definition is missing the strict clause 'strict Python'", output)
+
+    def test_components_complete_status_definition_without_strict_python_fails(self):
+        self.edit("COMPONENTS.md", "strict Python clean", "python clean")
+        code, output = run_governance(self.root)
+        self.assertEqual(code, 1)
+        self.assertIn("COMPONENTS: `complete` status definition is missing the strict clause 'strict Python'", output)
+
+    def test_complete_component_row_without_a_date_fails(self):
+        self.edit("COMPONENTS.md", "`complete` 2026-12-12", "`complete`")
+        code, output = run_governance(self.root)
+        self.assertEqual(code, 1)
+        self.assertIn("complete without a date", output)
+
+    def test_complete_component_row_without_check_evidence_fails(self):
+        self.edit("COMPONENTS.md", "Read back: 4 tables, RLS on, 0 table grants to anon", "seen by eye")
+        code, output = run_governance(self.root)
+        self.assertEqual(code, 1)
+        self.assertIn("complete without check evidence in the Verify cell", output)
 
 
 if __name__ == "__main__":
